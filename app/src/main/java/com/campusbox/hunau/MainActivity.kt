@@ -9,6 +9,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -176,42 +178,45 @@ private fun Timetable() {
     val data = term ?: return
     val today = LocalDate.now()
     val current = (ChronoUnit.DAYS.between(data.start, today).toInt().floorDiv(7) + 1)
-    var week by rememberSaveable(data) { mutableIntStateOf(if (current in 1..data.weeks) current else 1) }
-    val lessons = data.lessons.filter { week in it.first..it.last && (it.type == 0 || it.type == if (week % 2 == 1) 1 else 2) }
-    val count = maxOf(10, lessons.maxOfOrNull { it.node + it.length - 1 } ?: 0)
     val times = remember { JSONArray(ctx.assets.open("periods.json").bufferedReader().use { it.readText() }) }
     fun time(node: Int, key: String) = times.optJSONObject(node - 1)?.optString(key).orEmpty()
     var detail by remember { mutableStateOf<Lesson?>(null) }
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        TextButton(enabled = week > 1, onClick = { week-- }) { Text("上一周") }
-        Text("${data.name} · 第 ${week} 周")
-        TextButton(enabled = week < data.weeks, onClick = { week++ }) { Text("下一周") }
-    }
-    Row {
-        Spacer(Modifier.width(30.dp))
-        "一二三四五六日".forEachIndexed { i, c ->
-            val date = data.start.plusWeeks((week-1).toLong()).plusDays(i.toLong())
-            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("周$c", color = if (date == today) green else Color.DarkGray)
-                Text("${date.monthValue}/${date.dayOfMonth}", fontSize = 11.sp)
-            }
-        }
-    }
-    val height = 58.dp
-    Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
-        Column(Modifier.width(30.dp)) {
-            for (node in 1..count) Column(Modifier.height(height)) {
-                Text("$node", color = green)
-                Text(time(node, "startTime"), fontSize = 9.sp)
-            }
-        }
-        for (day in 1..7) Box(Modifier.weight(1f).height(height * count)) {
-            lessons.filter { it.day == day }.forEach { lesson ->
-                Column(Modifier.offset(y = height * (lesson.node - 1)).height(height * lesson.length)
-                    .fillMaxWidth().padding(1.dp).background(Color(0xffdbece3), RoundedCornerShape(6.dp))
-                    .clickable { detail = lesson }.padding(3.dp)) {
-                    Text(lesson.name, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 4)
-                    Text(lesson.room, fontSize = 10.sp, lineHeight = 13.sp, color = green)
+    key(data) {
+        val pager = rememberPagerState(initialPage = if (current in 1..data.weeks) current - 1 else 0) { data.weeks }
+        HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) { page ->
+            val week = page + 1
+            Column(Modifier.fillMaxSize()) {
+                Text("${data.name} · 第 ${week} 周", Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp))
+                val lessons = data.lessons.filter { week in it.first..it.last && (it.type == 0 || it.type == if (week % 2 == 1) 1 else 2) }
+                val count = maxOf(10, lessons.maxOfOrNull { it.node + it.length - 1 } ?: 0)
+                Row {
+                    Spacer(Modifier.width(30.dp))
+                    "一二三四五六日".forEachIndexed { i, c ->
+                        val date = data.start.plusWeeks((week-1).toLong()).plusDays(i.toLong())
+                        Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("周$c", color = if (date == today) green else Color.DarkGray)
+                            Text("${date.monthValue}/${date.dayOfMonth}", fontSize = 11.sp)
+                        }
+                    }
+                }
+                val height = 58.dp
+                Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                    Column(Modifier.width(30.dp)) {
+                        for (node in 1..count) Column(Modifier.height(height)) {
+                            Text("$node", color = green)
+                            Text(time(node, "startTime"), fontSize = 9.sp)
+                        }
+                    }
+                    for (day in 1..7) Box(Modifier.weight(1f).height(height * count)) {
+                        lessons.filter { it.day == day }.forEach { lesson ->
+                            Column(Modifier.offset(y = height * (lesson.node - 1)).height(height * lesson.length)
+                                .fillMaxWidth().padding(1.dp).background(Color(0xffdbece3), RoundedCornerShape(6.dp))
+                                .clickable { detail = lesson }.padding(3.dp)) {
+                                Text(lesson.name, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 4)
+                                Text(lesson.room, fontSize = 10.sp, lineHeight = 13.sp, color = green)
+                            }
+                        }
+                    }
                 }
             }
         }
