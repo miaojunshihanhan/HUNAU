@@ -1,8 +1,10 @@
 *.iml
 
 # Gradle and Kotlin build state
+.*/
 .gradle/
 .kotlin/
+.playwright/
 /build/
 **/build/
 
@@ -35,3 +37,6 @@ local.properties
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Log files
+*.log
