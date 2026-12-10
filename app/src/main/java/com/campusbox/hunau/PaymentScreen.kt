@@ -3,6 +3,7 @@ package com.campusbox.hunau
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.core.text.HtmlCompat
 import android.util.Base64
 import android.util.Log
 import androidx.compose.foundation.Image
@@ -47,17 +48,57 @@ private val inlinePng = Regex(
     RegexOption.IGNORE_CASE
 )
 
+private data class CardHolder(val name: String?, val studentNumber: String?)
+private data class CardEntry(val url: String, val holder: CardHolder)
+private data class VirtualCard(val bitmap: Bitmap, val holder: CardHolder)
+
+private val nameField = Regex("""姓\s*名\s*[:：]?\s*([\p{IsHan}·]{2,32})(?![\p{IsHan}·])""")
+private val numberField = Regex("""学\s*号\s*[:：]?\s*([A-Za-z0-9-]{4,32})(?![A-Za-z0-9-])""")
+private val holderParagraph = Regex(
+    """<p\b[^>]*\sclass\s*=\s*["']bdb["'][^>]*>(.*?)</p\s*>""",
+    setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)
+)
+private val holderSummary = Regex("""^\s*([^：:\r\n]{1,40}?)\s*[:：]\s*([A-Za-z0-9-]{4,32})\s*余额\s*[:：]""")
+
+/**
+ * @brief 从页面可见文字中读取姓名和学号
+ * @param html 校园卡主页或虚拟卡页面的 HTML
+ * @param page 日志中的页面名称
+ * @return 页面中识别到的持卡人信息
+ */
+private fun parseCardHolder(html: String, page: String): CardHolder {
+    val paragraph = holderParagraph.find(html)?.groupValues?.get(1)
+    if (paragraph != null) {
+        val summary = HtmlCompat.fromHtml(paragraph, HtmlCompat.FROM_HTML_MODE_COMPACT)
+            .toString().replace('\u00a0', ' ')
+        val match = holderSummary.find(summary)
+        if (match != null) {
+            Log.d(TAG, "身份解析 $page 来源=p.bdb 姓名匹配=true 学号匹配=true")
+            return CardHolder(match.groupValues[1].trim(), match.groupValues[2])
+        }
+    }
+    val separated = html.replace(Regex("""(?i)</(?:td|th|span|label|div|p)>"""), " $0")
+    val text = HtmlCompat.fromHtml(separated, HtmlCompat.FROM_HTML_MODE_COMPACT)
+        .toString().replace(Regex("""[\p{Zs}\t]+"""), " ")
+    val holder = CardHolder(nameField.find(text)?.groupValues?.get(1),
+        numberField.find(text)?.groupValues?.get(1))
+    Log.d(TAG, "身份解析 $page 可见文本长度=${text.length} " +
+        "姓名标签=${Regex("""姓\s*名""").containsMatchIn(text)} 姓名匹配=${holder.name != null} " +
+        "学号标签=${Regex("""学\s*号""").containsMatchIn(text)} 学号匹配=${holder.studentNumber != null}")
+    return holder
+}
+
 /**
  * @brief 从校园卡主页解析虚拟卡页面地址
  * @param openId 校园账号的 openid
- * @return 虚拟卡页面的完整 URL
+ * @return 虚拟卡入口地址和主页中的持卡人信息
  */
-private fun resolveVirtualCardUrl(openId: String): String {
+private fun resolveVirtualCardUrl(openId: String): CardEntry {
     val homeUri = Uri.parse("$BASE_URL$HOME_PATH").buildUpon()
         .appendQueryParameter("openid", openId)
         .build()
 
-    Log.d(TAG, "请求主页URL: $homeUri")
+    Log.d(TAG, "开始请求主页")
 
     val homeConnection = URL(homeUri.toString()).openConnection() as HttpURLConnection
     val homeHtml: String
@@ -90,29 +131,30 @@ private fun resolveVirtualCardUrl(openId: String): String {
         ?: error("主页中未找到付款码按钮链接（openVirtualcard）。")
 
     val relativeUrl = match.groupValues[1]
-    Log.d(TAG, "解析到付款码链接: $relativeUrl")
+    Log.d(TAG, "已找到付款码入口")
 
-    return if (relativeUrl.startsWith("http://", ignoreCase = true) ||
+    val url = if (relativeUrl.startsWith("http://", ignoreCase = true) ||
         relativeUrl.startsWith("https://", ignoreCase = true)
     ) {
         relativeUrl
     } else {
         BASE_URL + relativeUrl
     }
+    return CardEntry(url, parseCardHolder(homeHtml, "主页"))
 }
 
 /**
  * @brief 获取虚拟卡页面并解码二维码图片
  * @param openId 校园账号的 openid
- * @return 解码后的二维码位图
+ * @return 解码后的二维码及持卡人信息
  */
-private fun fetchCard(openId: String): Bitmap {
+private fun fetchCard(openId: String): VirtualCard {
     CookieHandler.setDefault(CookieManager(null, CookiePolicy.ACCEPT_ALL))
     val resolvedUrl = resolveVirtualCardUrl(openId)
 
-    val endpoint = Uri.parse(resolvedUrl.replace("&amp;", "&"))
+    val endpoint = Uri.parse(resolvedUrl.url.replace("&amp;", "&"))
 
-    Log.d(TAG, "请求付款码页面URL: $endpoint")
+    Log.d(TAG, "开始请求付款码页")
 
     val connection = URL(endpoint.toString()).openConnection() as HttpURLConnection
     try {
@@ -139,21 +181,23 @@ private fun fetchCard(openId: String): Bitmap {
 
         val status = connection.responseCode
         if (status in 300..399) {
-            val location = connection.getHeaderField("Location")
-            Log.e(TAG, "302 跳转到: $location")
-            error("服务器返回跳转（HTTP $status），目标: $location")
+            Log.w(TAG, "付款码页跳转 HTTP $status")
+            error("服务器返回跳转（HTTP $status）")
         }
 
         val payload = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         Log.d(TAG, "请求成功，响应长度: ${payload.length}")
+        val holder = parseCardHolder(payload, "付款码页")
 
         val body = checkNotNull(inlinePng.find(payload)?.groupValues?.get(1)) {
             "页面中没有找到内嵌的 PNG 图片。"
         }
         val bytes = Base64.decode(body, Base64.DEFAULT)
-        return checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) {
+        val bitmap = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) {
             "页面中的 PNG 图片解码失败。"
         }
+        return VirtualCard(bitmap, CardHolder(holder.name ?: resolvedUrl.holder.name,
+            holder.studentNumber ?: resolvedUrl.holder.studentNumber))
     } finally {
         connection.disconnect()
     }
@@ -168,23 +212,27 @@ private fun fetchCard(openId: String): Bitmap {
 @Composable
 internal fun PaymentScreen(openId: String, onChangeLink: () -> Unit) {
     var attempt by remember { mutableIntStateOf(0) }
-    var bitmap by remember(openId, attempt) { mutableStateOf<Bitmap?>(null) }
+    var card by remember(openId, attempt) { mutableStateOf<VirtualCard?>(null) }
     var error by remember(openId, attempt) { mutableStateOf<String?>(null) }
     LaunchedEffect(openId, attempt) {
         try {
-            bitmap = withContext(Dispatchers.IO) { fetchCard(openId) }
+            val loaded = withContext(Dispatchers.IO) { fetchCard(openId) }
+            card = loaded
+            Log.d(TAG, "页头数据 姓名=${loaded.holder.name != null} 学号=${loaded.holder.studentNumber != null}")
         } catch (e: CancellationException) {
             throw e
         } catch (e: IllegalStateException) {
+            Log.w(TAG, "门禁码加载失败：${e.javaClass.simpleName}")
             error = e.message
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            Log.w(TAG, "门禁码加载失败：${e.javaClass.simpleName}")
             error = "无法获取门禁码，请检查网络和链接后重试。"
         }
     }
-    val current = bitmap
+    val current = card?.bitmap
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        CampusHeader("门禁码")
+        CampusHeader("门禁码", card?.holder?.name, card?.holder?.studentNumber)
         Box(Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f)
             .background(Color.White, MaterialTheme.shapes.small).padding(16.dp),
             contentAlignment = Alignment.Center) {
