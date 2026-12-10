@@ -3,6 +3,7 @@ package com.campusbox.hunau
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import androidx.core.text.HtmlCompat
 import android.util.Base64
 import android.util.Log
@@ -20,6 +21,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
@@ -210,14 +212,26 @@ private fun fetchCard(openId: String): VirtualCard {
  * @return 无
  */
 @Composable
-internal fun PaymentScreen(openId: String, onChangeLink: () -> Unit) {
-    var attempt by remember { mutableIntStateOf(0) }
+internal fun PaymentScreen(openId: String, visible: Boolean, onChangeLink: () -> Unit) {
+    var attempt by remember(openId) { mutableIntStateOf(0) }
+    var expiresAt by remember(openId, attempt) { mutableLongStateOf(0L) }
     var card by remember(openId, attempt) { mutableStateOf<VirtualCard?>(null) }
     var error by remember(openId, attempt) { mutableStateOf<String?>(null) }
+    LaunchedEffect(visible, expiresAt, openId) {
+        if (visible) {
+            if (attempt == 0) attempt++
+            else if (expiresAt != 0L) {
+                delay(expiresAt - SystemClock.elapsedRealtime())
+                attempt++
+            }
+        }
+    }
     LaunchedEffect(openId, attempt) {
+        if (attempt == 0) return@LaunchedEffect
         try {
             val loaded = withContext(Dispatchers.IO) { fetchCard(openId) }
             card = loaded
+            expiresAt = SystemClock.elapsedRealtime() + 60_000L
             Log.d(TAG, "页头数据 姓名=${loaded.holder.name != null} 学号=${loaded.holder.studentNumber != null}")
         } catch (e: CancellationException) {
             throw e
@@ -229,7 +243,8 @@ internal fun PaymentScreen(openId: String, onChangeLink: () -> Unit) {
             error = "无法获取门禁码，请检查网络和链接后重试。"
         }
     }
-    val current = card?.bitmap
+    if (!visible) return
+    val current = card?.takeIf { SystemClock.elapsedRealtime() < expiresAt }?.bitmap
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = CampusTabsClearance + 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         CampusHeader("门禁码", card?.holder?.name, card?.holder?.studentNumber)

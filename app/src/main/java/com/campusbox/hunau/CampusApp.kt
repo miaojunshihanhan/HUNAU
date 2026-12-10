@@ -37,11 +37,13 @@ internal fun CampusApp() {
                     prefs.edit().putString("openid", it).apply()
                     openId = it
                 }
-                tab == 1 -> TimetableScreen()
-                else -> PaymentScreen(current, onChangeLink = {
+                else -> {
+                    PaymentScreen(current, visible = tab == 0, onChangeLink = {
                     prefs.edit().remove("openid").apply()
                     openId = null
-                })
+                    })
+                    if (tab == 1) TimetableScreen()
+                }
             }
         }
         if (openId != null) Box(Modifier.align(Alignment.BottomCenter)) {
