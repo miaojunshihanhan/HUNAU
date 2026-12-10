@@ -19,6 +19,11 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
+/**
+ * @brief 显示课程安排并提供课表导入入口
+ * @param 无
+ * @return 无
+ */
 @Composable
 internal fun TimetableScreen() {
     val green = MaterialTheme.colorScheme.primary
@@ -50,6 +55,12 @@ internal fun TimetableScreen() {
     val today = LocalDate.now()
     val current = (ChronoUnit.DAYS.between(data.start, today).toInt().floorDiv(7) + 1)
     val times = remember { JSONArray(ctx.assets.open("periods.json").bufferedReader().use { it.readText() }) }
+    /**
+     * @brief 读取指定节次的上课或下课时间
+     * @param node 从 1 开始的节次
+     * @param key 时间字段名，如 startTime 或 endTime
+     * @return 对应的时间字符串，节次或字段缺失时返回空字符串
+     */
     fun time(node: Int, key: String) = times.optJSONObject(node - 1)?.optString(key).orEmpty()
     var detail by remember { mutableStateOf<Lesson?>(null) }
     key(data) {

@@ -15,6 +15,11 @@ private val tutorialSteps = listOf(
     "复制页面链接，返回本应用，将链接粘贴到输入框后点击“进入”" to R.drawable.tutorial_step_4,
 )
 
+/**
+ * @brief 展示获取门禁码链接的图文步骤
+ * @param onDismiss 关闭教程时调用的回调
+ * @return 无
+ */
 @Composable
 internal fun TutorialDialog(onDismiss: () -> Unit) {
     AlertDialog(onDismissRequest = onDismiss, title = { Text("获取门禁码链接") },

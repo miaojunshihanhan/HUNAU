@@ -15,6 +15,11 @@ import org.junit.Assert.*
  */
 @RunWith(AndroidJUnit4::class)
 class ExampleInstrumentedTest {
+    /**
+     * @brief 验证被测应用上下文的包名
+     * @param 无
+     * @return 无
+     */
     @Test
     fun useAppContext() {
         // Context of the app under test.

@@ -9,6 +9,11 @@ internal data class Lesson(val name: String, val room: String, val teacher: Stri
 
 internal data class Term(val name: String, val start: LocalDate, val weeks: Int, val lessons: List<Lesson>)
 
+/**
+ * @brief 解析 WakeUp 导出的学期课表
+ * @param source 导出的课表文本
+ * @return 包含学期信息和课程安排的课表
+ */
 internal fun parseTerm(source: String): Term {
     val lines = source.trim().removePrefix("\uFEFF").lines().filter { it.isNotBlank() }
     val meta = JSONObject(lines[2])

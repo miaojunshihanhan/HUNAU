@@ -9,6 +9,11 @@ import androidx.compose.ui.graphics.Color
 private val green = Color(0xff165744)
 private val paper = Color(0xfff7f9f5)
 class MainActivity : ComponentActivity() {
+    /**
+     * @brief 初始化主活动并加载校园应用界面
+     * @param savedInstanceState 系统保存的活动状态，首次创建时可为空
+     * @return 无
+     */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
@@ -18,6 +23,3 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
-
-
