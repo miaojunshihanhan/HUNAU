@@ -6,7 +6,16 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.ui.*
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.background
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.kyant.backdrop.catalog.components.LiquidBottomTab
+import com.kyant.backdrop.catalog.components.LiquidBottomTabs
+
+internal val CampusTabsClearance = 100.dp
 
 /**
  * @brief 根据登录状态显示登录页或校园服务页面
@@ -18,17 +27,10 @@ internal fun CampusApp() {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("virtual_card", 0) }
     var openId by remember { mutableStateOf(prefs.getString("openid", null)) }
-    var tab by remember { mutableIntStateOf(0) }
-    Scaffold(containerColor = MaterialTheme.colorScheme.surface, bottomBar = {
-        if (openId != null) NavigationBar(containerColor = Color.White) {
-            listOf("门禁码", "课表").forEachIndexed { index, name ->
-                NavigationBarItem(selected = index == tab, onClick = { tab = index },
-                    icon = { Text(if (index == 0) "▦" else "▤", fontSize = 24.sp) },
-                    label = { Text(name) })
-            }
-        }
-    }) { insets ->
-        Column(Modifier.fillMaxSize().padding(insets).padding(horizontal = 16.dp)) {
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    val backdrop = rememberLayerBackdrop()
+    Box(Modifier.fillMaxSize().systemBarsPadding()) {
+        Column(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MaterialTheme.colorScheme.surface).padding(horizontal = 16.dp)) {
             val current = openId
             when {
                 current == null -> LoginScreen {
@@ -40,6 +42,26 @@ internal fun CampusApp() {
                     prefs.edit().remove("openid").apply()
                     openId = null
                 })
+            }
+        }
+        if (openId != null) Box(Modifier.align(Alignment.BottomCenter)) {
+            LiquidBottomTabs(
+                selectedTabIndex = { tab },
+                onTabSelected = { tab = it },
+                backdrop = backdrop,
+                tabsCount = 2,
+                containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.4f),
+                modifier = Modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)
+                    .widthIn(max = 360.dp).fillMaxWidth(0.5f)
+            ) {
+                listOf("门禁码", "课表").forEachIndexed { index, label ->
+                    LiquidBottomTab(
+                        onClick = { tab = index },
+                        modifier = Modifier.semantics { selected = tab == index }
+                    ) {
+                        Text(label, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
             }
         }
     }

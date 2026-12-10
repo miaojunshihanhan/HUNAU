@@ -230,7 +230,7 @@ internal fun PaymentScreen(openId: String, onChangeLink: () -> Unit) {
         }
     }
     val current = card?.bitmap
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = CampusTabsClearance + 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         CampusHeader("门禁码", card?.holder?.name, card?.holder?.studentNumber)
         Box(Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f)

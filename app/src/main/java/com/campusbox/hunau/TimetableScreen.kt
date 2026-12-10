@@ -47,7 +47,7 @@ internal fun TimetableScreen() {
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text("课表", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-        TextButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("导入课表") }
+        TextButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("从Wakeup课程表导出的备份导入") }
     }
     Text(if (imported.isNullOrEmpty()) "尚未导入课表" else "上次导入  $imported", color = green)
     if (message.isNotEmpty()) Text(message)
@@ -82,7 +82,7 @@ internal fun TimetableScreen() {
                     }
                 }
                 val height = 58.dp
-                Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
+                Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = CampusTabsClearance + 8.dp)) {
                     Column(Modifier.width(30.dp)) {
                         for (node in 1..count) Column(Modifier.height(height)) {
                             Text("$node", color = green)

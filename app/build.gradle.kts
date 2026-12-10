@@ -36,6 +36,11 @@ android {
     }
 }
 
+kotlin.compilerOptions {
+    freeCompilerArgs.add("-Xcontext-parameters")
+    optIn.add("kotlin.time.ExperimentalTime")
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)

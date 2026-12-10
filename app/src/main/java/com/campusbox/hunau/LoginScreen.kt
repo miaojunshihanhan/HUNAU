@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.*
 import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.platform.LocalUriHandler
@@ -48,6 +49,7 @@ internal fun LoginScreen(onEnter: (String) -> Unit) {
                 autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = 22.sp)
             )
             OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
                 label = { Text("门禁码链接") }, placeholder = { Text("粘贴完整 HTTPS 链接") }, singleLine = true,
                 isError = input.isNotBlank() && openId == null)
             if (input.isNotBlank() && openId == null) Text("请粘贴含有 openid 参数的完整 HTTPS 链接。",
