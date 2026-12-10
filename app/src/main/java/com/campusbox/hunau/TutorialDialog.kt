@@ -22,7 +22,7 @@ private val tutorialSteps = listOf(
  */
 @Composable
 internal fun TutorialDialog(onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("获取门禁码链接") },
+    AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = androidx.compose.ui.graphics.Color.Transparent, onDismissRequest = onDismiss, title = { Text("获取门禁码链接") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 tutorialSteps.forEachIndexed { i, (step, image) ->

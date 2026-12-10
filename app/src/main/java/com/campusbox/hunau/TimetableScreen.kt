@@ -45,15 +45,27 @@ internal fun TimetableScreen() {
             message = ""
         }.onFailure { message = "无法读取此文件，请选择 WakeUp 导出的 .wakeup_schedule 文件。" }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text("课表", Modifier.weight(1f), style = MaterialTheme.typography.headlineMedium)
-        TextButton(onClick = { pick.launch(arrayOf("*/*")) }) { Text("从Wakeup课程表导出的备份导入") }
+    val today = LocalDate.now()
+    val data = term
+    val current = data?.let { ChronoUnit.DAYS.between(it.start, today).toInt().floorDiv(7) + 1 }
+    val dateLabel = "${today.monthValue}月${today.dayOfMonth}日"
+    val weekLabel = when {
+        current == null || data == null -> null
+        current < 1 -> "学期未开始"
+        current > data.weeks -> "学期已结束"
+        else -> "第 ${current} 周"
+    }
+    Row(Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(listOfNotNull(dateLabel, weekLabel).joinToString(" · "), Modifier.weight(1f),
+            style = MaterialTheme.typography.titleMedium, color = green)
+        TextButton(onClick = { pick.launch(arrayOf("*/*")) },
+            modifier = Modifier.campusGlass(24.dp)) { Text("导入课表") }
     }
     Text(if (imported.isNullOrEmpty()) "尚未导入课表" else "上次导入  $imported", color = green)
     if (message.isNotEmpty()) Text(message)
-    val data = term ?: return
-    val today = LocalDate.now()
-    val current = (ChronoUnit.DAYS.between(data.start, today).toInt().floorDiv(7) + 1)
+    if (data == null || current == null) return
     val times = remember { JSONArray(ctx.assets.open("periods.json").bufferedReader().use { it.readText() }) }
     /**
      * @brief 读取指定节次的上课或下课时间
@@ -68,7 +80,7 @@ internal fun TimetableScreen() {
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) { page ->
             val week = page + 1
             Column(Modifier.fillMaxSize()) {
-                Text("${data.name} · 第 ${week} 周", Modifier.align(Alignment.CenterHorizontally).padding(vertical = 12.dp))
+                Text("${data.name} · 第 ${week} 周", Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp))
                 val lessons = data.lessons.filter { week in it.first..it.last && (it.type == 0 || it.type == if (week % 2 == 1) 1 else 2) }
                 val count = maxOf(10, lessons.maxOfOrNull { it.node + it.length - 1 } ?: 0)
                 Row {
@@ -92,7 +104,7 @@ internal fun TimetableScreen() {
                     for (day in 1..7) Box(Modifier.weight(1f).height(height * count)) {
                         lessons.filter { it.day == day }.forEach { lesson ->
                             Column(Modifier.offset(y = height * (lesson.node - 1)).height(height * lesson.length)
-                                .fillMaxWidth().padding(1.dp).background(Color(0xffdbece3), RoundedCornerShape(6.dp))
+                                .fillMaxWidth().padding(1.dp).campusGlass(6.dp)
                                 .clickable { detail = lesson }.padding(3.dp)) {
                                 Text(lesson.name, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 4)
                                 Text(lesson.room, fontSize = 10.sp, lineHeight = 13.sp, color = green)
@@ -104,7 +116,7 @@ internal fun TimetableScreen() {
         }
     }
     detail?.let { c ->
-        AlertDialog(onDismissRequest = { detail = null }, title = { Text(c.name) },
+        AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = Color.Transparent, onDismissRequest = { detail = null }, title = { Text(c.name) },
             text = { Text(listOf(c.room, c.teacher, "第 ${c.node}–${c.node+c.length-1} 节",
                 "${time(c.node, "startTime")}–${time(c.node+c.length-1, "endTime")}",
                 "第 ${c.first}–${c.last} 周" + when(c.type) {1 -> "（单周）"; 2 -> "（双周）"; else -> ""})

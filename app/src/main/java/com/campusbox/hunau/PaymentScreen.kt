@@ -249,7 +249,7 @@ internal fun PaymentScreen(openId: String, visible: Boolean, onChangeLink: () ->
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         CampusHeader("门禁码", card?.holder?.name, card?.holder?.studentNumber)
         Box(Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f)
-            .background(Color.White, MaterialTheme.shapes.small).padding(16.dp),
+            .campusGlass().padding(8.dp).background(Color.White, MaterialTheme.shapes.small).padding(16.dp),
             contentAlignment = Alignment.Center) {
             when {
                 current != null -> Image(current.asImageBitmap(), "门禁码", Modifier.fillMaxSize())
@@ -258,8 +258,8 @@ internal fun PaymentScreen(openId: String, visible: Boolean, onChangeLink: () ->
             }
         }
         if (error != null) Text("请检查网络和门禁码链接后重试。", style = MaterialTheme.typography.bodyMedium)
-        Button(onClick = { attempt++ }, enabled = current != null || error != null,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+        Button(colors = glassButtonColors(), onClick = { attempt++ }, enabled = current != null || error != null,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).campusGlass(48.dp)) {
             Text(if (error != null) "重新加载" else "刷新门禁码")
         }
         TextButton(onClick = onChangeLink) { Text("更换门禁码链接") }
