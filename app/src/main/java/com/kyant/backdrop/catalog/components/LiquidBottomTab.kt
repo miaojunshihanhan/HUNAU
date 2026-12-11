@@ -1,6 +1,6 @@
 package com.kyant.backdrop.catalog.components
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -29,10 +29,11 @@ fun RowScope.LiquidBottomTab(
     Column(
         modifier
             .clip(CircleShape)
-            .clickable(
+            .combinedClickable(
                 interactionSource = null,
                 indication = null,
                 role = Role.Tab,
+                onLongClick = onClick,
                 onClick = onClick
             )
             .fillMaxHeight()

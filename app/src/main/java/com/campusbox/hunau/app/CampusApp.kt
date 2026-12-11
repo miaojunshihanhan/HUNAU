@@ -2,6 +2,8 @@ package com.campusbox.hunau.app
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.*
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.campusbox.hunau.feature.update.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
@@ -12,12 +14,15 @@ import com.campusbox.hunau.navigation.CampusNavigation
 internal fun CampusApp() {
     val context = LocalContext.current.applicationContext
     val session = remember(context) { SessionStore(context) }
+    val updates = viewModel<Updates>()
+    LaunchedEffect(updates) { updates.check(false) }
+    updates.release?.let { UpdateDialog(it, updates::dismiss) }
     Box(Modifier.fillMaxSize().systemBarsPadding()) {
         val account = session.openId
         if (account == null) {
             Box(Modifier.padding(horizontal = 16.dp)) { LoginScreen(session::bind) }
         } else {
-            key(account) { CampusNavigation(account) { session.bind(null) } }
+            key(account) { CampusNavigation(account, updates, session) { session.bind(null) } }
         }
     }
 }

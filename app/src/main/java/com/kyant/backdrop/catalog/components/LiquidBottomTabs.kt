@@ -94,6 +94,7 @@ fun LiquidBottomTabs(
         val animationScope = rememberCoroutineScope()
         val select by rememberUpdatedState(onTabSelected)
         val dampedDragAnimation = remember(animationScope, tabsCount, tabWidth, isLtr) {
+            var dragIndex = selectedTabIndex().toFloat()
             DampedDragAnimation(
                 animationScope = animationScope,
                 initialValue = selectedTabIndex().toFloat(),
@@ -101,9 +102,13 @@ fun LiquidBottomTabs(
                 visibilityThreshold = 0.001f,
                 initialScale = 1f,
                 pressedScale = 78f / 56f,
-                onDragStarted = {},
+                onDragStarted = { position ->
+                    val slot = (position.x / tabWidth).toInt().coerceIn(0, tabsCount - 1)
+                    dragIndex = (if (isLtr) slot else tabsCount - 1 - slot).toFloat()
+                    updateValue(dragIndex)
+                },
                 onDragStopped = {
-                    val targetIndex = targetValue.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
+                    val targetIndex = dragIndex.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
                     select(targetIndex)
                     animateToValue(targetIndex.toFloat())
                     animationScope.launch {
@@ -114,10 +119,9 @@ fun LiquidBottomTabs(
                     }
                 },
                 onDrag = { _, dragAmount ->
-                    updateValue(
-                        (targetValue + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
-                            .fastCoerceIn(0f, (tabsCount - 1).toFloat())
-                    )
+                    dragIndex = (dragIndex + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
+                        .fastCoerceIn(0f, (tabsCount - 1).toFloat())
+                    updateValue(dragIndex)
                     animationScope.launch {
                         offsetAnimation.snapTo(offsetAnimation.value + dragAmount.x)
                     }
@@ -222,8 +226,6 @@ fun LiquidBottomTabs(
                         if (isLtr) dampedDragAnimation.value * tabWidth + panelOffset
                         else size.width - (dampedDragAnimation.value + 1f) * tabWidth + panelOffset
                 }
-                .then(interactiveHighlight.gestureModifier)
-                .then(dampedDragAnimation.modifier)
                 .drawBackdrop(
                     backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
                     shape = { CircleShape },
@@ -270,5 +272,8 @@ fun LiquidBottomTabs(
                 .height(56f.dp)
                 .fillMaxWidth(1f / tabsCount)
         )
+        Box(Modifier.matchParentSize().padding(horizontal = 4.dp)
+            .then(interactiveHighlight.gestureModifier)
+            .then(dampedDragAnimation.modifier))
     }
 }

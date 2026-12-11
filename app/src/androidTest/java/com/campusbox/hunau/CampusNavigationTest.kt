@@ -52,6 +52,7 @@ class CampusNavigationTest {
                 NavHost(nav, startDestination = Destination.Card.route, modifier = Modifier.weight(1f)) {
                     composable(Destination.Card.route) { Text("门禁页面") }
                     composable(Destination.Timetable.route) { Text("课表页面") }
+                    composable(Destination.Profile.route) { Text("设置") }
                 }
                 entry?.destination?.route?.let {
                     CampusDock(it, nav::selectTab, rememberLayerBackdrop(), Modifier.testTag("dock"))
@@ -65,9 +66,11 @@ class CampusNavigationTest {
         compose.runOnIdle { nav.popBackStack() }
         compose.onNodeWithText("门禁码").assertIsSelected()
         compose.onNodeWithTag("dock").performTouchInput {
-            swipe(percentOffset(.30f, .40f), percentOffset(.72f, .40f), 400)
+            swipe(percentOffset(.16f, .40f), percentOffset(.50f, .40f), 400)
         }
         compose.onNodeWithText("课表页面").assertIsDisplayed()
         compose.onNodeWithText("课表").assertIsSelected()
+        compose.onNodeWithText("更多").performClick().assertIsSelected()
+        compose.onNodeWithText("设置").assertIsDisplayed()
     }
 }

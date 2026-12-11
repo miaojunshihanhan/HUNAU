@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 
 @Composable
-internal fun PaymentScreen(state: CardState, onRefresh: () -> Unit, bottomClearance: Dp, onChangeLink: () -> Unit) {
+internal fun PaymentScreen(state: CardState, onRefresh: () -> Unit, bottomClearance: Dp) {
     val card = state.card
     val current = card?.bitmap
     val error = state.failed
@@ -37,6 +37,6 @@ internal fun PaymentScreen(state: CardState, onRefresh: () -> Unit, bottomCleara
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).campusGlass(48.dp)) {
             Text(if (error) "重新加载" else "刷新门禁码")
         }
-        TextButton(onClick = onChangeLink) { Text("更换门禁码链接") }
+
     }
 }

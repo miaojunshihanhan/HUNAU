@@ -12,7 +12,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 
@@ -24,7 +23,6 @@ import androidx.compose.ui.text.style.TextAlign
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
 internal fun LoginScreen(onEnter: (String) -> Unit) {
-    val uriHandler = LocalUriHandler.current
     var input by remember { mutableStateOf("") }
     var tutorial by rememberSaveable { mutableStateOf(false) }
     val openId = remember(input) {
@@ -66,10 +64,6 @@ internal fun LoginScreen(onEnter: (String) -> Unit) {
             }
         }
         if (!WindowInsets.isImeVisible) {
-            TextButton(onClick = { uriHandler.openUri("https://github.com/miaojunshihanhan/HUNAU") },
-                modifier = Modifier.align(Alignment.CenterHorizontally)) {
-                Text("GitHub 开源代码")
-            }
             Text("此链接本地存储不上传云端", modifier = Modifier.align(Alignment.CenterHorizontally),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

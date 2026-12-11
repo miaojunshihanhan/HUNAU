@@ -14,6 +14,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
+import com.campusbox.hunau.feature.update.*
 import com.campusbox.hunau.feature.payment.*
 import com.campusbox.hunau.feature.timetable.*
 import com.kyant.backdrop.backdrops.*
@@ -21,7 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal enum class Destination(val route: String) {
-    Card("card"), Timetable("timetable")
+    Card("card"), Timetable("timetable"), Profile("profile")
 }
 
 private const val CampusGraph = "campus"
@@ -40,7 +41,7 @@ internal fun NavController.selectTab(destination: Destination) {
 }
 
 @Composable
-internal fun CampusNavigation(account: String, onChangeLink: () -> Unit) {
+internal fun CampusNavigation(account: String, updates: Updates, session: com.campusbox.hunau.app.SessionStore, onChangeLink: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val backdrop = rememberLayerBackdrop()
@@ -55,7 +56,10 @@ internal fun CampusNavigation(account: String, onChangeLink: () -> Unit) {
                 composable(Destination.Card.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<CardViewModel>(graph) {
-                        CardViewModel(load = { withContext(Dispatchers.IO) { fetchCard(account) } })
+                        val token = session.generation
+                        CardViewModel(load = {
+                            withContext(Dispatchers.IO) { fetchCard(account) }.also { session.saveHolder(token, it.holder) }
+                        })
                     }
                     DisposableEffect(page, model) {
                         val observer = LifecycleEventObserver { _, event ->
@@ -68,11 +72,9 @@ internal fun CampusNavigation(account: String, onChangeLink: () -> Unit) {
                         page.lifecycle.addObserver(observer)
                         onDispose { page.lifecycle.removeObserver(observer) }
                     }
-                    PaymentScreen(model.state, model::refresh, bottomClearance) {
-                        model.clearSession()
-                        onChangeLink()
-                    }
+                    PaymentScreen(model.state, model::refresh, bottomClearance)
                 }
+                composable(Destination.Profile.route) { Profile(updates, bottomClearance, session.holder, onChangeLink) }
                 composable(Destination.Timetable.route) {
                     val model = viewModel<TimetableViewModel> { TimetableViewModel(TimetableRepository(context)) }
                     Column { TimetableScreen(model, bottomClearance) }
