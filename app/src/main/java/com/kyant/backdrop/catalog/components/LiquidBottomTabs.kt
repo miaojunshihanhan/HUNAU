@@ -110,7 +110,7 @@ fun LiquidBottomTabs(
                 onDragStopped = {
                     val targetIndex = dragIndex.fastRoundToInt().fastCoerceIn(0, tabsCount - 1)
                     select(targetIndex)
-                    animateToValue(targetIndex.toFloat())
+                    if (targetValue != targetIndex.toFloat()) updateValue(targetIndex.toFloat())
                     animationScope.launch {
                         offsetAnimation.animateTo(
                             0f,
@@ -118,7 +118,8 @@ fun LiquidBottomTabs(
                         )
                     }
                 },
-                onDrag = { _, dragAmount ->
+                onDrag = drag@{ _, dragAmount ->
+                    if (dragAmount.x == 0f) return@drag
                     dragIndex = (dragIndex + dragAmount.x / tabWidth * if (isLtr) 1f else -1f)
                         .fastCoerceIn(0f, (tabsCount - 1).toFloat())
                     updateValue(dragIndex)
@@ -131,7 +132,9 @@ fun LiquidBottomTabs(
         LaunchedEffect(selectedTabIndex, dampedDragAnimation) {
             snapshotFlow { selectedTabIndex() }
                 .collectLatest { index ->
-                    dampedDragAnimation.animateToValue(index.toFloat())
+                    if (dampedDragAnimation.targetValue != index.toFloat()) {
+                        dampedDragAnimation.animateToValue(index.toFloat())
+                    }
                 }
         }
 

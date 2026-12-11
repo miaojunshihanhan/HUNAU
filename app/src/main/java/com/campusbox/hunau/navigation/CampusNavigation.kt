@@ -50,8 +50,7 @@ internal fun CampusNavigation(account: String, updates: Updates, session: com.ca
     val showDock = dockItems.any { it.destination.route == route }
     val bottomClearance = if (showDock) 100.dp else 0.dp
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 16.dp)) {
+        Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MaterialTheme.colorScheme.surface)) {
             NavHost(nav, startDestination = Destination.Card.route, route = CampusGraph) {
                 composable(Destination.Card.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
@@ -72,12 +71,18 @@ internal fun CampusNavigation(account: String, updates: Updates, session: com.ca
                         page.lifecycle.addObserver(observer)
                         onDispose { page.lifecycle.removeObserver(observer) }
                     }
-                    PaymentScreen(model.state, model::refresh, bottomClearance)
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        PaymentScreen(model.state, model::refresh, bottomClearance)
+                    }
                 }
-                composable(Destination.Profile.route) { Profile(updates, bottomClearance, session.holder, onChangeLink) }
+                composable(Destination.Profile.route) {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        Profile(updates, bottomClearance, session.holder, onChangeLink)
+                    }
+                }
                 composable(Destination.Timetable.route) {
                     val model = viewModel<TimetableViewModel> { TimetableViewModel(TimetableRepository(context)) }
-                    Column { TimetableScreen(model, bottomClearance) }
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) { TimetableScreen(model, bottomClearance) }
                 }
             }
         }

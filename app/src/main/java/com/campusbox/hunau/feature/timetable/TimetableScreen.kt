@@ -5,6 +5,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.AbsoluteAlignment
@@ -20,10 +22,13 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.*
 import org.json.*
 import java.time.*
 import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.coroutineScope
 
 /**
  * @brief 显示课程安排并提供课表导入入口
@@ -57,39 +62,63 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
         Text(listOfNotNull(dateLabel, weekLabel).joinToString(" · "), Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium, color = green)
         Box {
-            TextButton(onClick = { showImport = true },
-                modifier = Modifier.campusGlass(24.dp)) { Text("导入课表") }
+            @OptIn(ExperimentalMaterial3Api::class)
+            CompositionLocalProvider(LocalRippleConfiguration provides null) {
+                TextButton(onClick = { showImport = true },
+                    modifier = Modifier.campusGlass(24.dp)) { Text("导入课表") }
+            }
             if (showImport) {
+                var closing by remember { mutableStateOf(false) }
+                val gutter = 24.dp
+                val gutterPx = with(LocalDensity.current) { gutter.roundToPx() }
                 Popup(
                     alignment = AbsoluteAlignment.TopRight,
-                    onDismissRequest = { showImport = false },
+                    offset = IntOffset(gutterPx, -gutterPx),
+                    onDismissRequest = { closing = true },
                     properties = PopupProperties(focusable = true)
                 ) {
-                    val scale = remember { Animatable(0.92f) }
-                    LaunchedEffect(Unit) {
-                        scale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f))
-                    }
-                    Column(
-                        Modifier.width(272.dp).graphicsLayer {
-                            transformOrigin = TransformOrigin(1f, 0f)
-                            scaleX = scale.value
-                            scaleY = scale.value
-                        }.campusGlass(28.dp).verticalScroll(rememberScrollState()).padding(24.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text("导入课表", style = MaterialTheme.typography.titleLarge, color = green)
-                        TextButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text("从教务导入")
-                                Text("暂未开放", style = MaterialTheme.typography.bodySmall)
+                    val progress = remember { Animatable(0f) }
+                    val opacity = remember { Animatable(1f) }
+                    LaunchedEffect(closing) {
+                        if (closing) {
+                            coroutineScope {
+                                launch { progress.animateTo(0f, tween(160)) }
+                                opacity.animateTo(0f, tween(160))
                             }
-                        }
-                        HorizontalDivider()
-                        TextButton(onClick = {
                             showImport = false
-                            pick.launch(arrayOf("*/*"))
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Text("从Wakeup课程表备份导入", Modifier.fillMaxWidth())
+                        } else {
+                            progress.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f))
+                        }
+                    }
+                    Box {
+                        Spacer(Modifier.matchParentSize().clickable(
+                            interactionSource = null, indication = null
+                        ) { closing = true })
+                        Column(
+                            Modifier.graphicsLayer {
+                                transformOrigin = TransformOrigin(1f - gutterPx / size.width, gutterPx / size.height)
+                                scaleX = 0.92f + 0.08f * progress.value
+                                scaleY = scaleX
+                                alpha = opacity.value
+                            }.padding(gutter).width(272.dp)
+                                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(28.dp))
+                                .campusGlass(28.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text("导入课表", style = MaterialTheme.typography.titleLarge, color = green)
+                            TextButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    Text("从教务导入")
+                                    Text("开发中", style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                            HorizontalDivider()
+                            TextButton(onClick = {
+                                showImport = false
+                                pick.launch(arrayOf("*/*"))
+                            }, modifier = Modifier.fillMaxWidth()) {
+                                Text("从Wakeup课程表备份导入", Modifier.fillMaxWidth())
+                            }
                         }
                     }
                 }
