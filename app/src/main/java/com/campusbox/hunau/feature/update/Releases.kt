@@ -58,10 +58,9 @@ internal fun downloadRoutes(apk: String) = listOf(
 internal fun reachableApk(url: String): Boolean = runCatching {
     val connection = connect(url)
     try {
-        connection.setRequestProperty("Range", "bytes=0-3")
-        connection.responseCode in listOf(200, 206) && connection.inputStream.use {
-            it.read() == 0x50 && it.read() == 0x4b && it.read() == 3 && it.read() == 4
-        }
+        connection.requestMethod = "HEAD"
+        connection.responseCode == 200 &&
+            !connection.contentType.orEmpty().startsWith("text/", ignoreCase = true)
     } finally {
         connection.disconnect()
     }

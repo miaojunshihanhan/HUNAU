@@ -10,6 +10,11 @@ import androidx.compose.ui.unit.sp
 import com.campusbox.hunau.R
 import com.campusbox.hunau.feature.payment.CardHolder
 import android.app.Application
+import android.widget.TextView
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import io.noties.markwon.Markwon
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -129,7 +134,7 @@ private fun SettingRow(icon: Int, title: String, click: () -> Unit, accessory: @
 }
 
 @Composable
-internal fun UpdateDialog(release: Release, dismiss: () -> Unit) {
+internal fun UpdateDialog(release: Release, dismiss: () -> Unit, onDisableReminders: () -> Unit) {
     val routes = release.apk?.let(::downloadRoutes).orEmpty()
     var expanded by rememberSaveable { mutableStateOf(false) }
     var status by remember { mutableStateOf("") }
@@ -142,16 +147,41 @@ internal fun UpdateDialog(release: Release, dismiss: () -> Unit) {
     AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = Color.Transparent,
         onDismissRequest = dismiss, title = { Text("发现新版本 ${release.tag}") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text(release.notes.ifBlank { "此版本未提供更新说明。" })
+            if (release.notes.isBlank()) {
+                Text("此版本未提供更新说明。")
+            } else {
+                val context = LocalContext.current
+                val renderer = remember(context) { Markwon.create(context) }
+                val markdown = remember(renderer, release.notes) { renderer.toMarkdown(release.notes) }
+                val textColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
+                val linkColor = MaterialTheme.colorScheme.primary.toArgb()
+                AndroidView(
+                    factory = { TextView(it) },
+                    modifier = Modifier.fillMaxWidth(),
+                    update = { view ->
+                        view.setTextColor(textColor)
+                        view.setLinkTextColor(linkColor)
+                        if (view.tag !== markdown) {
+                            renderer.setParsedMarkdown(view, markdown)
+                            view.tag = markdown
+                        }
+                    }
+                )
+            }
             if (routes.isEmpty()) Text("此版本暂无通用 APK")
             if (status.isNotEmpty()) Text(status)
             if (routes.isNotEmpty()) TextButton(onClick = { expanded = !expanded }) { Text("备用下载") }
-            if (expanded) routes.drop(1).forEach { (name, url) ->
+            if (expanded) routes.forEach { (name, url) ->
                 TextButton(onClick = { open(url) }, enabled = !probing) { Text(name) }
             }
             TextButton(onClick = { open("$REPO/releases/latest") }) { Text("查看发布页") }
         } },
-        dismissButton = { TextButton(onClick = dismiss) { Text("关闭") } },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onDisableReminders) { Text("不再提醒") }
+                TextButton(onClick = dismiss) { Text("关闭") }
+            }
+        },
         confirmButton = {
             if (routes.isNotEmpty()) TextButton(enabled = !probing, onClick = {
                 probing = true

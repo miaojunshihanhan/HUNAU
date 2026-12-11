@@ -16,7 +16,12 @@ internal fun CampusApp() {
     val session = remember(context) { SessionStore(context) }
     val updates = viewModel<Updates>()
     LaunchedEffect(updates) { updates.check(false) }
-    updates.release?.let { UpdateDialog(it, updates::dismiss) }
+    updates.release?.let { release ->
+        UpdateDialog(release, dismiss = updates::dismiss, onDisableReminders = {
+            updates.setEnabled(false)
+            updates.dismiss()
+        })
+    }
     Box(Modifier.fillMaxSize().systemBarsPadding()) {
         val account = session.openId
         if (account == null) {
