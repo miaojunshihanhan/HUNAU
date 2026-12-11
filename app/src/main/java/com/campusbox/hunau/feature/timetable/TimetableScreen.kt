@@ -3,6 +3,14 @@ import com.campusbox.hunau.ui.campusGlass
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.AbsoluteAlignment
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
@@ -29,6 +37,7 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
     val state = model.state
     val imported = state.imported
     val message = state.message
+    var showImport by rememberSaveable { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importSchedule(uri)
     }
@@ -47,8 +56,45 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
         verticalAlignment = Alignment.CenterVertically) {
         Text(listOfNotNull(dateLabel, weekLabel).joinToString(" · "), Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium, color = green)
-        TextButton(onClick = { pick.launch(arrayOf("*/*")) },
-            modifier = Modifier.campusGlass(24.dp)) { Text("导入课表") }
+        Box {
+            TextButton(onClick = { showImport = true },
+                modifier = Modifier.campusGlass(24.dp)) { Text("导入课表") }
+            if (showImport) {
+                Popup(
+                    alignment = AbsoluteAlignment.TopRight,
+                    onDismissRequest = { showImport = false },
+                    properties = PopupProperties(focusable = true)
+                ) {
+                    val scale = remember { Animatable(0.92f) }
+                    LaunchedEffect(Unit) {
+                        scale.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f))
+                    }
+                    Column(
+                        Modifier.width(272.dp).graphicsLayer {
+                            transformOrigin = TransformOrigin(1f, 0f)
+                            scaleX = scale.value
+                            scaleY = scale.value
+                        }.campusGlass(28.dp).verticalScroll(rememberScrollState()).padding(24.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("导入课表", style = MaterialTheme.typography.titleLarge, color = green)
+                        TextButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text("从教务导入")
+                                Text("暂未开放", style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                        HorizontalDivider()
+                        TextButton(onClick = {
+                            showImport = false
+                            pick.launch(arrayOf("*/*"))
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Text("从Wakeup课程表备份导入", Modifier.fillMaxWidth())
+                        }
+                    }
+                }
+            }
+        }
     }
     Text(if (imported.isNullOrEmpty()) "尚未导入课表" else "上次导入  $imported", color = green)
     if (message.isNotEmpty()) Text(message)
