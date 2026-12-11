@@ -1,4 +1,6 @@
-package com.campusbox.hunau
+package com.campusbox.hunau.feature.login
+import com.campusbox.hunau.R
+import com.campusbox.hunau.ui.campusGlass
 
 import androidx.compose.material3.*
 import androidx.compose.runtime.*

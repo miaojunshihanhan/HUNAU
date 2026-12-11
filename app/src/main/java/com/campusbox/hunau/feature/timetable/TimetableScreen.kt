@@ -1,13 +1,12 @@
-package com.campusbox.hunau
+package com.campusbox.hunau.feature.timetable
+import com.campusbox.hunau.ui.campusGlass
 
-import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
@@ -16,7 +15,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import org.json.*
 import java.time.*
-import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit
 
 /**
@@ -25,28 +23,17 @@ import java.time.temporal.ChronoUnit
  * @return 无
  */
 @Composable
-internal fun TimetableScreen() {
+internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
     val green = MaterialTheme.colorScheme.primary
     val ctx = LocalContext.current
-    val prefs = remember { ctx.getSharedPreferences("schedule", 0) }
-    var term by remember { mutableStateOf(prefs.getString("data", null)?.let { runCatching { parseTerm(it) }.getOrNull() }) }
-    var message by remember { mutableStateOf("") }
-    var imported by remember { mutableStateOf(prefs.getString("imported", "")) }
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) runCatching {
-            val bytes = ctx.contentResolver.openInputStream(uri)!!.use { it.readNBytes(2_000_001) }
-            require(bytes.size <= 2_000_000)
-            val raw = bytes.toString(Charsets.UTF_8)
-            val parsed = parseTerm(raw)
-            val now = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-            prefs.edit().putString("data", raw).putString("imported", now).apply()
-            term = parsed
-            imported = now
-            message = ""
-        }.onFailure { message = "无法读取此文件，请选择 WakeUp 导出的 .wakeup_schedule 文件。" }
+    val state = model.state
+    val imported = state.imported
+    val message = state.message
+    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) model.importSchedule(uri)
     }
     val today = LocalDate.now()
-    val data = term
+    val data = state.term
     val current = data?.let { ChronoUnit.DAYS.between(it.start, today).toInt().floorDiv(7) + 1 }
     val dateLabel = "${today.monthValue}月${today.dayOfMonth}日"
     val weekLabel = when {
@@ -94,7 +81,7 @@ internal fun TimetableScreen() {
                     }
                 }
                 val height = 58.dp
-                Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = CampusTabsClearance + 8.dp)) {
+                Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 8.dp + bottomClearance)) {
                     Column(Modifier.width(30.dp)) {
                         for (node in 1..count) Column(Modifier.height(height)) {
                             Text("$node", color = green)

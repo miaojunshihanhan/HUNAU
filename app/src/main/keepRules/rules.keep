@@ -10,3 +10,8 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# R8 9.5.29 splits the CollectionsKt facade hierarchy across packages.
+# Preserve the names of surviving facade classes so package access still works.
+-keep,allowshrinking class kotlin.collections.CollectionsKt
+-keep,allowshrinking class kotlin.collections.CollectionsKt_*Kt

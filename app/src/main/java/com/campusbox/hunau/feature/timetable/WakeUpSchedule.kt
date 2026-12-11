@@ -1,4 +1,5 @@
-package com.campusbox.hunau
+package com.campusbox.hunau.feature.timetable
+
 
 import org.json.*
 import java.time.LocalDate

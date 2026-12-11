@@ -1,0 +1,42 @@
+package com.campusbox.hunau.feature.payment
+
+import com.campusbox.hunau.ui.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+
+@Composable
+internal fun PaymentScreen(state: CardState, onRefresh: () -> Unit, bottomClearance: Dp, onChangeLink: () -> Unit) {
+    val card = state.card
+    val current = card?.bitmap
+    val error = state.failed
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 24.dp + bottomClearance),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        CampusHeader("门禁码", card?.holder?.name, card?.holder?.studentNumber)
+        Box(Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f)
+            .campusGlass().padding(8.dp).background(Color.White, MaterialTheme.shapes.small).padding(16.dp),
+            contentAlignment = Alignment.Center) {
+            when {
+                current != null -> Image(current.asImageBitmap(), "门禁码", Modifier.fillMaxSize())
+                error -> Text("门禁码加载失败", color = Color(0xFF953A32))
+                else -> CircularProgressIndicator(color = Color(0xFF154D40))
+            }
+        }
+        if (error) Text("请检查网络和门禁码链接后重试。", style = MaterialTheme.typography.bodyMedium)
+        Button(colors = glassButtonColors(), onClick = onRefresh, enabled = current != null || error,
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).campusGlass(48.dp)) {
+            Text(if (error) "重新加载" else "刷新门禁码")
+        }
+        TextButton(onClick = onChangeLink) { Text("更换门禁码链接") }
+    }
+}

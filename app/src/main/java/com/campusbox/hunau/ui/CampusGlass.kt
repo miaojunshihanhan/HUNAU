@@ -1,4 +1,5 @@
-package com.campusbox.hunau
+package com.campusbox.hunau.ui
+
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
