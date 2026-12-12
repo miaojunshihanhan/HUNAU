@@ -94,7 +94,7 @@ internal data class ServiceItem(val title: String, val category: String, val ico
 @Composable
 internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: () -> Unit,
                      openWater: () -> Unit, openTimetable: () -> Unit, openCard: () -> Unit,
-                     dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
+                     openElectricity: () -> Unit, dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
     val handler = LocalUriHandler.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var openError by remember { mutableStateOf(false) }
@@ -106,7 +106,7 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
         ServiceItem("校园卡充值", "校园卡服务", R.drawable.ic_service_yuan),
         ServiceItem("消费记录", "校园卡服务", R.drawable.ic_service_receipt),
         ServiceItem("用水服务", "生活服务", R.drawable.ic_water, true, openWater),
-        ServiceItem("宿舍电费", "生活服务", R.drawable.ic_service_bolt),
+        ServiceItem("宿舍电费", "生活服务", R.drawable.ic_service_bolt, true, openElectricity),
         ServiceItem("报修服务", "生活服务", R.drawable.ic_service_wrench),
         ServiceItem("课表", "教务服务", R.drawable.ic_service_calendar, true, openTimetable),
         ServiceItem("成绩查询", "教务服务", R.drawable.ic_service_medal),
@@ -150,8 +150,8 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
                 Text("设置", Modifier.padding(start = (12 * (1f - progress)).dp).offset(y = (-4 * progress).dp),
                     fontSize = (20 - 4 * progress).sp)
             }
-            transition.AnimatedVisibility(visible = { it }, enter = expandVertically(tween(240)) + fadeIn(tween(240)),
-                exit = shrinkVertically(tween(240)) + fadeOut(tween(240))) {
+            transition.AnimatedVisibility(visible = { it }, enter = expandVertically(tween(240)),
+                exit = shrinkVertically(tween(240))) {
                 Column {
                     SettingRow(R.drawable.ic_settings, "编辑底部导航", { editingDock = true })
                     SettingRow(R.drawable.ic_timer, "启动时检查更新", { model.setEnabled(!model.automatic) }) {

@@ -79,9 +79,7 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
         }
         Box {
             Row {
-                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)
-                    .clickable(interactionSource = null, indication = null, role = Role.Button) { menu = TimetableMenu.Import }
-                    .semantics { contentDescription = "导入课表" }) {
+                com.campusbox.hunau.ui.CampusIconAction("导入课表", { menu = TimetableMenu.Import }) {
                     Canvas(Modifier.size(24.dp)) {
                         fun point(x: Int, y: Int) = Offset(size.width * x / 24f, size.height * y / 24f)
                         fun line(x: Int, y: Int, endX: Int, endY: Int) =
