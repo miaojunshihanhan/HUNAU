@@ -102,18 +102,18 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
     val progress by transition.animateFloat({ tween(240) }, label = "标题收起") { if (it) 1f else 0f }
     var editingDock by rememberSaveable { mutableStateOf(false) }
     val services = listOf(
-        ServiceItem("门禁码", "校园卡服务", R.drawable.ic_settings, true, openCard),
-        ServiceItem("校园卡充值", "校园卡服务", R.drawable.ic_refresh),
-        ServiceItem("消费记录", "校园卡服务", R.drawable.ic_timer),
+        ServiceItem("门禁码", "校园卡服务", R.drawable.ic_service_qr, true, openCard),
+        ServiceItem("校园卡充值", "校园卡服务", R.drawable.ic_service_yuan),
+        ServiceItem("消费记录", "校园卡服务", R.drawable.ic_service_receipt),
         ServiceItem("用水服务", "生活服务", R.drawable.ic_water, true, openWater),
-        ServiceItem("宿舍电费", "生活服务", R.drawable.ic_timer),
-        ServiceItem("报修服务", "生活服务", R.drawable.ic_refresh),
-        ServiceItem("课表", "教务服务", R.drawable.ic_timer, true, openTimetable),
-        ServiceItem("成绩查询", "教务服务", R.drawable.ic_refresh),
+        ServiceItem("宿舍电费", "生活服务", R.drawable.ic_service_bolt),
+        ServiceItem("报修服务", "生活服务", R.drawable.ic_service_wrench),
+        ServiceItem("课表", "教务服务", R.drawable.ic_service_calendar, true, openTimetable),
+        ServiceItem("成绩查询", "教务服务", R.drawable.ic_service_medal),
         ServiceItem("考试安排", "教务服务", R.drawable.ic_timer),
-        ServiceItem("图书馆预约", "学工服务", R.drawable.ic_settings),
-        ServiceItem("请假申请", "学工服务", R.drawable.ic_refresh),
-        ServiceItem("奖助学金", "学工服务", R.drawable.ic_settings)
+        ServiceItem("图书馆预约", "学工服务", R.drawable.ic_service_book),
+        ServiceItem("请假申请", "学工服务", R.drawable.ic_service_leave),
+        ServiceItem("奖助学金", "学工服务", R.drawable.ic_service_grant)
     )
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
         .padding(top = 24.dp, bottom = 24.dp + clearance), verticalArrangement = Arrangement.spacedBy(16.dp)) {
