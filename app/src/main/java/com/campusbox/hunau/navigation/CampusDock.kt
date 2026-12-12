@@ -10,21 +10,26 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.catalog.components.*
 
 internal data class DockItem(val destination: Destination, val label: String)
-internal val dockItems = listOf(DockItem(Destination.Card, "门禁码"), DockItem(Destination.Timetable, "课表"), DockItem(Destination.Profile, "更多"))
+internal val fixedDockItem = DockItem(Destination.Profile, "更多")
+internal val defaultDockItems = listOf(DockItem(Destination.Card, "门禁码"), DockItem(Destination.Timetable, "课表"))
 
 @Composable
-internal fun CampusDock(route: String?, select: (Destination) -> Unit, backdrop: Backdrop, modifier: Modifier) {
-    val selectedIndex by rememberUpdatedState(dockItems.indexOfFirst { it.destination.route == route })
+internal fun CampusDock(route: String?, select: (Destination) -> Unit, backdrop: Backdrop, modifier: Modifier) =
+    CampusDock(route, defaultDockItems + fixedDockItem, select, backdrop, modifier)
+
+@Composable
+internal fun CampusDock(route: String?, items: List<DockItem>, select: (Destination) -> Unit, backdrop: Backdrop, modifier: Modifier) {
+    val selectedIndex by rememberUpdatedState(items.indexOfFirst { it.destination.route == route })
     LiquidBottomTabs(
         selectedTabIndex = { selectedIndex },
-        onTabSelected = { select(dockItems[it].destination) },
+        onTabSelected = { select(items[it].destination) },
         backdrop = backdrop,
-        tabsCount = dockItems.size,
+        tabsCount = items.size,
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.4f),
         modifier = modifier.padding(horizontal = 24.dp).padding(bottom = 24.dp)
-            .widthIn(max = 360.dp).fillMaxWidth((dockItems.size * 0.25f).coerceAtMost(1f))
+            .widthIn(max = 360.dp).fillMaxWidth((items.size * 0.25f).coerceAtMost(1f))
     ) {
-        dockItems.forEachIndexed { index, item ->
+        items.forEachIndexed { index, item ->
             LiquidBottomTab(onClick = { select(item.destination) },
                 modifier = Modifier.semantics { selected = index == selectedIndex }) {
                 Text(item.label, style = MaterialTheme.typography.labelLarge)

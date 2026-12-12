@@ -11,13 +11,15 @@ import kotlinx.coroutines.withContext
 
 internal data class TimetableState(val term: Term? = null, val imported: String = "", val message: String = "")
 
-internal class TimetableRepository(context: Context) {
-    private val prefs = context.getSharedPreferences("schedule", Context.MODE_PRIVATE)
+internal class TimetableRepository(context: Context, account: String? = null) {
+    private val legacy = context.getSharedPreferences("schedule", Context.MODE_PRIVATE)
+    private val prefs = account?.let { context.getSharedPreferences("schedule_${Uri.encode(it)}", Context.MODE_PRIVATE) } ?: legacy
     private val resolver = context.contentResolver
 
     suspend fun read() = withContext(Dispatchers.IO) {
-        val term = prefs.getString("data", null)?.let { runCatching { parseTerm(it) }.getOrNull() }
-        TimetableState(term, prefs.getString("imported", "").orEmpty())
+        val stored = if (prefs.contains("data")) prefs else legacy
+        val term = stored.getString("data", null)?.let { runCatching { parseTerm(it) }.getOrNull() }
+        TimetableState(term, stored.getString("imported", "").orEmpty())
     }
 
     suspend fun importSchedule(uri: Uri) = withContext(Dispatchers.IO) {
@@ -37,8 +39,16 @@ internal class TimetableRepository(context: Context) {
             output.toString("UTF-8")
         }
         val term = parseTerm(raw)
+        return save(raw, term)
+    }
+
+    fun saveAcademic(term: Term) = save(term.toScheduleText(), term)
+
+    private fun save(raw: String, term: Term): TimetableState {
         val imported = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-        prefs.edit().putString("data", raw).putString("imported", imported).apply()
+        check(prefs.edit().putString("data", raw).putString("imported", imported).commit())
         return TimetableState(term, imported)
     }
 }
+
+

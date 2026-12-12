@@ -1,5 +1,6 @@
 package com.campusbox.hunau.feature.timetable
 import com.campusbox.hunau.ui.campusGlass
+import com.campusbox.hunau.ui.CampusBackButton
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -9,6 +10,10 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.window.Popup
@@ -36,35 +41,66 @@ import kotlinx.coroutines.coroutineScope
  * @return 无
  */
 @Composable
-internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
+internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, showBack: Boolean = false, back: () -> Unit = {}) {
     val green = MaterialTheme.colorScheme.primary
+    if (showBack) CampusBackButton(back)
     val ctx = LocalContext.current
     val state = model.state
     val imported = state.imported
     val message = state.message
-    var showImport by rememberSaveable { mutableStateOf(false) }
+    var menu by rememberSaveable { mutableStateOf<TimetableMenu?>(null) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importSchedule(uri)
     }
     val today = LocalDate.now()
     val data = state.term
     val current = data?.let { ChronoUnit.DAYS.between(it.start, today).toInt().floorDiv(7) + 1 }
-    val dateLabel = "${today.monthValue}月${today.dayOfMonth}日"
-    val weekLabel = when {
-        current == null || data == null -> null
-        current < 1 -> "学期未开始"
-        current > data.weeks -> "学期已结束"
-        else -> "第 ${current} 周"
+    val pager = key(data) {
+        rememberPagerState(initialPage = if (data != null && current != null && current in 1..data.weeks) current - 1 else 0) { data?.weeks ?: 1 }
     }
-    Row(Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically) {
-        Text(listOfNotNull(dateLabel, weekLabel).joinToString(" · "), Modifier.weight(1f),
-            style = MaterialTheme.typography.titleMedium, color = green)
+    val scope = rememberCoroutineScope()
+    val shown = pager.currentPage + 1
+    val inTerm = data != null && current != null && current in 1..data.weeks
+    val ink = MaterialTheme.colorScheme.onSurface
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f).clickable(interactionSource = null, indication = null, enabled = inTerm, onClickLabel = "回到当前周") {
+            current?.let { scope.launch { pager.animateScrollToPage(it - 1) } }
+        }) {
+            Text("${today.year}/${today.monthValue}/${today.dayOfMonth}", style = MaterialTheme.typography.headlineSmall, color = ink)
+            if (current != null && data != null) {
+                val context = when {
+                    current < 1 -> "　学期未开始"
+                    current > data.weeks -> "　学期已结束"
+                    current != shown -> "　今天是第${current}周"
+                    else -> ""
+                }
+                Text("第${shown}周$context", style = MaterialTheme.typography.bodyMedium, color = ink)
+            }
+        }
         Box {
-            TextButton(onClick = { showImport = true },
-                modifier = Modifier.campusGlass(24.dp)) { Text("导入课表") }
-            if (showImport) {
+            Row {
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { menu = TimetableMenu.Import }
+                    .semantics { contentDescription = "导入课表" }) {
+                    Canvas(Modifier.size(24.dp)) {
+                        fun point(x: Int, y: Int) = Offset(size.width * x / 24f, size.height * y / 24f)
+                        fun line(x: Int, y: Int, endX: Int, endY: Int) =
+                            drawLine(ink, point(x, y), point(endX, endY), 2.dp.toPx(), androidx.compose.ui.graphics.StrokeCap.Round)
+                        line(12, 3, 12, 15)
+                        line(7, 10, 12, 15)
+                        line(12, 15, 17, 10)
+                        line(5, 20, 19, 20)
+                    }
+                }
+                Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)
+                    .clickable(interactionSource = null, indication = null, role = Role.Button) { menu = TimetableMenu.More }
+                    .semantics { contentDescription = "更多选项" }) {
+                    Canvas(Modifier.size(24.dp)) {
+                        for (y in listOf(5f, 12f, 19f)) drawCircle(ink, 2.dp.toPx(), Offset(size.width / 2, size.height * y / 24f))
+                    }
+                }
+            }
+            if (menu != null) {
                 var closing by remember { mutableStateOf(false) }
                 val gutter = 24.dp
                 val gutterPx = with(LocalDensity.current) { gutter.roundToPx() }
@@ -82,7 +118,7 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
                                 launch { progress.animateTo(0f, tween(160)) }
                                 opacity.animateTo(0f, tween(160))
                             }
-                            showImport = false
+                            menu = null
                         } else {
                             progress.animateTo(1f, spring(dampingRatio = 0.42f, stiffness = 420f))
                         }
@@ -102,19 +138,27 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
                                 .campusGlass(28.dp).verticalScroll(rememberScrollState()).padding(24.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("导入课表", style = MaterialTheme.typography.titleLarge, color = green)
-                            TextButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    Text("从教务导入")
-                                    Text("开发中", style = MaterialTheme.typography.bodySmall)
+                            if (menu == TimetableMenu.More) {
+                                Spacer(Modifier.height(48.dp))
+                            } else {
+                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                    Text("导入课表", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = green)
+                                    Column(horizontalAlignment = Alignment.End) {
+                                        Text("上次导入", style = MaterialTheme.typography.labelSmall)
+                                        Text(imported.ifEmpty { "尚未导入" }, style = MaterialTheme.typography.bodySmall)
+                                    }
                                 }
-                            }
-                            HorizontalDivider()
-                            TextButton(onClick = {
-                                showImport = false
-                                pick.launch(arrayOf("*/*"))
-                            }, modifier = Modifier.fillMaxWidth()) {
-                                Text("从Wakeup课程表备份导入", Modifier.fillMaxWidth())
+                                TextButton(onClick = model::importAcademic, enabled = model.completed == null, modifier = Modifier.fillMaxWidth()) {
+                                    Text(model.completed?.let { "正在导入  $it / 20 周" } ?: "从教务导入", Modifier.fillMaxWidth())
+                                }
+                                if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error)
+                                HorizontalDivider()
+                                TextButton(onClick = {
+                                    menu = null
+                                    pick.launch(arrayOf("*/*"))
+                                }, enabled = model.completed == null, modifier = Modifier.fillMaxWidth()) {
+                                    Text("从Wakeup课程表备份导入", Modifier.fillMaxWidth())
+                                }
                             }
                         }
                     }
@@ -122,8 +166,7 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
             }
         }
     }
-    Text(if (imported.isNullOrEmpty()) "尚未导入课表" else "上次导入  $imported", color = green)
-    if (message.isNotEmpty()) Text(message)
+    if (menu != TimetableMenu.Import && message.isNotEmpty()) Text(message, Modifier.padding(horizontal = 16.dp))
     if (data == null || current == null) return
     val times = remember { JSONArray(ctx.assets.open("periods.json").bufferedReader().use { it.readText() }) }
     /**
@@ -135,11 +178,9 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
     fun time(node: Int, key: String) = times.optJSONObject(node - 1)?.optString(key).orEmpty()
     var detail by remember { mutableStateOf<Lesson?>(null) }
     key(data) {
-        val pager = rememberPagerState(initialPage = if (current in 1..data.weeks) current - 1 else 0) { data.weeks }
         HorizontalPager(state = pager, modifier = Modifier.fillMaxSize(), verticalAlignment = Alignment.Top) { page ->
             val week = page + 1
-            Column(Modifier.fillMaxSize()) {
-                Text("${data.name} · 第 ${week} 周", Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp))
+            Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 val lessons = data.lessons.filter { week in it.first..it.last && (it.type == 0 || it.type == if (week % 2 == 1) 1 else 2) }
                 val count = maxOf(10, lessons.maxOfOrNull { it.node + it.length - 1 } ?: 0)
                 Row {
@@ -183,3 +224,5 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
             confirmButton = { TextButton(onClick = { detail = null }) { Text("关闭") } })
     }
 }
+
+private enum class TimetableMenu { Import, More }

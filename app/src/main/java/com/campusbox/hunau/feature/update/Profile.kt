@@ -16,8 +16,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.viewinterop.AndroidView
 import io.noties.markwon.Markwon
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -76,27 +89,56 @@ internal class Updates(app: Application) : AndroidViewModel(app) {
     }
 }
 
+internal data class ServiceItem(val title: String, val category: String, val icon: Int, val enabled: Boolean = false, val open: () -> Unit = {})
+
 @Composable
-internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: () -> Unit, openWater: () -> Unit) {
+internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: () -> Unit,
+                     openWater: () -> Unit, openTimetable: () -> Unit, openCard: () -> Unit,
+                     dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
     val handler = LocalUriHandler.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var openError by remember { mutableStateOf(false) }
     val transition = updateTransition(expanded, label = "设置展开")
     val progress by transition.animateFloat({ tween(240) }, label = "标题收起") { if (it) 1f else 0f }
+    var editingDock by rememberSaveable { mutableStateOf(false) }
+    val services = listOf(
+        ServiceItem("门禁码", "校园卡服务", R.drawable.ic_settings, true, openCard),
+        ServiceItem("校园卡充值", "校园卡服务", R.drawable.ic_refresh),
+        ServiceItem("消费记录", "校园卡服务", R.drawable.ic_timer),
+        ServiceItem("用水服务", "生活服务", R.drawable.ic_water, true, openWater),
+        ServiceItem("宿舍电费", "生活服务", R.drawable.ic_timer),
+        ServiceItem("报修服务", "生活服务", R.drawable.ic_refresh),
+        ServiceItem("课表", "教务服务", R.drawable.ic_timer, true, openTimetable),
+        ServiceItem("成绩查询", "教务服务", R.drawable.ic_refresh),
+        ServiceItem("考试安排", "教务服务", R.drawable.ic_timer),
+        ServiceItem("图书馆预约", "学工服务", R.drawable.ic_settings),
+        ServiceItem("请假申请", "学工服务", R.drawable.ic_refresh),
+        ServiceItem("奖助学金", "学工服务", R.drawable.ic_settings)
+    )
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
         .padding(top = 24.dp, bottom = 24.dp + clearance), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.fillMaxWidth().campusGlass().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(holder.name ?: "校园账号", style = MaterialTheme.typography.headlineMedium)
             holder.studentNumber?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
         }
-        Row(Modifier.fillMaxWidth().campusGlass().padding(12.dp)) {
-            Column(Modifier.weight(1f).clickable(interactionSource = null, indication = null, onClick = openWater).padding(vertical = 12.dp),
-                horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(painterResource(R.drawable.ic_water), null, tint = MaterialTheme.colorScheme.primary)
-                Spacer(Modifier.height(6.dp))
-                Text("用水服务", style = MaterialTheme.typography.labelLarge)
+        services.groupBy { it.category }.forEach { (category, entries) ->
+            Column(Modifier.fillMaxWidth().campusGlass().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(category, style = MaterialTheme.typography.titleMedium)
+                entries.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { service ->
+                            Column(Modifier.weight(1f).heightIn(min = 88.dp).clickable(interactionSource = null, indication = null,
+                                enabled = service.enabled, onClick = service.open).padding(vertical = 10.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                                Icon(painterResource(service.icon), null, Modifier.size(24.dp), tint = if (service.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f))
+                                Spacer(Modifier.height(6.dp))
+                                Text(service.title, style = MaterialTheme.typography.labelLarge, color = if (service.enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .55f))
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
-            Spacer(Modifier.weight(2f))
         }
         Column(Modifier.fillMaxWidth().campusGlass().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) {
@@ -111,6 +153,7 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
             transition.AnimatedVisibility(visible = { it }, enter = expandVertically(tween(240)) + fadeIn(tween(240)),
                 exit = shrinkVertically(tween(240)) + fadeOut(tween(240))) {
                 Column {
+                    SettingRow(R.drawable.ic_settings, "编辑底部导航", { editingDock = true })
                     SettingRow(R.drawable.ic_timer, "启动时检查更新", { model.setEnabled(!model.automatic) }) {
                         Switch(model.automatic, null)
                     }
@@ -130,6 +173,28 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
             }
         }
     }
+    if (editingDock) DockEditor(services, dockKeys, onDockKeysChanged) { editingDock = false }
+}
+
+@Composable
+private fun DockEditor(services: List<ServiceItem>, selected: List<String>, onSave: (List<String>) -> Unit, close: () -> Unit) {
+    var draft by remember(selected) { mutableStateOf(selected) }
+
+    val enabled = services.filter { it.enabled }
+    val visible = draft.mapNotNull { key -> enabled.find { it.title == key } } + enabled.filter { it.title !in draft }
+    AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = Color.Transparent,
+        onDismissRequest = close, title = { Text("编辑底部导航") },
+        text = {
+            Column {
+                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    draft.map { Text(it, Modifier.background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 5.dp)) }
+                    Text("更多", Modifier.background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 5.dp))
+                }
+                Text("已启用 ${draft.size} / 3", style = MaterialTheme.typography.labelLarge)
+                DockSortList(visible.map { it.title }, draft, onChange = { draft = it })
+            }
+        }, confirmButton = { TextButton(onClick = { onSave(draft); close() }) { Text("保存") } },
+        dismissButton = { TextButton(onClick = close) { Text("取消") } })
 }
 
 @Composable

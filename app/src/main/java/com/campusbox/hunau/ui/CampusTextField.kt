@@ -26,6 +26,7 @@ internal fun CampusTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
+    val inputOffset = 3.dp
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val labelOffset by animateDpAsState(
@@ -37,9 +38,9 @@ internal fun CampusTextField(
         OutlinedTextField(
             value = value,
             onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth().heightIn(min = OutlinedTextFieldDefaults.MinHeight + 18.dp),
+            modifier = Modifier.fillMaxWidth().offset(y = inputOffset).heightIn(min = OutlinedTextFieldDefaults.MinHeight + 18.dp),
             interactionSource = interactions,
-            label = { Text(label, Modifier.offset(y = labelOffset)) },
+            label = { Text(label, Modifier.offset(y = labelOffset - inputOffset)) },
             singleLine = true,
             enabled = enabled,
             keyboardOptions = keyboardOptions,

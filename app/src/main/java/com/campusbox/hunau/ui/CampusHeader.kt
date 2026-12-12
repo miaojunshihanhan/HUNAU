@@ -1,9 +1,16 @@
 package com.campusbox.hunau.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 
 /**
@@ -32,6 +39,21 @@ internal fun CampusHeader(title: String, name: String? = null, studentNumber: St
                     studentNumber?.let { Text(it, color = captionColor, style = captionStyle) }
                 }
             }
+        }
+    }
+}
+
+@Composable
+internal fun CampusBackButton(onClick: () -> Unit) {
+    val ink = MaterialTheme.colorScheme.onSurface
+    Box(contentAlignment = Alignment.Center,
+        modifier = Modifier.size(48.dp)
+            .clickable(interactionSource = null, indication = null, role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = "返回" }) {
+        Canvas(Modifier.size(24.dp)) {
+            drawLine(ink, Offset(size.width * .18f, size.height * .5f), Offset(size.width * .78f, size.height * .5f), 2.dp.toPx(), StrokeCap.Round)
+            drawLine(ink, Offset(size.width * .18f, size.height * .5f), Offset(size.width * .46f, size.height * .22f), 2.dp.toPx(), StrokeCap.Round)
+            drawLine(ink, Offset(size.width * .18f, size.height * .5f), Offset(size.width * .46f, size.height * .78f), 2.dp.toPx(), StrokeCap.Round)
         }
     }
 }

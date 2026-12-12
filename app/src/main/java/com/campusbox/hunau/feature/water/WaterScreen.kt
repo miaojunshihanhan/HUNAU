@@ -129,7 +129,7 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
 }
 
 @Composable
-internal fun WaterScreen(session: CampusSession, store: SessionStore, back: () -> Unit) {
+internal fun WaterScreen(session: CampusSession, store: SessionStore, showBack: Boolean, back: () -> Unit) {
     val model = viewModel<WaterModel> {
         val http = appHttpClientBuilder().cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build()
         WaterModel { action, device ->
@@ -145,7 +145,7 @@ internal fun WaterScreen(session: CampusSession, store: SessionStore, back: () -
     }
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        TextButton(onClick = back) { Text("返回") }
+        if (showBack) CampusBackButton(back)
         CampusHeader("用水服务")
         Column(Modifier.fillMaxWidth().campusGlass().padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -156,8 +156,7 @@ internal fun WaterScreen(session: CampusSession, store: SessionStore, back: () -
                 TextButton(enabled = !model.busy && !model.running, onClick = { model.select(code) }) { Text(name) }
             }
         }
-        CampusTextField(model.selected, model::select, "六位设备编号", enabled = !model.busy && !model.running,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+        DeviceNumberInput(model.selected, model::select, enabled = !model.busy && !model.running)
         val action = if (model.running) WaterAction.End else WaterAction.Start
         Button(onClick = { model.run(action) }, enabled = !model.busy && model.selected.length == 6,
             colors = ButtonDefaults.buttonColors(containerColor = if (model.running) MaterialTheme.colorScheme.error else Color(0xFF2E7D32),
