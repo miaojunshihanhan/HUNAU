@@ -55,14 +55,15 @@ class DampedDragAnimation(
     private val velocityTracker = VelocityTracker()
 
     val value: Float get() = valueAnimation.value
-    val progress: Float get() = (value - valueRange.start) / (valueRange.endInclusive - valueRange.start)
+    private val rangeLength = valueRange.endInclusive - valueRange.start
+    val progress: Float get() = if (rangeLength == 0f) 0f else (value - valueRange.start) / rangeLength
     val targetValue: Float get() = valueAnimation.targetValue
     val pressProgress: Float get() = pressProgressAnimation.value
     val scaleX: Float get() = scaleXAnimation.value
     val scaleY: Float get() = scaleYAnimation.value
     val velocity: Float get() = velocityAnimation.value
 
-    val modifier: Modifier = Modifier.pointerInput(Unit) {
+    val modifier: Modifier = Modifier.pointerInput(this) {
         inspectDragGestures(
             onDragStart = { down ->
                 onDragStarted(down.position)
@@ -73,7 +74,6 @@ class DampedDragAnimation(
                 release()
             },
             onDragCancel = {
-                onDragStopped()
                 release()
             }
         ) { change, dragAmount ->
@@ -125,11 +125,12 @@ class DampedDragAnimation(
     }
 
     private fun updateVelocity() {
+        if (rangeLength == 0f) return
         velocityTracker.addPosition(
             Clock.System.now().toEpochMilliseconds(),
             Offset(value, 0f)
         )
-        val targetVelocity = velocityTracker.calculateVelocity().x / (valueRange.endInclusive - valueRange.start)
+        val targetVelocity = velocityTracker.calculateVelocity().x / rangeLength
         animationScope.launch { velocityAnimation.animateTo(targetVelocity, velocityAnimationSpec) }
     }
 }

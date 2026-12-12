@@ -121,7 +121,9 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                 }
             }
         }
-        if (showDock) CampusDock(route, dockItems, nav::selectTab, backdrop, Modifier.align(Alignment.BottomCenter))
+        if (showDock) key(dockItems) {
+            CampusDock(route, dockItems, nav::selectTab, backdrop, Modifier.align(Alignment.BottomCenter))
+        }
     }
     // Register after NavHost so tab history cannot consume the system back action.
     BackHandler(enabled = route != null) {
