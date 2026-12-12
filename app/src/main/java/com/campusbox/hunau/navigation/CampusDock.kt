@@ -20,9 +20,13 @@ internal fun CampusDock(route: String?, select: (Destination) -> Unit, backdrop:
 @Composable
 internal fun CampusDock(route: String?, items: List<DockItem>, select: (Destination) -> Unit, backdrop: Backdrop, modifier: Modifier) {
     val selectedIndex by rememberUpdatedState(items.indexOfFirst { it.destination.route == route })
+    var pending by remember(route, items) { mutableStateOf<Int?>(null) }
     LiquidBottomTabs(
-        selectedTabIndex = { selectedIndex },
-        onTabSelected = { select(items[it].destination) },
+        selectedTabIndex = { pending ?: selectedIndex },
+        onTabSelected = { pending = it },
+        onIndicatorArrived = { index ->
+            if (pending == index && index != selectedIndex) select(items[index].destination)
+        },
         backdrop = backdrop,
         tabsCount = items.size,
         containerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.4f),
@@ -30,7 +34,7 @@ internal fun CampusDock(route: String?, items: List<DockItem>, select: (Destinat
             .widthIn(max = 360.dp).fillMaxWidth((items.size * 0.25f).coerceAtMost(1f))
     ) {
         items.forEachIndexed { index, item ->
-            LiquidBottomTab(onClick = { select(item.destination) },
+            LiquidBottomTab(onClick = { pending = index },
                 modifier = Modifier.semantics { selected = index == selectedIndex }) {
                 Text(item.label, style = MaterialTheme.typography.labelLarge)
             }

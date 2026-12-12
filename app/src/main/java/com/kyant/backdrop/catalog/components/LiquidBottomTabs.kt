@@ -50,6 +50,7 @@ import com.kyant.backdrop.shadow.InnerShadow
 import com.kyant.backdrop.shadow.Shadow
 import androidx.compose.foundation.shape.CircleShape
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.sign
@@ -62,6 +63,7 @@ fun LiquidBottomTabs(
     tabsCount: Int,
     containerColor: Color,
     modifier: Modifier = Modifier,
+    onIndicatorArrived: (Int) -> Unit = {},
     content: @Composable RowScope.() -> Unit
 ) {
     val isLightTheme = !isSystemInDarkTheme()
@@ -129,12 +131,16 @@ fun LiquidBottomTabs(
                 }
             )
         }
+        val arrived by rememberUpdatedState(onIndicatorArrived)
         LaunchedEffect(selectedTabIndex, dampedDragAnimation) {
             snapshotFlow { selectedTabIndex() }
                 .collectLatest { index ->
                     if (dampedDragAnimation.targetValue != index.toFloat()) {
                         dampedDragAnimation.animateToValue(index.toFloat())
                     }
+                    snapshotFlow { kotlin.math.abs(dampedDragAnimation.value - index) }
+                        .first { it <= 0.01f }
+                    arrived(index)
                 }
         }
 

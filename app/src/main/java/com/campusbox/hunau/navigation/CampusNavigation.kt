@@ -1,6 +1,10 @@
 package com.campusbox.hunau.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.navigation.NavBackStackEntry
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -61,10 +65,16 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
     val showDock = dockItems.any { it.destination.route == route }
     val bottomClearance = if (showDock) 100.dp else 0.dp
     val startRoute = androidx.compose.runtime.saveable.rememberSaveable { dockItems.first().destination.route }
+    val currentDockItems by rememberUpdatedState(dockItems)
+    fun AnimatedContentTransitionScope<NavBackStackEntry>.betweenTabs() =
+        currentDockItems.any { it.destination.route == initialState.destination.route } &&
+            currentDockItems.any { it.destination.route == targetState.destination.route }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MaterialTheme.colorScheme.surface)) {
             NavHost(nav, startDestination = startRoute, route = CampusGraph) {
-                composable(Destination.Card.route) { page ->
+                composable(Destination.Card.route,
+                    enterTransition = { if (betweenTabs()) EnterTransition.None else null },
+                    exitTransition = { if (betweenTabs()) ExitTransition.None else null }) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<CardViewModel>(graph) {
                         val token = session.generation
@@ -96,7 +106,9 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             showBack = !dockKeys.contains("门禁码"), back = { nav.popBackStack() })
                     }
                 }
-                composable(Destination.Profile.route) {
+                composable(Destination.Profile.route,
+                    enterTransition = { if (betweenTabs()) EnterTransition.None else null },
+                    exitTransition = { if (betweenTabs()) ExitTransition.None else null }) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Profile(updates, bottomClearance, session.holder, onChangeLink,
                             { if (dockKeys.contains("用水服务")) nav.selectTab(Destination.Water) else nav.navigate(Destination.Water.route) { launchSingleTop = true } },
@@ -107,10 +119,14 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             }
                     }
                 }
-                composable(Destination.Water.route) {
+                composable(Destination.Water.route,
+                    enterTransition = { if (betweenTabs()) EnterTransition.None else null },
+                    exitTransition = { if (betweenTabs()) ExitTransition.None else null }) {
                     com.campusbox.hunau.feature.water.WaterScreen(account, session, showBack = !dockKeys.contains("用水服务")) { nav.popBackStack() }
                 }
-                composable(Destination.Timetable.route) {
+                composable(Destination.Timetable.route,
+                    enterTransition = { if (betweenTabs()) EnterTransition.None else null },
+                    exitTransition = { if (betweenTabs()) ExitTransition.None else null }) {
                     val model = viewModel<TimetableViewModel> { TimetableViewModel(TimetableRepository(context, account.account), AcademicGateway(account)) {
                         if (session.current === account) {
                             android.widget.Toast.makeText(context, "请重新登录后再次导入课表", android.widget.Toast.LENGTH_LONG).show()

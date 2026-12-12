@@ -18,7 +18,7 @@ internal class TimetableViewModel(private val repository: TimetableRepository, p
     private val updates = Mutex()
 
     init {
-        viewModelScope.launch { updates.withLock { state = repository.read() } }
+        viewModelScope.launch { updates.withLock { state = withContext(Dispatchers.IO) { repository.read() } } }
     }
 
     var completed by mutableStateOf<Int?>(null)

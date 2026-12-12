@@ -131,7 +131,7 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
 @Composable
 internal fun WaterScreen(session: CampusSession, store: SessionStore, showBack: Boolean, back: () -> Unit) {
     val model = viewModel<WaterModel> {
-        val http = appHttpClientBuilder().cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build()
+        val http by lazy { appHttpClientBuilder().cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build() }
         WaterModel { action, device ->
             val id = store.savedOpenId(session)
             val request = waterRequest(action, id, device)
