@@ -33,18 +33,8 @@ internal fun LoginScreen(onEnter: (CampusSession) -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             CampusHeader("校园账号登录")
             Spacer(Modifier.height(4.dp))
-            OutlinedTextField(value = input, onValueChange = { input = it }, modifier = Modifier.fillMaxWidth().campusGlass(16.dp),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent
-                ),
-                label = { Text("学号") }, enabled = !busy, singleLine = true)
-            OutlinedTextField(value = password, onValueChange = { password = it },
-                modifier = Modifier.fillMaxWidth().campusGlass(16.dp), shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                    unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent),
-                label = { Text("统一身份认证密码") }, singleLine = true, enabled = !busy,
+            CampusTextField(input, { input = it }, "学号", enabled = !busy)
+            CampusTextField(password, { password = it }, "统一身份认证密码", enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = PasswordVisualTransformation())
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error)

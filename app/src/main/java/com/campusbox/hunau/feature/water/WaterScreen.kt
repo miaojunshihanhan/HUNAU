@@ -129,13 +129,8 @@ internal fun WaterScreen(session: CampusSession, back: () -> Unit) {
                 TextButton(enabled = !model.busy, onClick = { model.select(code) }) { Text("$name  $code") }
             }
         }
-        OutlinedTextField(value = model.selected, onValueChange = model::select, enabled = !model.busy,
-            singleLine = true, label = { Text("六位设备编号") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
-                disabledBorderColor = androidx.compose.ui.graphics.Color.Transparent),
-            modifier = Modifier.fillMaxWidth())
+        CampusTextField(model.selected, model::select, "六位设备编号", enabled = !model.busy,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             for (action in listOf(WaterAction.Start, WaterAction.End)) {
                 Button(onClick = { model.run(action) }, enabled = !model.busy && model.selected.length == 6,
