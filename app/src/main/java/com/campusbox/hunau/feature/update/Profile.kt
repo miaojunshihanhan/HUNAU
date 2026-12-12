@@ -77,7 +77,7 @@ internal class Updates(app: Application) : AndroidViewModel(app) {
 }
 
 @Composable
-internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: () -> Unit) {
+internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: () -> Unit, openWater: () -> Unit) {
     val handler = LocalUriHandler.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var openError by remember { mutableStateOf(false) }
@@ -88,6 +88,15 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
         Column(Modifier.fillMaxWidth().campusGlass().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(holder.name ?: "校园账号", style = MaterialTheme.typography.headlineMedium)
             holder.studentNumber?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
+        }
+        Row(Modifier.fillMaxWidth().campusGlass().padding(12.dp)) {
+            Column(Modifier.weight(1f).clickable(interactionSource = null, indication = null, onClick = openWater).padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(painterResource(R.drawable.ic_water), null, tint = MaterialTheme.colorScheme.primary)
+                Spacer(Modifier.height(6.dp))
+                Text("用水服务", style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(Modifier.weight(2f))
         }
         Column(Modifier.fillMaxWidth().campusGlass().padding(horizontal = 16.dp)) {
             Row(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) {
@@ -125,7 +134,7 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
 
 @Composable
 private fun SettingRow(icon: Int, title: String, click: () -> Unit, accessory: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = click).heightIn(min = 52.dp),
+    Row(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, onClick = click).heightIn(min = 52.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icon(painterResource(icon), null, Modifier.size(22.dp))
         Text(title, Modifier.weight(1f))

@@ -1,30 +1,74 @@
 package com.campusbox.hunau.app
 
 import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import androidx.compose.runtime.*
+import com.campusbox.hunau.feature.payment.CardHolder
+import okhttp3.Cookie
+import org.json.JSONArray
+import org.json.JSONObject
+import java.security.KeyStore
+import java.util.Base64
+import javax.crypto.*
+import javax.crypto.spec.GCMParameterSpec
 
 internal class SessionStore(context: Context) {
     private val prefs = context.getSharedPreferences("virtual_card", Context.MODE_PRIVATE)
-    var openId by mutableStateOf(prefs.getString("openid", null))
+    private fun key(): SecretKey {
+        val alias = "campus-session-v1"
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        return store.getKey(alias,null) as? SecretKey ?: KeyGenerator.getInstance("AES","AndroidKeyStore").run {
+            init(KeyGenParameterSpec.Builder(alias,KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes("GCM").setEncryptionPaddings("NoPadding").build())
+            generateKey()
+        }
+    }
+    private fun restore(): CampusSession? {
+        val data = prefs.getString("session",null) ?: return null
+        return runCatching {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            val bytes = Base64.getDecoder().decode(data)
+            cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))
+            val json = JSONObject(String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8))
+            val items = json.getJSONArray("cookies")
+            val cookies = (0 until items.length()).map { i ->
+                val c = items.getJSONObject(i)
+                Cookie.Builder().name(c.getString("n")).value(c.getString("v")).path(c.getString("p")).apply {
+                    if (c.getBoolean("h")) hostOnlyDomain(c.getString("d")) else domain(c.getString("d"))
+                    if (c.getBoolean("s")) secure()
+                    if (c.getBoolean("http")) httpOnly()
+                    expiresAt(c.getLong("exp"))
+                }.build()
+            }
+            CampusSession(json.getString("account"),cookies)
+        }.getOrNull()
+    }
+    var current by mutableStateOf(restore())
         private set
-
-    var holder by mutableStateOf(com.campusbox.hunau.feature.payment.CardHolder(
-        prefs.getString("name", null), prefs.getString("number", null)))
+    var holder by mutableStateOf(CardHolder(null,null))
         private set
     var generation = 0L
         private set
-
-    fun saveHolder(token: Long, value: com.campusbox.hunau.feature.payment.CardHolder) {
-        if (generation != token || openId == null || holder.name != null ||
-            value.name.isNullOrBlank() || value.studentNumber.isNullOrBlank()) return
-        prefs.edit().putString("name", value.name).putString("number", value.studentNumber).apply()
+    init { prefs.edit().remove("openid").remove("name").remove("number").apply() }
+    private fun persist(session: CampusSession) {
+        val cookies = JSONArray()
+        session.snapshot().forEach { c -> cookies.put(JSONObject().put("n",c.name).put("v",c.value)
+            .put("d",c.domain).put("p",c.path).put("h",c.hostOnly).put("s",c.secure).put("http",c.httpOnly).put("exp",c.expiresAt)) }
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE,key())
+        val plain = JSONObject().put("account",session.account).put("cookies",cookies).toString()
+        prefs.edit().putString("session",Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()))).apply()
+    }
+    fun saveHolder(token: Long,value: CardHolder) {
+        if (generation != token) return
+        current?.let(::persist)
         holder = value
     }
-
-    fun bind(id: String?) {
+    fun bind(value: CampusSession?) {
+        if (value == null) prefs.edit().remove("session").apply() else persist(value)
         generation++
-        holder = com.campusbox.hunau.feature.payment.CardHolder(null, null)
-        prefs.edit().remove("name").remove("number").putString("openid", id).apply()
-        openId = id
+        holder = CardHolder(null,null)
+        current = value
     }
 }

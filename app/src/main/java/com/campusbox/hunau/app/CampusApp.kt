@@ -23,7 +23,7 @@ internal fun CampusApp() {
         })
     }
     Box(Modifier.fillMaxSize().systemBarsPadding()) {
-        val account = session.openId
+        val account = session.current
         if (account == null) {
             Box(Modifier.padding(horizontal = 16.dp)) { LoginScreen(session::bind) }
         } else {

@@ -5,6 +5,7 @@ import com.campusbox.hunau.app.CampusApp
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.material3.*
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 
 private val green = Color(0xff165744)
@@ -15,11 +16,14 @@ class MainActivity : ComponentActivity() {
      * @param savedInstanceState 系统保存的活动状态，首次创建时可为空
      * @return 无
      */
+    @OptIn(ExperimentalMaterial3Api::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = green, surface = paper)) {
-                CampusApp()
+                CompositionLocalProvider(LocalRippleConfiguration provides RippleConfiguration(color = green)) {
+                    CampusApp()
+                }
             }
         }
     }

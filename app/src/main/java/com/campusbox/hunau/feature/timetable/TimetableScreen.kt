@@ -62,11 +62,8 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
         Text(listOfNotNull(dateLabel, weekLabel).joinToString(" · "), Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium, color = green)
         Box {
-            @OptIn(ExperimentalMaterial3Api::class)
-            CompositionLocalProvider(LocalRippleConfiguration provides null) {
-                TextButton(onClick = { showImport = true },
-                    modifier = Modifier.campusGlass(24.dp)) { Text("导入课表") }
-            }
+            TextButton(onClick = { showImport = true },
+                modifier = Modifier.campusGlass(24.dp)) { Text("导入课表") }
             if (showImport) {
                 var closing by remember { mutableStateOf(false) }
                 val gutter = 24.dp
@@ -167,7 +164,7 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp) {
                         lessons.filter { it.day == day }.forEach { lesson ->
                             Column(Modifier.offset(y = height * (lesson.node - 1)).height(height * lesson.length)
                                 .fillMaxWidth().padding(1.dp).campusGlass(6.dp)
-                                .clickable { detail = lesson }.padding(3.dp)) {
+                                .clickable(interactionSource = null, indication = null) { detail = lesson }.padding(3.dp)) {
                                 Text(lesson.name, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 4)
                                 Text(lesson.room, fontSize = 10.sp, lineHeight = 13.sp, color = green)
                             }

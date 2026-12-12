@@ -38,7 +38,6 @@ internal fun parseRelease(data: JSONObject): Release {
 private fun connect(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
     connectTimeout = 3500
     readTimeout = 4500
-    setRequestProperty("User-Agent", "HUNAU-Android")
 }
 
 internal fun latestRelease(): Release? {

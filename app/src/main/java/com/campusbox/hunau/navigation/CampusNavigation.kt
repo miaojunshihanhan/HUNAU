@@ -41,7 +41,7 @@ internal fun NavController.selectTab(destination: Destination) {
 }
 
 @Composable
-internal fun CampusNavigation(account: String, updates: Updates, session: com.campusbox.hunau.app.SessionStore, onChangeLink: () -> Unit) {
+internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, updates: Updates, session: com.campusbox.hunau.app.SessionStore, onChangeLink: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val backdrop = rememberLayerBackdrop()
@@ -57,7 +57,12 @@ internal fun CampusNavigation(account: String, updates: Updates, session: com.ca
                     val model = viewModel<CardViewModel>(graph) {
                         val token = session.generation
                         CardViewModel(load = {
-                            withContext(Dispatchers.IO) { fetchCard(account) }.also { session.saveHolder(token, it.holder) }
+                            try {
+                                withContext(Dispatchers.IO) { fetchCard(account) }.also { session.saveHolder(token, it.holder) }
+                            } catch (e: com.campusbox.hunau.app.SessionExpired) {
+                                if (session.current === account) session.bind(null)
+                                throw e
+                            }
                         })
                     }
                     DisposableEffect(page, model) {
@@ -77,8 +82,11 @@ internal fun CampusNavigation(account: String, updates: Updates, session: com.ca
                 }
                 composable(Destination.Profile.route) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        Profile(updates, bottomClearance, session.holder, onChangeLink)
+                        Profile(updates, bottomClearance, session.holder, onChangeLink) { nav.navigate("water") { launchSingleTop = true } }
                     }
+                }
+                composable("water") {
+                    com.campusbox.hunau.feature.water.WaterScreen(account) { nav.popBackStack() }
                 }
                 composable(Destination.Timetable.route) {
                     val model = viewModel<TimetableViewModel> { TimetableViewModel(TimetableRepository(context)) }

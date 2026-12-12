@@ -2,7 +2,9 @@ package com.campusbox.hunau.feature.payment
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.net.Uri
+import com.campusbox.hunau.app.*
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.jsoup.Jsoup
 import androidx.core.text.HtmlCompat
 import android.util.Base64
 import android.util.Log
@@ -12,13 +14,6 @@ import java.net.CookieManager
 import java.net.CookiePolicy
 
 private const val TAG = "PaymentScreen"
-
-private const val CARD_USER_AGENT =
-    "Mozilla/5.0 (Linux; Android 16; PLC110 Build/BP2A.250605.015; wv) " +
-            "AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/149.0.7827.91 Mobile Safari/537.36 " +
-            "(schild:00000000000000000000000000000000) (device:PLC110) Language/zh_CN " +
-            "com.chaoxing.mobile/ChaoXingStudy_3_6.7.2_android_phone_10936_311 " +
-            "(@Kalimdor)_00000000000000000000000000000000"
 
 private const val BASE_URL = "https://fin-serv.hunau.edu.cn"
 
@@ -72,121 +67,42 @@ private fun parseCardHolder(html: String, page: String): CardHolder {
     return holder
 }
 
-/**
- * @brief 从校园卡主页解析虚拟卡页面地址
- * @param openId 校园账号的 openid
- * @return 虚拟卡入口地址和主页中的持卡人信息
- */
-private fun resolveVirtualCardUrl(openId: String, cookies: CookieManager): CardEntry {
-    val homeUri = Uri.parse("$BASE_URL$HOME_PATH").buildUpon()
-        .appendQueryParameter("openid", openId)
-        .build()
 
-    Log.d(TAG, "开始请求主页")
-
-    val homeConnection = URL(homeUri.toString()).openConnection() as HttpURLConnection
-    val homeHtml: String
-    try {
-        homeConnection.requestMethod = "GET"
-        homeConnection.setRequestProperty("User-Agent", CARD_USER_AGENT)
-        homeConnection.setRequestProperty(
-            "Accept",
-            "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
-        )
-        homeConnection.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-        homeConnection.setRequestProperty("Connection", "keep-alive")
-        homeConnection.setRequestProperty("Upgrade-Insecure-Requests", "1")
-        homeConnection.connectTimeout = 10000
-        homeConnection.readTimeout = 15000
-        homeConnection.useCaches = false
-        homeConnection.instanceFollowRedirects = false
-
-        val homeStatus = homeConnection.responseCode
-        cookies.put(homeConnection.url.toURI(), homeConnection.headerFields)
-        check(homeStatus !in 300..399) { "主页返回跳转（HTTP $homeStatus）。" }
-        check(homeStatus in 200..299) { "主页返回 HTTP $homeStatus。" }
-
-        homeHtml = homeConnection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        Log.d(TAG, "主页请求成功，内容长度: ${homeHtml.length}")
-    } finally {
-        homeConnection.disconnect()
+internal fun loadCardHome(session: CampusSession): Pair<okhttp3.HttpUrl, String> {
+    val home = session.home ?: run {
+        val endpoint = "https://auth.chaoxing.com/".toHttpUrl()
+        val uid = session.loadForRequest(endpoint).firstOrNull { it.name.equals("_uid",true) || it.name.equals("uid",true) }?.value
+        if (uid.isNullOrEmpty() || !uid.all(Char::isDigit)) throw SessionExpired()
+        "https://auth.chaoxing.com/connect/oauth2/authorize?appid=5f1cdbd2506748a8a1d7cbe737e40d32&redirect_uri=http%3A%2F%2Ffin-serv.hunau.edu.cn%2Fhomecx%2FopenCXOAuthPage%3Furltype%3D1%26appId%3D5f1cdbd2506748a8a1d7cbe737e40d32%26appKey%3D8VT2Ov83Vv12M8ZC%26uid%3D$uid%26fidEnc%3Da915b52ee0aa18ad%26mappId%3D4556968%26formid%3Dnull&response_type=code&scope=snsapi_base&state=128516".toHttpUrl()
     }
-
-    val match = virtualCardHrefRegex.find(homeHtml)
-        ?: error("主页中未找到付款码按钮链接（openVirtualcard）。")
-
-    val relativeUrl = match.groupValues[1]
-    Log.d(TAG, "已找到付款码入口")
-
-    val url = if (relativeUrl.startsWith("http://", ignoreCase = true) ||
-        relativeUrl.startsWith("https://", ignoreCase = true)
-    ) {
-        relativeUrl
-    } else {
-        BASE_URL + relativeUrl
-    }
-    return CardEntry(url, parseCardHolder(homeHtml, "主页"))
+    val (url, html) = session.page(home)
+    if (url.host != CARD || url.queryParameter("openid").isNullOrEmpty()) throw SessionExpired()
+    session.home = url
+    return url to html
 }
 
-/**
- * @brief 获取虚拟卡页面并解码二维码图片
- * @param openId 校园账号的 openid
- * @return 解码后的二维码及持卡人信息
- */
-internal fun fetchCard(openId: String): VirtualCard {
-    val cookies = CookieManager(null, CookiePolicy.ACCEPT_ALL)
-    val resolvedUrl = resolveVirtualCardUrl(openId, cookies)
-
-    val endpoint = Uri.parse(resolvedUrl.url.replace("&amp;", "&"))
-
-    Log.d(TAG, "开始请求付款码页")
-
-    val connection = URL(endpoint.toString()).openConnection() as HttpURLConnection
-    try {
-        connection.requestMethod = "GET"
-        cookies.get(connection.url.toURI(), emptyMap()).forEach { (header, values) ->
-            values.forEach { connection.addRequestProperty(header, it) }
+internal fun fetchCard(session: CampusSession): VirtualCard {
+    repeat(2) {
+        try {
+            val (url, html) = loadCardHome(session)
+            val href = Jsoup.parse(html).select("a[href]").firstOrNull { it.attr("href").contains("openVirtualcard",true) }?.attr("href")
+                ?: error("未找到虚拟卡入口")
+            val target = requireNotNull(url.resolve(href))
+            require(target.host == CARD)
+            val (final, content) = session.page(target,referer=url)
+            if (final.host != CARD || !final.encodedPath.contains("openVirtualcard",true)) throw SessionExpired()
+            val image = Jsoup.parse(content).selectFirst("img#qrcode")?.attr("src") ?: error("缺少二维码")
+            require(image.startsWith("data:image/png;base64,"))
+            val bytes = Base64.decode(image.substringAfter(','),Base64.DEFAULT)
+            val holder = parseCardHolder(content,"虚拟卡")
+            val homeHolder = parseCardHolder(html,"主页")
+            val number = holder.studentNumber ?: homeHolder.studentNumber
+            if (number != null && number != session.account) throw SessionExpired()
+            return VirtualCard(requireNotNull(BitmapFactory.decodeByteArray(bytes,0,bytes.size)),CardHolder(holder.name ?: homeHolder.name, number ?: session.account))
+        } catch (expired: SessionExpired) {
+            session.home = null
+            if (it == 1) throw expired
         }
-        connection.setRequestProperty("User-Agent", CARD_USER_AGENT)
-        connection.setRequestProperty(
-            "Accept",
-            "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
-        )
-        connection.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
-        connection.setRequestProperty("Connection", "keep-alive")
-        connection.setRequestProperty("Upgrade-Insecure-Requests", "1")
-        connection.setRequestProperty(
-            "Referer",
-            Uri.parse("$BASE_URL$HOME_PATH").buildUpon()
-                .appendQueryParameter("openid", openId)
-                .build()
-                .toString()
-        )
-        connection.connectTimeout = 10000
-        connection.readTimeout = 15000
-        connection.useCaches = false
-        connection.instanceFollowRedirects = false
-
-        val status = connection.responseCode
-        if (status in 300..399) {
-            Log.w(TAG, "付款码页跳转 HTTP $status")
-            error("服务器返回跳转（HTTP $status）")
-        }
-
-        val payload = connection.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        Log.d(TAG, "请求成功，响应长度: ${payload.length}")
-        val holder = parseCardHolder(payload, "付款码页")
-
-        val body = checkNotNull(inlinePng.find(payload)?.groupValues?.get(1)) {
-            "页面中没有找到内嵌的 PNG 图片。"
-        }
-        val bytes = Base64.decode(body, Base64.DEFAULT)
-        val bitmap = checkNotNull(BitmapFactory.decodeByteArray(bytes, 0, bytes.size)) {
-            "页面中的 PNG 图片解码失败。"
-        }
-        return VirtualCard(bitmap, CardHolder(holder.name ?: resolvedUrl.holder.name,
-            holder.studentNumber ?: resolvedUrl.holder.studentNumber))
-    } finally {
-        connection.disconnect()
     }
+    throw SessionExpired()
 }
