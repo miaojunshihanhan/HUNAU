@@ -25,13 +25,27 @@ internal class SessionStore(context: Context) {
             generateKey()
         }
     }
-    private fun restore(): CampusSession? {
+    private fun readSavedSession(): JSONObject? {
         val data = prefs.getString("session",null) ?: return null
         return runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             val bytes = Base64.getDecoder().decode(data)
             cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))
-            val json = JSONObject(String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8))
+            JSONObject(String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8))
+        }.getOrNull()
+    }
+
+    fun savedOpenId(session: CampusSession): String {
+        val saved = readSavedSession()
+        if (saved == null || saved.optString("account") != session.account)
+            throw CampusException("当前账号的本地会话不可用")
+        return saved.optString("openid").takeIf { it.isNotBlank() }
+            ?: throw CampusException("请先打开门禁码页面并等待加载完成")
+    }
+
+    private fun restore(): CampusSession? {
+        val json = readSavedSession() ?: return null
+        return runCatching {
             val items = json.getJSONArray("cookies")
             val cookies = (0 until items.length()).map { i ->
                 val c = items.getJSONObject(i)

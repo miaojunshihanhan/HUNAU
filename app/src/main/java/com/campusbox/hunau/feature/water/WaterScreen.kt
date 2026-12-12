@@ -1,6 +1,7 @@
 package com.campusbox.hunau.feature.water
 
 import androidx.compose.foundation.layout.*
+import android.util.Log
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
@@ -13,7 +14,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.campusbox.hunau.app.*
-import com.campusbox.hunau.feature.payment.loadCardHome
 import com.campusbox.hunau.ui.*
 import kotlinx.coroutines.*
 import okhttp3.*
@@ -31,10 +31,16 @@ internal fun waterRequest(action: WaterAction, openId: String, device: String): 
         require(device.matches(Regex("[0-9]{6}")))
         form.add("poscode", device)
     }
-    return Request.Builder().url("https://$CARD/boiling/${action.path}")
+    val query = action == WaterAction.ListDevices
+    val group = if (query) "bathroom" else "boiling"
+    val referer = if (query) HttpUrl.Builder().scheme("https").host(CARD)
+        .addPathSegments("waterpage/waterHomePage").addQueryParameter("openid", openId)
+        .addQueryParameter("displayflag", "1").addQueryParameter("id", "45").build().toString()
+    else "https://$CARD/"
+    return Request.Builder().url("https://$CARD/$group/${action.path}")
         .header("X-Requested-With", "XMLHttpRequest")
         .header("Origin", "https://$CARD")
-        .header("Referer", "https://$CARD/")
+        .header("Referer", referer)
         .header("Accept", "application/json, text/javascript, */*; q=0.01")
         .post(form.build()).build()
 }
@@ -104,13 +110,15 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
 }
 
 @Composable
-internal fun WaterScreen(session: CampusSession, back: () -> Unit) {
+internal fun WaterScreen(session: CampusSession, store: SessionStore, back: () -> Unit) {
     val model = viewModel<WaterModel> {
         val http = appHttpClientBuilder().cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build()
         WaterModel { action, device ->
-            val home = session.home ?: loadCardHome(session).first
-            val id = requireNotNull(home.queryParameter("openid"))
-            http.newCall(waterRequest(action, id, device)).execute().use {
+            val id = store.savedOpenId(session)
+            val request = waterRequest(action, id, device)
+            Log.d("WaterService", "${request.method} ${request.url.host}${request.url.encodedPath} openidSource=local")
+            http.newCall(request).execute().use {
+                Log.d("WaterService", "${action.path} HTTP ${it.code} type=${it.body?.contentType()?.let { type -> type.type + "/" + type.subtype }} elapsedMs=${it.receivedResponseAtMillis - it.sentRequestAtMillis}")
                 if (!it.isSuccessful) throw CampusException("校园卡服务返回 HTTP ${it.code}")
                 JSONObject(requireNotNull(it.body).string())
             }

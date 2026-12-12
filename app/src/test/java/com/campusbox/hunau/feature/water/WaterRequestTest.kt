@@ -10,7 +10,11 @@ class WaterRequestTest {
         for ((action, path) in routes) {
             val request = waterRequest(action, "sample", "000123")
             assertEquals("POST", request.method)
-            assertEquals("https://fin-serv.hunau.edu.cn/boiling/$path", request.url.toString())
+            val group = if (action == WaterAction.ListDevices) "bathroom" else "boiling"
+            assertEquals("https://fin-serv.hunau.edu.cn/$group/$path", request.url.toString())
+            if (action == WaterAction.ListDevices) assertEquals(
+                "https://fin-serv.hunau.edu.cn/waterpage/waterHomePage?openid=sample&displayflag=1&id=45",
+                request.header("Referer"))
             val form = request.body as FormBody
             assertEquals("openid", form.name(0))
             assertEquals("sample", form.value(0))

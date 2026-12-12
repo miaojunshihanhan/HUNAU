@@ -89,7 +89,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                     }
                 }
                 composable("water") {
-                    com.campusbox.hunau.feature.water.WaterScreen(account) { nav.popBackStack() }
+                    com.campusbox.hunau.feature.water.WaterScreen(account, session) { nav.popBackStack() }
                 }
                 composable(Destination.Timetable.route) {
                     val model = viewModel<TimetableViewModel> { TimetableViewModel(TimetableRepository(context)) }
