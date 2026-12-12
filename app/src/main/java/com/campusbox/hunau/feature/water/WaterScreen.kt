@@ -8,6 +8,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -61,6 +62,8 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
         private set
     var busy by mutableStateOf(false)
         private set
+    var running by mutableStateOf(false)
+        private set
     var message by mutableStateOf("")
         private set
 
@@ -94,16 +97,32 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
                         val row = list!!.getJSONObject(index)
                         row.getString("poscode") to row.optString("posname")
                     }
+                    if (selected.isEmpty()) selected = devices.firstOrNull { it.first.matches(Regex("[0-9]{6}")) }?.first.orEmpty()
                     if (devices.isEmpty()) message = "暂无绑定设备"
                 } else {
                     require(!result.isNull("returncode"))
-                    if (!result.getString("returncode").equals("SUCCESS", true)) throw WaterRejected(responseDetails(response))
-                    message = "设备 $code：${action.label}成功\n" + responseDetails(response)
+                    val status = result.getString("returncode").uppercase()
+                    val name = devices.firstOrNull { it.first == code }?.second.orEmpty()
+                        .ifBlank { result.optString("posname").ifBlank { code } }
+                    val success = status == "SUCCESS"
+                    if (success) running = action == WaterAction.Start
+                    val outcome = when {
+                        success && running -> "开启成功"
+                        success -> "结束成功"
+                        else -> result.optString("returnmsg").takeUnless {
+                            it.isBlank() || it == "undefined" || it == "null"
+                        } ?: "设备正在使用中，请通知小伙伴关水哦"
+                    }
+                    message = buildString {
+                        append("$name：$outcome\n结果：$status")
+                        if (!result.isNull("cmdrecno")) append("\n流水号：${result.getString("cmdrecno")}")
+                    }
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: WaterRejected) { message = ("服务端拒绝了本次${action.label}请求\n" + e.details).trimEnd() }
-            catch (e: CampusException) { message = if (query) "查询失败：${e.reason}" else "操作结果待确认，请查看设备状态" }
-            catch (e: Exception) { message = if (query) "查询失败，请重试" else "设备 $code：操作结果待确认，请查看设备状态" }
+            catch (e: java.io.IOException) { message = "请检查网络" }
+            catch (e: CampusException) { message = e.reason }
+            catch (e: Exception) { message = "服务响应异常，请重试" }
             finally { busy = false }
         }
     }
@@ -134,17 +153,16 @@ internal fun WaterScreen(session: CampusSession, store: SessionStore, back: () -
                 TextButton(enabled = !model.busy, onClick = { model.run(WaterAction.ListDevices) }) { Text("刷新") }
             }
             model.devices.forEach { (code, name) ->
-                TextButton(enabled = !model.busy, onClick = { model.select(code) }) { Text("$name  $code") }
+                TextButton(enabled = !model.busy && !model.running, onClick = { model.select(code) }) { Text(name) }
             }
         }
-        CampusTextField(model.selected, model::select, "六位设备编号", enabled = !model.busy,
+        CampusTextField(model.selected, model::select, "六位设备编号", enabled = !model.busy && !model.running,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for (action in listOf(WaterAction.Start, WaterAction.End)) {
-                Button(onClick = { model.run(action) }, enabled = !model.busy && model.selected.length == 6,
-                    colors = glassButtonColors(), modifier = Modifier.weight(1f).campusGlass(48.dp)) { Text(action.label) }
-            }
-        }
+        val action = if (model.running) WaterAction.End else WaterAction.Start
+        Button(onClick = { model.run(action) }, enabled = !model.busy && model.selected.length == 6,
+            colors = ButtonDefaults.buttonColors(containerColor = if (model.running) MaterialTheme.colorScheme.error else Color(0xFF2E7D32),
+                contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(action.label) }
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (model.message.isNotEmpty()) Text(model.message)
     }
