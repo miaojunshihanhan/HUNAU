@@ -68,13 +68,16 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                     DisposableEffect(page, model) {
                         val observer = LifecycleEventObserver { _, event ->
                             when (event) {
-                                Lifecycle.Event.ON_RESUME -> model.enter()
-                                Lifecycle.Event.ON_PAUSE -> model.leave()
+                                Lifecycle.Event.ON_START -> model.enter()
+                                Lifecycle.Event.ON_STOP -> model.leave()
                                 else -> Unit
                             }
                         }
                         page.lifecycle.addObserver(observer)
-                        onDispose { page.lifecycle.removeObserver(observer) }
+                        onDispose {
+                            page.lifecycle.removeObserver(observer)
+                            model.leave()
+                        }
                     }
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         PaymentScreen(model.state, model::refresh, bottomClearance)

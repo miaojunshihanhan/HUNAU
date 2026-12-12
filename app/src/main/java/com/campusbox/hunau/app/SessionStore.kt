@@ -6,6 +6,7 @@ import android.security.keystore.KeyProperties
 import androidx.compose.runtime.*
 import com.campusbox.hunau.feature.payment.CardHolder
 import okhttp3.Cookie
+import okhttp3.HttpUrl
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.KeyStore
@@ -41,7 +42,14 @@ internal class SessionStore(context: Context) {
                     expiresAt(c.getLong("exp"))
                 }.build()
             }
-            CampusSession(json.getString("account"),cookies)
+            CampusSession(json.getString("account"),cookies).apply {
+                val openId = json.optString("openid")
+                if (openId.isNotBlank()) {
+                    home = HttpUrl.Builder().scheme("https").host(CARD)
+                        .addPathSegments("home/openHomePage")
+                        .addQueryParameter("openid", openId).build()
+                }
+            }
         }.getOrNull()
     }
     var current by mutableStateOf(restore())
@@ -57,7 +65,8 @@ internal class SessionStore(context: Context) {
             .put("d",c.domain).put("p",c.path).put("h",c.hostOnly).put("s",c.secure).put("http",c.httpOnly).put("exp",c.expiresAt)) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,key())
-        val plain = JSONObject().put("account",session.account).put("cookies",cookies).toString()
+        val plain = JSONObject().put("account",session.account).put("cookies",cookies)
+            .put("openid", session.home?.queryParameter("openid")).toString()
         prefs.edit().putString("session",Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()))).apply()
     }
     fun saveHolder(token: Long,value: CardHolder) {
