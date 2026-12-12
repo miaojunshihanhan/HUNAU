@@ -71,7 +71,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
             currentDockItems.any { it.destination.route == targetState.destination.route }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MaterialTheme.colorScheme.surface)) {
-            NavHost(nav, startDestination = startRoute, route = CampusGraph) {
+            NavHost(nav, startDestination = startRoute, modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)), route = CampusGraph) {
                 composable(Destination.Card.route,
                     enterTransition = { if (betweenTabs()) EnterTransition.None else null },
                     exitTransition = { if (betweenTabs()) ExitTransition.None else null }) { page ->
@@ -138,7 +138,8 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
             }
         }
         if (showDock) key(dockItems) {
-            CampusDock(route, dockItems, nav::selectTab, backdrop, Modifier.align(Alignment.BottomCenter))
+            CampusDock(route, dockItems, nav::selectTab, backdrop, Modifier.align(Alignment.BottomCenter)
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)))
         }
     }
     // Register after NavHost so tab history cannot consume the system back action.

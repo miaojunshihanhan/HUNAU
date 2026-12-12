@@ -1,6 +1,8 @@
 package com.campusbox.hunau.app
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.campusbox.hunau.feature.update.*
@@ -22,10 +24,10 @@ internal fun CampusApp() {
             updates.dismiss()
         })
     }
-    Box(Modifier.fillMaxSize().systemBarsPadding()) {
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
         val account = session.current
         if (account == null) {
-            Box(Modifier.padding(horizontal = 16.dp)) { LoginScreen(session::bind) }
+            Box(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) { LoginScreen(session::bind) }
         } else {
             key(account) { CampusNavigation(account, updates, session) { session.bind(null) } }
         }
