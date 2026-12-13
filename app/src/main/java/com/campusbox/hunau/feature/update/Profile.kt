@@ -94,7 +94,7 @@ internal data class ServiceItem(val title: String, val category: String, val ico
 @Composable
 internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: () -> Unit,
                      openWater: () -> Unit, openTimetable: () -> Unit, openCard: () -> Unit,
-                     openElectricity: () -> Unit, openRecharge: () -> Unit, dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
+                     openElectricity: () -> Unit, openRecharge: () -> Unit, openTransactions: () -> Unit, dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
     val handler = LocalUriHandler.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var openError by remember { mutableStateOf(false) }
@@ -104,7 +104,7 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
     val services = listOf(
         ServiceItem("门禁码", "校园卡服务", R.drawable.ic_service_qr, true, openCard),
         ServiceItem("校园卡充值", "校园卡服务", R.drawable.ic_service_yuan, true, openRecharge),
-        ServiceItem("消费记录", "校园卡服务", R.drawable.ic_service_receipt),
+        ServiceItem("消费记录", "校园卡服务", R.drawable.ic_service_receipt, true, openTransactions),
         ServiceItem("用水服务", "生活服务", R.drawable.ic_water, true, openWater),
         ServiceItem("宿舍电费", "生活服务", R.drawable.ic_service_bolt, true, openElectricity),
         ServiceItem("报修服务", "生活服务", R.drawable.ic_service_wrench),

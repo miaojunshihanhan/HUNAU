@@ -25,7 +25,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(statusBarStyle = transparentBar, navigationBarStyle = transparentBar)
         setContent {
             MaterialTheme(colorScheme = lightColorScheme(primary = green, surface = paper)) {
-                CompositionLocalProvider(LocalRippleConfiguration provides RippleConfiguration(color = green)) {
+                CompositionLocalProvider(LocalRippleConfiguration provides null) {
                     CampusApp()
                 }
             }

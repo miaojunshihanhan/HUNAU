@@ -26,7 +26,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal enum class Destination(val route: String) {
-    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Profile("profile")
+    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Profile("profile")
 }
 
 private const val CampusGraph = "campus"
@@ -57,7 +57,10 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
     var dockKeys by remember { mutableStateOf(dockPrefs.getString("dock_order", null)?.split(',')?.filter { it.isNotBlank() }?.distinct()?.take(3)
         ?: dockPrefs.getStringSet("dock", null)?.let { old -> migrationOrder.filter { it in old } } ?: defaultKeys) }
     val dockItems = remember(dockKeys) { dockKeys.mapNotNull { key ->
-        when (key) { "门禁码" -> DockItem(Destination.Card, key); "课表" -> DockItem(Destination.Timetable, key); "用水服务" -> DockItem(Destination.Water, key); "宿舍电费" -> DockItem(Destination.Electricity, key); "校园卡充值" -> DockItem(Destination.Recharge, key); else -> null }
+        when (key) { "门禁码" -> DockItem(Destination.Card, key); "课表" -> DockItem(Destination.Timetable, key); "用水服务" -> DockItem(Destination.Water, key); "宿舍电费" -> DockItem(Destination.Electricity, key); "校园卡充值" -> DockItem(Destination.Recharge, key)
+            "消费记录" -> DockItem(Destination.Transactions, key)
+            else -> null
+        }
     } + fixedDockItem }
     val route = entry?.destination?.route
     val showDock = dockItems.any { it.destination.route == route }
@@ -107,11 +110,15 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             { if (dockKeys.contains("课表")) nav.selectTab(Destination.Timetable) else nav.navigate(Destination.Timetable.route) { launchSingleTop = true } },
                             { if (dockKeys.contains("门禁码")) nav.selectTab(Destination.Card) else nav.navigate(Destination.Card.route) { launchSingleTop = true } },
                             { if ("宿舍电费" in dockKeys) nav.selectTab(Destination.Electricity) else nav.openPage(Destination.Electricity) },
-                            { if ("校园卡充值" in dockKeys) nav.selectTab(Destination.Recharge) else nav.openPage(Destination.Recharge) }, dockKeys) { selected ->
+                            { if ("校园卡充值" in dockKeys) nav.selectTab(Destination.Recharge) else nav.openPage(Destination.Recharge) },
+                            { if ("消费记录" in dockKeys) nav.selectTab(Destination.Transactions) else nav.openPage(Destination.Transactions) }, dockKeys) { selected ->
                                 dockKeys = selected
                                 dockPrefs.edit().putString("dock_order", selected.joinToString(",")).apply()
                             }
                     }
+                }
+                composable(Destination.Transactions.route) {
+                    TransactionsScreen(account, "消费记录" !in dockKeys, bottomClearance) { nav.popBackStack() }
                 }
                 composable(Destination.Recharge.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
