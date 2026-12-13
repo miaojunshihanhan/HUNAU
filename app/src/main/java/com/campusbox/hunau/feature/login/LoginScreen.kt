@@ -38,7 +38,7 @@ internal fun LoginScreen(onEnter: (CampusSession) -> Unit) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                 visualTransformation = PasswordVisualTransformation())
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error)
-            Button(colors = glassButtonColors(), onClick = {
+            CampusGlassButton(if (busy) "正在登录" else "登录校园账号", onClick = {
                 if (!busy) {
                     busy = true
                     message = ""
@@ -60,7 +60,7 @@ internal fun LoginScreen(onEnter: (CampusSession) -> Unit) {
                     }
                 }
             }, enabled = !busy && input.isNotBlank() && password.isNotEmpty(),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).campusGlass(48.dp)) { Text(if (busy) "正在登录" else "登录校园账号") }
+                modifier = Modifier.fillMaxWidth())
         }
         if (!WindowInsets.isImeVisible) {
             Text("使用学校统一身份认证", modifier = Modifier.align(Alignment.CenterHorizontally),

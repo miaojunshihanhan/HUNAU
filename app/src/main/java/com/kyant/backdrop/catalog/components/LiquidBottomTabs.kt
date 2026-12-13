@@ -22,6 +22,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -157,6 +164,11 @@ fun LiquidBottomTabs(
             )
         }
 
+        fun lensScaleX() = dampedDragAnimation.scaleX /
+            (1f - (dampedDragAnimation.velocity * .075f).fastCoerceIn(-.2f, .2f))
+        fun lensScaleY() = dampedDragAnimation.scaleY *
+            (1f - (dampedDragAnimation.velocity * .025f).fastCoerceIn(-.2f, .2f))
+
         Row(
             Modifier
                 .graphicsLayer {
@@ -181,7 +193,28 @@ fun LiquidBottomTabs(
                 .then(interactiveHighlight.modifier)
                 .height(64f.dp)
                 .fillMaxWidth()
-                .padding(4f.dp),
+                .padding(4f.dp)
+                .drawWithCache {
+                    val mask = Path()
+                    val width = tabWidth.fastRoundToInt().toFloat()
+                    val radius = minOf(width, size.height) / 2f
+                    onDrawWithContent {
+                        // Hide the base labels only where the lens draws the tinted copy.
+                        val slot = dampedDragAnimation.value
+                        val x = if (isLtr) slot * tabWidth else size.width - (slot + 1f) * tabWidth
+                        val sx = lensScaleX()
+                        val sy = lensScaleY()
+                        val cx = x + width / 2f
+                        val dx = width * sx / 2f
+                        val dy = center.y * sy
+                        mask.rewind()
+                        mask.addRoundRect(RoundRect(
+                            Rect(cx - dx, center.y - dy, cx + dx, center.y + dy),
+                            CornerRadius(radius * sx, radius * sy)
+                        ))
+                        clipPath(mask, ClipOp.Difference) { this@onDrawWithContent.drawContent() }
+                    }
+                },
             verticalAlignment = Alignment.CenterVertically,
             content = content
         )
@@ -262,11 +295,8 @@ fun LiquidBottomTabs(
                         )
                     },
                     layerBlock = {
-                        scaleX = dampedDragAnimation.scaleX
-                        scaleY = dampedDragAnimation.scaleY
-                        val velocity = dampedDragAnimation.velocity / 10f
-                        scaleX /= 1f - (velocity * 0.75f).fastCoerceIn(-0.2f, 0.2f)
-                        scaleY *= 1f - (velocity * 0.25f).fastCoerceIn(-0.2f, 0.2f)
+                        scaleX = lensScaleX()
+                        scaleY = lensScaleY()
                     },
                     onDrawSurface = {
                         val progress = dampedDragAnimation.pressProgress

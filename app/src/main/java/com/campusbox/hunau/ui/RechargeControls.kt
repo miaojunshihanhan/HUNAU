@@ -24,8 +24,5 @@ internal fun RechargeControls(
     CampusTextField(amount, change, "请输入整数充值金额", enabled = enabled,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
     if (amount.isNotEmpty() && !valid) Text("请输入大于 0 的整数", color = MaterialTheme.colorScheme.error)
-    Button(onClick = confirm, enabled = enabled && ready && valid,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White)
-    ) { Text("充值") }
+    CampusActionButton("充值", confirm, Modifier.fillMaxWidth(), enabled = enabled && ready && valid)
 }

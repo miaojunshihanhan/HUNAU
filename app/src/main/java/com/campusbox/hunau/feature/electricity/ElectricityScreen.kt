@@ -241,9 +241,9 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
                 } else usage(r.area)?.let { Text(it) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text("余额", style = MaterialTheme.typography.headlineMedium)
+                        Text("余额", style = MaterialTheme.typography.titleMedium)
                         val value = m.balance.trim().trimStart('¥', '￥').trimStart()
-                        Text(if (value.isBlank()) "—" else "¥$value", style = MaterialTheme.typography.headlineLarge)
+                        Text(if (value.isBlank()) "—" else "¥$value", style = MaterialTheme.typography.titleLarge)
                     }
                     Column {
                         CampusIconAction("刷新余额", m::refresh, !m.busy) {
@@ -308,7 +308,7 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
                     }
                 }
             }
-            if (r == null) TextButton(enabled = !m.busy, onClick = m::refresh) { Text("刷新") }
+            if (r == null) CampusGlassButton("刷新", m::refresh, enabled = !m.busy)
         }
         if (m.room != null) {
             RechargeControls(m.amount, { m.amount = it }, !m.busy, m.balance.isNotBlank()) {
@@ -319,8 +319,14 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
         if (m.message.isNotEmpty()) Text(m.message)
         Spacer(Modifier.height(clearance))
     }
-    if (m.confirming) AlertDialog(onDismissRequest = { m.confirming = false }, title = { Text("确认充值") },
-        text = { Text("${m.room?.label}\n充值金额：${m.amount} 元\n付款来源：校园卡余额") },
+    if (m.confirming) CampusGlassAlertDialog(onDismissRequest = { m.confirming = false }, title = { Text("确认充值") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("${m.room?.label}")
+                CampusInfoRow("充值金额", "${m.amount} 元")
+                CampusInfoRow("付款来源", "校园卡余额")
+            }
+        },
         confirmButton = { TextButton(onClick = m::pay) { Text("确认充值") } },
         dismissButton = { TextButton(onClick = { m.confirming = false }) { Text("取消") } })
 }

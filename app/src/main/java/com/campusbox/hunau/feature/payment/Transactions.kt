@@ -134,8 +134,7 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
         val picker = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(if (start) begin else end).toEpochDay() * day)
         val date = picker.selectedDateMillis?.let { LocalDate.ofEpochDay(it / day) }
         val transparent = androidx.compose.ui.graphics.Color.Transparent
-        DatePickerDialog(modifier = Modifier.padding(horizontal = 12.dp).campusGlass(28.dp),
-            colors = DatePickerDefaults.colors(containerColor = transparent), onDismissRequest = { pickingStart = null }, confirmButton = {
+        CampusGlassDatePickerDialog(onDismissRequest = { pickingStart = null }, confirmButton = {
             TextButton(enabled = date != null && date <= today, onClick = {
                 val selected = date.toString()
                 if (start || selected < begin) begin = selected

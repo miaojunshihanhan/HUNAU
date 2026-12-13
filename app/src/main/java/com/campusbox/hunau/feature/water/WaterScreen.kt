@@ -150,7 +150,7 @@ internal fun WaterScreen(session: CampusSession, store: SessionStore, showBack: 
         Column(Modifier.fillMaxWidth().campusGlass().padding(16.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("绑定设备", style = MaterialTheme.typography.titleMedium)
-                TextButton(enabled = !model.busy, onClick = { model.run(WaterAction.ListDevices) }) { Text("刷新") }
+                CampusGlassButton("刷新", { model.run(WaterAction.ListDevices) }, enabled = !model.busy, compact = true)
             }
             model.devices.forEach { (code, name) ->
                 TextButton(enabled = !model.busy && !model.running, onClick = { model.select(code) }) { Text(name) }
@@ -158,10 +158,8 @@ internal fun WaterScreen(session: CampusSession, store: SessionStore, showBack: 
         }
         DeviceNumberInput(model.selected, model::select, enabled = !model.busy && !model.running)
         val action = if (model.running) WaterAction.End else WaterAction.Start
-        Button(onClick = { model.run(action) }, enabled = !model.busy && model.selected.length == 6,
-            colors = ButtonDefaults.buttonColors(containerColor = if (model.running) MaterialTheme.colorScheme.error else Color(0xFF2E7D32),
-                contentColor = Color.White),
-            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text(action.label) }
+        CampusActionButton(action.label, { model.run(action) }, Modifier.fillMaxWidth(),
+            enabled = !model.busy && model.selected.length == 6, destructive = model.running)
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (model.message.isNotEmpty()) Text(model.message)
     }

@@ -38,8 +38,9 @@ internal fun glassButtonColors() = ButtonDefaults.buttonColors(
 @Composable
 internal fun Modifier.campusGlass(radius: Dp = 20.dp): Modifier {
     val base = MaterialTheme.colorScheme.surface
+    val gradient = listOf(Color.White, base, Color(0xFFCEE5D8))
     val backdrop = rememberCanvasBackdrop {
-        drawRect(Brush.linearGradient(listOf(Color.White, base, Color(0xFFCEE5D8))))
+        drawRect(Brush.linearGradient(gradient))
     }
     var displacement by remember { mutableStateOf(Offset.Zero) }
     val follow by animateOffsetAsState(displacement, label = "玻璃跟随")
@@ -73,6 +74,7 @@ internal fun Modifier.campusGlass(radius: Dp = 20.dp): Modifier {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CampusGlassButton(
     label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
@@ -80,15 +82,31 @@ internal fun CampusGlassButton(
 ) {
     val active = checked == true
     val ink = MaterialTheme.colorScheme.primary
-    Button(
-        onClick = onClick, enabled = enabled,
-        modifier = modifier.heightIn(min = if (compact) 48.dp else 52.dp)
-            .campusGlass(48.dp).semantics { if (checked != null) selected = checked },
-        border = if (active) BorderStroke(1.dp, ink) else null,
-        colors = if (active) glassButtonColors().copy(containerColor = ink.copy(alpha = .10f)) else glassButtonColors(),
-        contentPadding = PaddingValues(horizontal = if (compact && checked != null) 3.dp else 12.dp, vertical = 8.dp)
-    ) {
-        if (active && !compact) Text("✓ ", fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        Text(label, style = if (compact && checked != null) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+    CompositionLocalProvider(LocalRippleConfiguration provides RippleConfiguration()) {
+        Button(
+            onClick = onClick, enabled = enabled,
+            modifier = modifier.heightIn(min = if (compact) 48.dp else 52.dp)
+                .campusGlass(48.dp).semantics { if (checked != null) selected = checked },
+            border = if (active) BorderStroke(1.dp, ink) else null,
+            colors = if (active) glassButtonColors().copy(containerColor = ink.copy(alpha = .10f)) else glassButtonColors(),
+            contentPadding = PaddingValues(horizontal = if (compact && checked != null) 3.dp else 12.dp, vertical = 8.dp)
+        ) {
+            Text(label, style = if (compact && checked != null) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge)
+        }
     }
+}
+
+@Composable
+internal fun CampusActionButton(
+    label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, destructive: Boolean = false
+) {
+    val scheme = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = if (destructive) scheme.error else Color(0xFF2E7D32),
+            contentColor = if (destructive) scheme.onError else Color.White
+        )
+    ) { Text(label, style = MaterialTheme.typography.titleMedium) }
 }

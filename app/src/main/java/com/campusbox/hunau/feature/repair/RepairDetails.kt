@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.repair
 
+import com.campusbox.hunau.ui.*
+
 import android.graphics.ImageDecoder
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
@@ -74,32 +76,7 @@ private fun media(d: Detail, logs: List<JSONObject>): List<Media> {
     return byId.values.toList()
 }
 
-@Composable
-private fun Section(title: String,content: @Composable ColumnScope.() -> Unit) {
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title,style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.Bold)
-        content()
-    }
-}
 
-@Composable
-private fun Line(label: String,value: String,tone: Tone? = null,long: Boolean = false) {
-    if (value.isBlank()) return
-    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-    if (long) {
-        Text(label,style = MaterialTheme.typography.labelLarge,color = labelColor)
-        Text(value)
-    } else Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(label,Modifier.weight(.35f),color = labelColor,style = MaterialTheme.typography.bodyMedium)
-        Box(Modifier.weight(.65f),contentAlignment = Alignment.CenterEnd) {
-            SelectionContainer {
-                Text(value,textAlign = TextAlign.End,color = tone?.ink() ?: MaterialTheme.colorScheme.onSurface,
-                    fontWeight = if (tone != null) FontWeight.SemiBold else FontWeight.Normal)
-            }
-        }
-    }
-}
 
 @Composable
 internal fun RepairDetails(m: RepairModel,d: Detail) {
@@ -124,7 +101,7 @@ internal fun RepairDetails(m: RepairModel,d: Detail) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 row.forEach { file ->
                     Box(Modifier.weight(1f).aspectRatio(1f).clip(MaterialTheme.shapes.small)
-                        .background(MaterialTheme.colorScheme.surfaceVariant).clickable { preview = file },
+                        .background(MaterialTheme.colorScheme.surfaceVariant).clickable(interactionSource = null, indication = null) { preview = file },
                         contentAlignment = Alignment.Center) {
                         if (file.sensitive) Text("证件图片",style = MaterialTheme.typography.labelMedium)
                         else Picture(m,file,false)
@@ -140,58 +117,58 @@ internal fun RepairDetails(m: RepairModel,d: Detail) {
             Text(o.status,color = statusTone(o.status).ink(),fontWeight = FontWeight.Bold)
         }
         Text(o.title,style = MaterialTheme.typography.titleLarge)
-        Section("工单基本信息") {
-            Line("工单编号",r.first("code").ifBlank { o.id })
-            Line("创建人",creator,Tone.Blue)
-            Line("处理人",r.first("handler").ifBlank { handler },Tone.Orange)
-            Line("处理部门",r.first("handler_department").ifBlank { department })
-            Line("创建时间",dateText(r.first("create_time")))
-            Line("受理时间",dateText(field("受理时间","slshj","accept_time")))
-            Line("完成时间",dateText(r.first("complete_time")))
-            Line("关闭时间",dateText(r.first("close_time")))
-            Line("优先级",r.first("priority_group"))
+        CampusSection("工单基本信息") {
+            CampusInfoRow("工单编号",r.first("code").ifBlank { o.id })
+            CampusInfoRow("创建人",creator,Tone.Blue.ink())
+            CampusInfoRow("处理人",r.first("handler").ifBlank { handler },Tone.Orange.ink())
+            CampusInfoRow("处理部门",r.first("handler_department").ifBlank { department })
+            CampusInfoRow("创建时间",dateText(r.first("create_time")))
+            CampusInfoRow("受理时间",dateText(field("受理时间","slshj","accept_time")))
+            CampusInfoRow("完成时间",dateText(r.first("complete_time")))
+            CampusInfoRow("关闭时间",dateText(r.first("close_time")))
+            CampusInfoRow("优先级",r.first("priority_group"))
         }
-        Section("预约时间") {
+        CampusSection("预约时间") {
             val date = field("预约日期|预约时间","yyrq","appointment_date")
             val period = field("预约时段|预约时间段","yysd","appointment_period")
             val note = field("预约说明|预约备注","yysm","appointment_note")
             if (date.isBlank() && period.isBlank() && note.isBlank()) Text("暂无预约信息")
-            Line("预约日期",dateText(date,dateText(date).endsWith(" 00:00")))
-            Line("预约时段",period)
-            Line("预约说明",note,long = true)
+            CampusInfoRow("预约日期",dateText(date,dateText(date).endsWith(" 00:00")))
+            CampusInfoRow("预约时段",period)
+            CampusInfoRow("预约说明",note,long = true)
         }
-        Section("报修人信息") {
+        CampusSection("报修人信息") {
             val phone = r.first("lxfs","phone")
             val unit = r.first("apply_department")
             if (listOf(applicant,phone,unit,r.first("xgh")).all { it.isBlank() }) Text("暂无报修人信息")
-            Line("报修人",applicant,Tone.Teal)
-            Line("学工号",r.first("xgh"))
-            Line("所属部门",unit)
-            Line("联系电话",phone)
+            CampusInfoRow("报修人",applicant,Tone.Teal.ink())
+            CampusInfoRow("学工号",r.first("xgh"))
+            CampusInfoRow("所属部门",unit)
+            CampusInfoRow("联系电话",phone)
         }
-        Section("报修信息") {
+        CampusSection("报修信息") {
             val category = field("故障分类|故障类型|报修分类","fault_type","classify")
             val location = o.location.ifBlank { field("地点|地址|位置") }
             val type = r.first("type","service_catalog")
             if (listOf(category,location,type,o.description,r.first("bchshm")).all { it.isBlank() } && all.none { it.group == "报修" }) Text("暂无报修信息")
-            Line("报修类型",type)
-            Line("故障分类",category)
-            Line("具体地点",location)
-            Line("问题描述",o.description,long = true)
-            Line("补充说明",r.first("bchshm"),long = true)
+            CampusInfoRow("报修类型",type)
+            CampusInfoRow("故障分类",category)
+            CampusInfoRow("具体地点",location)
+            CampusInfoRow("问题描述",o.description,long = true)
+            CampusInfoRow("补充说明",r.first("bchshm"),long = true)
             photos("报修")
         }
-        Section("维修结果信息") {
+        CampusSection("维修结果信息") {
             val result = field("处理结果|维修结果","chljg")
             val time = dateText(r.first("complete_time"))
             if (result.isBlank() && time.isBlank() && all.none { it.group == "维修" }) Text("暂无维修结果")
-            Line("维修人员",r.first("actual_handler"),Tone.Orange)
-            Line("维修部门",r.first("actual_handler_department"))
-            Line("处理结果",result,long = true)
-            Line("完成时间",time)
+            CampusInfoRow("维修人员",r.first("actual_handler"),Tone.Orange.ink())
+            CampusInfoRow("维修部门",r.first("actual_handler_department"))
+            CampusInfoRow("处理结果",result,long = true)
+            CampusInfoRow("完成时间",time)
             photos("维修")
         }
-        Section("评价信息") {
+        CampusSection("评价信息") {
             val score = r.first("score").toDoubleOrNull()?.takeIf { it.isFinite() }
             val comment = r.first("user_response")
             val time = field("评价时间","evaluate_time","evaluation_time","pjshj")
@@ -199,14 +176,14 @@ internal fun RepairDetails(m: RepairModel,d: Detail) {
             if (score == null && comment.isBlank() && time.isBlank() && kind.isBlank()) Text("暂未评价")
             if (score != null) {
                 val stars = if (score in 0.0..5.0) "★".repeat(score.toInt()) + "☆".repeat(5-score.toInt()) else ""
-                Line("评分","$stars  $score",Tone.Amber)
+                CampusInfoRow("评分","$stars  $score",Tone.Amber.ink())
             }
-            Line("评价类型",kind)
-            Line("评价时间",dateText(time))
-            Line("评价内容",comment,long = true)
+            CampusInfoRow("评价类型",kind)
+            CampusInfoRow("评价时间",dateText(time))
+            CampusInfoRow("评价内容",comment,long = true)
         }
-        if (all.any { it.group == "相关" }) Section("相关附件") { photos("相关") }
-        Section("处理进度") {
+        if (all.any { it.group == "相关" }) CampusSection("相关附件") { photos("相关") }
+        CampusSection("处理进度") {
             if (logs.isEmpty()) Text("暂无处理记录")
             Column {
                 logs.forEachIndexed { i,log ->

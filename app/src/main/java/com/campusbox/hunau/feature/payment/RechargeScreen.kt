@@ -160,7 +160,7 @@ internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("余额", style = MaterialTheme.typography.headlineMedium)
-                    Text(card?.balance?.let { "¥$it" } ?: "—", style = MaterialTheme.typography.headlineLarge)
+                    Text(card?.balance?.let { "¥$it" } ?: "—", style = MaterialTheme.typography.titleLarge)
                 }
                 CampusIconAction("刷新余额", model::refresh, !model.busy) {
                     Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(24.dp))
@@ -180,9 +180,15 @@ internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: 
         if (model.message.isNotBlank()) Text(model.message)
         Spacer(Modifier.height(clearance))
     }
-    if (model.confirming) AlertDialog(onDismissRequest = { model.confirming = false },
+    if (model.confirming) CampusGlassAlertDialog(onDismissRequest = { model.confirming = false },
         title = { Text("确认充值") },
-        text = { Text("$account\n充值金额：${model.amount} 元\n付款来源：${model.method.label}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("$account")
+                CampusInfoRow("充值金额", "${model.amount} 元")
+                CampusInfoRow("付款来源", "${model.method.label}")
+            }
+        },
         confirmButton = { TextButton(onClick = model::pay) { Text("确认充值") } },
         dismissButton = { TextButton(onClick = { model.confirming = false }) { Text("取消") } })
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {

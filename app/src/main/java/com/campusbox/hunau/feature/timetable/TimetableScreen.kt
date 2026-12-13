@@ -1,4 +1,6 @@
 package com.campusbox.hunau.feature.timetable
+
+import com.campusbox.hunau.ui.*
 import com.campusbox.hunau.ui.campusGlass
 import com.campusbox.hunau.ui.CampusBackButton
 
@@ -142,7 +144,7 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("导入课表", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge, color = green)
                                     Column(horizontalAlignment = Alignment.End) {
-                                        Text("上次导入", style = MaterialTheme.typography.labelSmall)
+                                        Text("上次导入", style = MaterialTheme.typography.labelMedium)
                                         Text(imported.ifEmpty { "尚未导入" }, style = MaterialTheme.typography.bodySmall)
                                     }
                                 }
@@ -181,22 +183,24 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
             Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
                 val lessons = data.lessons.filter { week in it.first..it.last && (it.type == 0 || it.type == if (week % 2 == 1) 1 else 2) }
                 val count = maxOf(10, lessons.maxOfOrNull { it.node + it.length - 1 } ?: 0)
+                val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale.coerceAtLeast(1f)
+                val timeWidth = 38.dp * scale
                 Row {
-                    Spacer(Modifier.width(30.dp))
+                    Spacer(Modifier.width(timeWidth))
                     "一二三四五六日".forEachIndexed { i, c ->
                         val date = data.start.plusWeeks((week-1).toLong()).plusDays(i.toLong())
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text("周$c", color = if (date == today) green else Color.DarkGray)
-                            Text("${date.monthValue}/${date.dayOfMonth}", fontSize = 11.sp)
+                            Text("周$c", color = if (date == today) green else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text("${date.monthValue}/${date.dayOfMonth}", style = MaterialTheme.typography.labelMedium)
                         }
                     }
                 }
-                val height = 58.dp
+                val height = 76.dp * scale
                 Row(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 8.dp, bottom = 8.dp + bottomClearance)) {
-                    Column(Modifier.width(30.dp)) {
+                    Column(Modifier.width(timeWidth)) {
                         for (node in 1..count) Column(Modifier.height(height)) {
                             Text("$node", color = green)
-                            Text(time(node, "startTime"), fontSize = 9.sp)
+                            Text(time(node, "startTime"), style = MaterialTheme.typography.labelMedium)
                         }
                     }
                     for (day in 1..7) Box(Modifier.weight(1f).height(height * count)) {
@@ -204,8 +208,8 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
                             Column(Modifier.offset(y = height * (lesson.node - 1)).height(height * lesson.length)
                                 .fillMaxWidth().padding(1.dp).campusGlass(6.dp)
                                 .clickable(interactionSource = null, indication = null) { detail = lesson }.padding(3.dp)) {
-                                Text(lesson.name, fontSize = 12.sp, lineHeight = 15.sp, maxLines = 4)
-                                Text(lesson.room, fontSize = 10.sp, lineHeight = 13.sp, color = green)
+                                Text(lesson.name, style = MaterialTheme.typography.bodySmall, maxLines = if (lesson.length == 1) 2 else 4, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                                Text(lesson.room, maxLines = if (lesson.length == 1) 1 else 3, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = MaterialTheme.typography.labelMedium, color = green)
                             }
                         }
                     }
@@ -214,7 +218,7 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
         }
     }
     detail?.let { c ->
-        AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = Color.Transparent, onDismissRequest = { detail = null }, title = { Text(c.name) },
+        CampusGlassAlertDialog(onDismissRequest = { detail = null }, title = { Text(c.name) },
             text = { Text(listOf(c.room, c.teacher, "第 ${c.node}–${c.node+c.length-1} 节",
                 "${time(c.node, "startTime")}–${time(c.node+c.length-1, "endTime")}",
                 "第 ${c.first}–${c.last} 周" + when(c.type) {1 -> "（单周）"; 2 -> "（双周）"; else -> ""})

@@ -119,7 +119,7 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
         .padding(top = 24.dp, bottom = 24.dp + clearance), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.fillMaxWidth().campusGlass().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(holder.name ?: "校园账号", style = MaterialTheme.typography.headlineMedium)
+            Text(holder.name ?: "校园账号", style = MaterialTheme.typography.titleLarge)
             holder.studentNumber?.let { Text(it, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge) }
         }
         services.groupBy { it.category }.forEach { (category, entries) ->
@@ -183,10 +183,9 @@ private fun DockEditor(services: List<ServiceItem>, selected: List<String>, onSa
 
     val enabled = services.filter { it.enabled }
     val visible = draft.mapNotNull { key -> enabled.find { it.title == key } } + enabled.filter { it.title !in draft }
-    AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = Color.Transparent,
-        onDismissRequest = close, title = { Text("编辑底部导航") },
+    CampusGlassAlertDialog(onDismissRequest = close, title = { Text("编辑底部导航") },
         text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
+            Column {
                 androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     draft.map { Text(it, Modifier.background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 5.dp)) }
@@ -220,9 +219,8 @@ internal fun UpdateDialog(release: Release, dismiss: () -> Unit, onDisableRemind
     fun open(url: String) {
         status = if (runCatching { handler.openUri(url) }.isFailure) "无法打开浏览器" else ""
     }
-    AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = Color.Transparent,
-        onDismissRequest = dismiss, title = { Text("发现新版本 ${release.tag}") },
-        text = { Column(Modifier.verticalScroll(rememberScrollState())) {
+    CampusGlassAlertDialog(onDismissRequest = dismiss, title = { Text("发现新版本 ${release.tag}") },
+        text = { Column {
             if (release.notes.isBlank()) {
                 Text("此版本未提供更新说明。")
             } else {

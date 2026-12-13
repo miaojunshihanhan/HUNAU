@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.payment
 
+import com.campusbox.hunau.ui.*
+
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -37,7 +39,7 @@ internal fun TradeSummary(stats: TradeStats, selected: String, expanded: Boolean
     fun Award.tint() = if (isDark) this.dark else light
     val total = stats.sum("1")
     Column(Modifier.fillMaxWidth().campusGlass().animateContentSize(tween(180)).padding(horizontal = 16.dp)) {
-        Row(Modifier.fillMaxWidth().clickable(onClick = toggle).heightIn(min = 56.dp),
+        Row(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, onClick = toggle).heightIn(min = 56.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Text("本期支出", style = font.labelLarge)
             if (expanded) {
@@ -68,7 +70,7 @@ internal fun TradeSummary(stats: TradeStats, selected: String, expanded: Boolean
                 val tint = awards[id]?.tint() ?: colors.onSurfaceVariant
                 val amount = stats.sum(id)
                 val portion = if (total.signum() == 0) 0f else amount.divide(total, 5, HALF_UP).toFloat()
-                Row(Modifier.fillMaxWidth().clickable { select(if (selected == id) "-1" else id) }.heightIn(min = 48.dp),
+                Row(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { select(if (selected == id) "-1" else id) }.heightIn(min = 48.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(labelFor(id), style = font.labelLarge, color = if (selected == id) tint else colors.onSurface)
                     Box(Modifier.weight(1f).height(6.dp).background(tint.copy(alpha = .12f), CircleShape)) {

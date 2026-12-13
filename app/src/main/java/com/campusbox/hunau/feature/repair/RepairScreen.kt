@@ -79,7 +79,7 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
                     }
                 }
                 items(m.orders,key = { it.id }) { order ->
-                    Summary(order,Modifier.clickable(enabled = !m.busy) { m.open(order) })
+                    Summary(order,Modifier.clickable(interactionSource = null, indication = null, enabled = !m.busy) { m.open(order) })
                 }
                 if (m.more && m.error.isEmpty()) item {
                     TextButton({ m.refresh(append = true) },Modifier.fillMaxWidth(),enabled = !m.busy) { Text("加载更多") }
@@ -97,21 +97,19 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
                     .padding(horizontal = 8.dp, vertical = 8.dp),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (f.draft.isNotBlank() && f.draft != f.submit)
                         OutlinedButton({ m.submit(true) },Modifier.weight(1f),enabled = !m.busy && !m.uncertain) { Text("保存草稿") }
-                    Button({ m.submit(false) }, Modifier.weight(1f),
-                        enabled = !m.busy && !m.uncertain && !m.dateBlocked && f.submit.isNotBlank()) {
-                        Text("提交报修")
-                    }
+                    CampusActionButton("提交报修", { m.submit(false) }, Modifier.weight(1f),
+                        enabled = !m.busy && !m.uncertain && !m.dateBlocked && f.submit.isNotBlank())
                 }
             }
             else -> m.detail?.let { DetailPage(m,it) }
         }
     }
-    if (creating) RepairGlassDialog({ creating = false }) {
+    if (creating) CampusGlassDialog({ creating = false }) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
             Text("选择报修类型",style = MaterialTheme.typography.titleLarge)
             val icons = listOf(R.drawable.ic_service_wrench,R.drawable.ic_service_bolt,R.drawable.ic_service_qr,R.drawable.ic_settings)
             catalogs.forEachIndexed { index,c ->
-                Row(Modifier.fillMaxWidth().clickable { creating = false; m.edit(c) }.padding(vertical = 16.dp),
+                Row(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) { creating = false; m.edit(c) }.padding(vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     Icon(painterResource(icons[index]),null,Modifier.size(24.dp),tint = MaterialTheme.colorScheme.primary)
                     Column {
@@ -122,7 +120,7 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
             }
         }
     }
-    if (m.leaving && f != null) AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = Color.Transparent, onDismissRequest = { m.leaving = false },
+    if (m.leaving && f != null) CampusGlassAlertDialog(onDismissRequest = { m.leaving = false },
         title = { Text("保留未保存的修改？") },
         text = { Text("已上传或删除的附件会立即同步到平台。") },
         confirmButton = {
@@ -172,7 +170,7 @@ private fun DetailPage(m: RepairModel,d: Detail) {
 
 @Composable
 private fun Confirm(question: String, close: () -> Unit, confirm: () -> Unit) {
-    AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = Color.Transparent, onDismissRequest = close,title = { Text(question) },
+    CampusGlassAlertDialog(onDismissRequest = close,title = { Text(question) },
         confirmButton = { TextButton(confirm) { Text("确认") } },
         dismissButton = { TextButton(close) { Text("返回") } })
 }
@@ -223,7 +221,7 @@ private fun Input(m: RepairModel,f: Field) {
                             else -> "重试"
                         }
                         Column(Modifier.campusGlass(16.dp)
-                            .clickable(enabled = enabled && !pending && !full) { m.pickDay(f,day) }
+                            .clickable(interactionSource = null, indication = null, enabled = enabled && !pending && !full) { m.pickDay(f,day) }
                             .padding(horizontal = 16.dp,vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(dateText(day.toString(),true).takeLast(5),color = color)
@@ -246,7 +244,7 @@ private fun Input(m: RepairModel,f: Field) {
                 day.slots.forEach { slot ->
                     val full = slot.value in day.full
                     val selected = (current as? JSONObject)?.first("id") == slot.value
-                    Row(Modifier.fillMaxWidth().clickable(enabled = enabled && !full) {
+                    Row(Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null, enabled = enabled && !full) {
                         m.change(f,obj("id" to slot.value,"display_name" to slot.label))
                     }.heightIn(min = 48.dp),verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = selected, onClick = null, enabled = enabled && !full,
@@ -258,7 +256,7 @@ private fun Input(m: RepairModel,f: Field) {
                 }
             }
             f.choice || f.date -> {
-                Column(Modifier.fillMaxWidth().campusGlass(16.dp).clickable(enabled = enabled) {
+                Column(Modifier.fillMaxWidth().campusGlass(16.dp).clickable(interactionSource = null, indication = null, enabled = enabled) {
                     if (f.choice) selecting = true else pickingDate = true
                 }.padding(16.dp)) {
                     Caption(label)
@@ -306,7 +304,7 @@ private fun Choices(m: RepairModel,f: Field,close: () -> Unit) {
             }
         }
     }
-    RepairGlassDialog(close) {
+    CampusGlassDialog(close) {
         Column(Modifier.fillMaxWidth().padding(20.dp)) {
             Text(f.label,style = MaterialTheme.typography.titleLarge)
             if (!f.project && !f.slot && (query.isNotEmpty() || (choices?.size ?: 0) > 8 || f.building)) CampusTextField(query,{ query = it },"搜索")
@@ -317,7 +315,7 @@ private fun Choices(m: RepairModel,f: Field,close: () -> Unit) {
                 choices.isNullOrEmpty() -> Text(if (f.slot) "未获取到时段，请重新选择日期" else "没有匹配项",Modifier.padding(16.dp))
                 else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(choices.orEmpty()) { choice ->
-                        Text(choice.label,Modifier.fillMaxWidth().clickable {
+                        Text(choice.label,Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) {
                             m.change(f,obj("id" to choice.value,"display_name" to choice.label))
                             close()
                         }.padding(vertical = 16.dp))
@@ -341,7 +339,7 @@ private fun Attachment(m: RepairModel,file: JSONObject,field: Field?) {
         deleting = false
         m.delete(field,file)
     }
-    if (preview) Dialog(onDismissRequest = { preview = false }) {
+    if (preview) CampusGlassDialog( { preview = false }) {
         var attempt by remember { mutableIntStateOf(0) }
         val bitmap by produceState<androidx.compose.ui.graphics.ImageBitmap?>(null,file,attempt) {
             value = null
@@ -354,27 +352,15 @@ private fun Attachment(m: RepairModel,file: JSONObject,field: Field?) {
                 }.getOrNull()
             }
         }
-        Surface(modifier = Modifier.campusGlass(28.dp), color = Color.Transparent, shape = MaterialTheme.shapes.extraLarge) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 bitmap?.let { Image(it,name,Modifier.fillMaxWidth().weight(1f,false)) }
                     ?: TextButton({ attempt++ }) { Text("加载图片 · 点击重试") }
                 TextButton({ preview = false }) { Text("关闭") }
             }
-        }
     }
 }
 
-@Composable
-private fun RepairGlassDialog(close: () -> Unit, content: @Composable () -> Unit) {
-    Dialog(onDismissRequest = close) {
-        Surface(
-            modifier = Modifier.fillMaxWidth().imePadding().campusGlass(28.dp),
-            shape = MaterialTheme.shapes.extraLarge,
-            color = Color.Transparent,
-            content = content
-        )
-    }
-}
+
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -386,7 +372,7 @@ private fun RepairDate(value: String, withTime: Boolean, close: () -> Unit, save
     val time = rememberTimePickerState(initialHour = initial?.hour ?: 9, initialMinute = initial?.minute ?: 0, is24Hour = true)
     var clock by remember { mutableStateOf(false) }
     if (clock) {
-        RepairGlassDialog(close) {
+        CampusGlassDialog(close) {
             Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Text("选择预约时间",style = MaterialTheme.typography.titleLarge)
@@ -402,8 +388,7 @@ private fun RepairDate(value: String, withTime: Boolean, close: () -> Unit, save
         }
     } else {
         val colors = DatePickerDefaults.colors(containerColor = Color.Transparent)
-        DatePickerDialog(modifier = Modifier.padding(horizontal = 12.dp).campusGlass(28.dp), colors = colors,
-            onDismissRequest = close, dismissButton = { TextButton(close) { Text("取消") } },
+        CampusGlassDatePickerDialog(onDismissRequest = close, dismissButton = { TextButton(close) { Text("取消") } },
             confirmButton = {
                 TextButton({
                     val day = java.time.LocalDate.ofEpochDay(date.selectedDateMillis!! / 86400000L)
