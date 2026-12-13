@@ -30,6 +30,67 @@ private val meterSuffix = Regex("""[\s（(]*(照明|空调)[）)]?\s*$""")
 private fun campus(raw: String) = raw.replace(meterSuffix, "").trim().ifEmpty { raw }
 private fun usage(raw: String) = meterSuffix.find(raw)?.groupValues?.get(1)
 
+private val lightingToAc = mapOf(
+    "丰泽公寓" to mapOf(
+        "丰3栋A" to "丰泽3A栋",
+        "丰3栋B" to "丰泽3B栋",
+        "丰3栋C" to "丰泽3C栋",
+        "丰4栋北" to "丰泽4北栋",
+        "丰4栋南" to "丰泽4南栋",
+        "丰泽5栋" to "丰泽5栋",
+        "丰6栋北" to "丰泽6栋北空调",
+        "丰6栋南" to "丰泽6栋南空调",
+        "丰7栋北" to "丰泽7北栋",
+        "丰7栋南" to "丰泽7南栋",
+    ),
+    "东湖公寓" to mapOf(
+        "东湖1栋北" to "东湖1栋北",
+        "东湖1栋南" to "东湖1栋南",
+        "东湖2栋北" to "东湖2栋北",
+        "东湖2栋南" to "东湖2栋南",
+        "东湖3栋" to "东湖3栋",
+        "东湖4栋" to "东湖4栋",
+        "东湖5栋" to "东湖5栋",
+        "东湖6栋" to "东湖6栋",
+    ),
+    "金岸公寓" to mapOf(
+        "金1栋" to "金岸1栋",
+        "金2栋" to "金岸2栋",
+        "金3栋" to "金岸3栋",
+        "金4栋" to "金岸4栋空调",
+        "金5栋" to "金岸5栋空调",
+        "金6栋" to "金岸6栋",
+        "金7栋" to "金岸7栋空调",
+        "金8栋" to "金岸8栋",
+        "金9栋" to "金岸9栋",
+    ),
+    "芷兰公寓" to mapOf(
+        "芷兰6栋" to "芷兰6栋",
+        "芷兰7栋" to "芷兰7栋",
+        "芷兰8栋" to "芷兰8栋",
+        "芷兰9栋" to "芷兰9栋",
+        "芷兰10栋" to "芷兰10栋",
+        "芷兰11栋" to "芷兰11栋",
+        "芷兰12栋" to "芷兰12栋",
+        "芷兰13栋" to "芷兰13栋",
+        "芷兰14栋" to "芷兰14栋",
+        "芷兰15栋" to "芷兰15栋",
+        "芷兰16栋" to "芷兰16栋",
+        "芷兰17栋" to "芷兰17栋",
+        "研究生公寓18栋北楼" to "芷兰18栋北楼",
+        "研究生公寓18栋南楼" to "芷兰18栋南楼",
+    ),
+)
+
+private fun targetBuilding(current: Meter, target: String): String? {
+    val buildings = lightingToAc[campus(target)] ?: return current.building
+    return when (usage(target)) {
+        "空调" -> buildings[current.building]
+        "照明" -> buildings.entries.singleOrNull { it.value == current.building }?.key
+        else -> current.building
+    }
+}
+
 internal class RoomStore(private val prefs: SharedPreferences, private val account: String) {
     fun load() = prefs.getString(account, null)?.let {
         runCatching {
@@ -73,12 +134,15 @@ internal class ElectricityModel(private val api: ElectricityApi, private val sto
         viewModelScope.launch {
             try {
                 val next = withContext(io) {
-                    api.rooms(target, current.building).singleOrNull { it.name == current.name }
+                    val destination = targetBuilding(current, target)
+                        ?: error("该楼栋没有对应的${usage(target)}电表")
+                    api.rooms(target, destination).singleOrNull { it.name == current.name }
                         ?: error("未找到该宿舍对应的电表")
                 }
                 readBalance(next)
                 room = next
                 area = next.area
+                building = next.building
                 amount = ""
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) { message = e.localizedMessage ?: "切换失败" }
