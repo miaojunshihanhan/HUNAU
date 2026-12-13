@@ -19,6 +19,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.campusbox.hunau.feature.update.*
+import com.campusbox.hunau.feature.score.*
 import com.campusbox.hunau.feature.repair.*
 import com.campusbox.hunau.feature.payment.*
 import com.campusbox.hunau.feature.timetable.*
@@ -27,7 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal enum class Destination(val route: String) {
-    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Repair("repair"), Profile("profile")
+    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Repair("repair"), Score("score"), Profile("profile")
 }
 
 private const val CampusGraph = "campus"
@@ -61,6 +62,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
         when (key) { "门禁码" -> DockItem(Destination.Card, key); "课表" -> DockItem(Destination.Timetable, key); "用水服务" -> DockItem(Destination.Water, key); "宿舍电费" -> DockItem(Destination.Electricity, key); "校园卡充值" -> DockItem(Destination.Recharge, key)
             "消费记录" -> DockItem(Destination.Transactions, key)
             "后勤报修" -> DockItem(Destination.Repair, key)
+            "成绩查询" -> DockItem(Destination.Score, key)
             else -> null
         }
     } + fixedDockItem }
@@ -119,11 +121,20 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             { if ("宿舍电费" in dockKeys) nav.selectTab(Destination.Electricity) else nav.openPage(Destination.Electricity) },
                             { if ("校园卡充值" in dockKeys) nav.selectTab(Destination.Recharge) else nav.openPage(Destination.Recharge) },
                             { if ("消费记录" in dockKeys) nav.selectTab(Destination.Transactions) else nav.openPage(Destination.Transactions) },
-                            { if ("后勤报修" in dockKeys) nav.selectTab(Destination.Repair) else nav.openPage(Destination.Repair) }, dockKeys) { selected ->
+                            { if ("后勤报修" in dockKeys) nav.selectTab(Destination.Repair) else nav.openPage(Destination.Repair) },
+                            { if ("成绩查询" in dockKeys) nav.selectTab(Destination.Score) else nav.openPage(Destination.Score) }, dockKeys) { selected ->
                                 dockKeys = selected
                                 dockPrefs.edit().putString("dock_order", selected.joinToString(",")).apply()
                             }
                     }
+                }
+                composable(Destination.Score.route) { page ->
+                    val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
+                    val model = viewModel<ScoreModel>(graph, key = "score-" + account.account) {
+                        val gateway = AcademicGateway(account)
+                        ScoreModel(ScoreApi(gateway::token, gateway::grades))
+                    }
+                    ScoreScreen(model, "成绩查询" !in dockKeys, bottomClearance) { nav.popBackStack() }
                 }
                 composable(Destination.Repair.route) {
                     repair?.let { RepairScreen(it, !showDock, bottomClearance) { nav.popBackStack() } }

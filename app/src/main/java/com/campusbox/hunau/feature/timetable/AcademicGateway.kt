@@ -48,8 +48,18 @@ internal class AcademicGateway(private val session: CampusSession) {
         throw CampusException("教务授权跳转次数过多")
     }
 
-    fun week(token: String, week: Int): JSONObject {
-        val request = Request.Builder().url("https://$host/njwhd/student/curriculum?week=$week&kbjcmsid=")
+    fun week(token: String, week: Int) =
+        post(token, "https://$host/njwhd/student/curriculum?week=$week&kbjcmsid=".toHttpUrl())
+
+    fun grades(token: String, semester: String?): JSONObject {
+        val url = if (semester == null) "https://$host/njwhd/semesterList".toHttpUrl()
+        else "https://$host/njwhd/student/termGPA".toHttpUrl().newBuilder()
+            .addQueryParameter("semester", semester).addQueryParameter("type", "1").build()
+        return post(token, url)
+    }
+
+    private fun post(token: String, url: HttpUrl): JSONObject {
+        val request = Request.Builder().url(url)
             .post("".toRequestBody("application/json".toMediaType()))
             .header("token", token).header("User-Agent", agent).header("Origin", "https://$host")
             .header("Referer", "https://$host/hnnydx/").header("Accept", "application/json, text/plain, */*").build()
