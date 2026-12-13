@@ -1,5 +1,6 @@
 package com.campusbox.hunau.feature.payment
 
+import com.campusbox.hunau.ui.CampusGlassButton
 import android.content.Intent
 import android.webkit.*
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -168,8 +169,8 @@ internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: 
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PayMethod.entries.forEach { option ->
-                FilterChip(selected = model.method == option, enabled = !model.busy,
-                    onClick = { model.method = option }, label = { Text(option.label) })
+                CampusGlassButton(option.label, { model.method = option }, Modifier.weight(1f),
+                    enabled = !model.busy, checked = model.method == option)
             }
         }
         RechargeControls(model.amount, { model.amount = it }, !model.busy, card != null) {

@@ -24,7 +24,11 @@ internal fun CampusApp() {
             updates.dismiss()
         })
     }
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    val colors = MaterialTheme.colorScheme
+    val background = androidx.compose.ui.graphics.Brush.verticalGradient(
+        listOf(colors.surface, androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.06f))
+    )
+    Box(Modifier.fillMaxSize().background(background)) {
         val account = session.current
         if (account == null) {
             Box(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) { LoginScreen(session::bind) }

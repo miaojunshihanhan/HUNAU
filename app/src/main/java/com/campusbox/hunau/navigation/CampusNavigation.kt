@@ -19,6 +19,7 @@ import androidx.navigation.NavController
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.campusbox.hunau.feature.update.*
+import com.campusbox.hunau.feature.repair.*
 import com.campusbox.hunau.feature.payment.*
 import com.campusbox.hunau.feature.timetable.*
 import com.kyant.backdrop.backdrops.*
@@ -26,7 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal enum class Destination(val route: String) {
-    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Profile("profile")
+    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Repair("repair"), Profile("profile")
 }
 
 private const val CampusGraph = "campus"
@@ -59,15 +60,21 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
     val dockItems = remember(dockKeys) { dockKeys.mapNotNull { key ->
         when (key) { "门禁码" -> DockItem(Destination.Card, key); "课表" -> DockItem(Destination.Timetable, key); "用水服务" -> DockItem(Destination.Water, key); "宿舍电费" -> DockItem(Destination.Electricity, key); "校园卡充值" -> DockItem(Destination.Recharge, key)
             "消费记录" -> DockItem(Destination.Transactions, key)
+            "后勤报修" -> DockItem(Destination.Repair, key)
             else -> null
         }
     } + fixedDockItem }
     val route = entry?.destination?.route
-    val showDock = dockItems.any { it.destination.route == route }
+    val repair = if (route == Destination.Repair.route && entry != null) {
+        viewModel<RepairModel>(entry!!, key = "repair-" + account.account) {
+            RepairModel(RepairApi(account, session.holder.name.orEmpty(), session.holder.studentNumber ?: account.account))
+        }
+    } else null
+    val showDock = repair?.child != true && dockItems.any { it.destination.route == route }
     val bottomClearance = if (showDock) 100.dp else 0.dp
     val startRoute = androidx.compose.runtime.saveable.rememberSaveable { dockItems.first().destination.route }
     Box(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxSize().layerBackdrop(backdrop).background(MaterialTheme.colorScheme.surface)) {
+        Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             NavHost(nav, startDestination = startRoute, modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)), route = CampusGraph,
                 enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
                 popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
@@ -111,11 +118,15 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             { if (dockKeys.contains("门禁码")) nav.selectTab(Destination.Card) else nav.navigate(Destination.Card.route) { launchSingleTop = true } },
                             { if ("宿舍电费" in dockKeys) nav.selectTab(Destination.Electricity) else nav.openPage(Destination.Electricity) },
                             { if ("校园卡充值" in dockKeys) nav.selectTab(Destination.Recharge) else nav.openPage(Destination.Recharge) },
-                            { if ("消费记录" in dockKeys) nav.selectTab(Destination.Transactions) else nav.openPage(Destination.Transactions) }, dockKeys) { selected ->
+                            { if ("消费记录" in dockKeys) nav.selectTab(Destination.Transactions) else nav.openPage(Destination.Transactions) },
+                            { if ("后勤报修" in dockKeys) nav.selectTab(Destination.Repair) else nav.openPage(Destination.Repair) }, dockKeys) { selected ->
                                 dockKeys = selected
                                 dockPrefs.edit().putString("dock_order", selected.joinToString(",")).apply()
                             }
                     }
+                }
+                composable(Destination.Repair.route) {
+                    repair?.let { RepairScreen(it, !showDock, bottomClearance) { nav.popBackStack() } }
                 }
                 composable(Destination.Transactions.route) {
                     TransactionsScreen(account, "消费记录" !in dockKeys, bottomClearance) { nav.popBackStack() }
@@ -153,7 +164,9 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
     }
     // Register after NavHost so tab history cannot consume the system back action.
     BackHandler(enabled = route != null) {
-        if (showDock) {
+        if (repair?.child == true) {
+            repair.back()
+        } else if (showDock) {
             activity?.finish()
         } else if (!nav.popBackStack(Destination.Profile.route, false)) {
             nav.selectTab(Destination.Profile)

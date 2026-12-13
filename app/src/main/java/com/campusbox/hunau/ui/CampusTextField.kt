@@ -24,7 +24,8 @@ internal fun CampusTextField(
     label: String,
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
-    visualTransformation: VisualTransformation = VisualTransformation.None
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    singleLine: Boolean = true
 ) {
     val inputOffset = 3.dp
     val interactions = remember { MutableInteractionSource() }
@@ -41,7 +42,8 @@ internal fun CampusTextField(
             modifier = Modifier.fillMaxWidth().offset(y = inputOffset).heightIn(min = OutlinedTextFieldDefaults.MinHeight + 18.dp),
             interactionSource = interactions,
             label = { Text(label, Modifier.offset(y = labelOffset - inputOffset)) },
-            singleLine = true,
+            singleLine = singleLine,
+            minLines = if (singleLine) 1 else 3,
             enabled = enabled,
             keyboardOptions = keyboardOptions,
             visualTransformation = visualTransformation,

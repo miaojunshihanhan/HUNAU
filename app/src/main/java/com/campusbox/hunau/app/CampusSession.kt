@@ -16,11 +16,12 @@ internal class LoginProblem(message: String, code: String? = null) : CampusExcep
 internal const val SSO = "sso.hunau.edu.cn"
 internal const val CARD = "fin-serv.hunau.edu.cn"
 private const val PORTAL = "portal.hunau.edu.cn"
-private val hosts = setOf(SSO, PORTAL, CARD, "auth.chaoxing.com", "passport2.chaoxing.com", "passport2-api.chaoxing.com")
+private val hosts = setOf(SSO, PORTAL, CARD, "bxpt.hunau.edu.cn", "auth.chaoxing.com", "passport2.chaoxing.com", "passport2-api.chaoxing.com")
 internal fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("+", "%20")
 
 internal class CampusSession(val account: String, initial: List<Cookie> = emptyList()) : CookieJar {
     private val jar = initial.toMutableList()
+    @Synchronized fun clearRepairCookies() { jar.removeAll { it.domain == "bxpt.hunau.edu.cn" } }
     @Synchronized fun snapshot() = jar.filter { it.expiresAt > System.currentTimeMillis() }
     @Synchronized override fun loadForRequest(url: HttpUrl) = snapshot().filter { it.matches(url) }
     @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {

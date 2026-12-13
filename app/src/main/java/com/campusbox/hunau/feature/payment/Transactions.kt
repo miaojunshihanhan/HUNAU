@@ -93,16 +93,8 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
                 remember { types.entries.chunked(4) }.forEach { options ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         options.forEach { (id, name) ->
-                            Surface(
-                                selected = type == id, onClick = { type = id },
-                                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
-                                shape = MaterialTheme.shapes.small,
-                                color = if (type == id) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Box(contentAlignment = Alignment.Center) {
-                                    Text(name, style = MaterialTheme.typography.labelMedium)
-                                }
-                            }
+                            com.campusbox.hunau.ui.CampusGlassButton(name, { type = id }, Modifier.weight(1f),
+                                compact = true, checked = type == id)
                         }
                     }
                     Spacer(Modifier.height(6.dp))
@@ -142,7 +134,7 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
         val picker = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(if (start) begin else end).toEpochDay() * day)
         val date = picker.selectedDateMillis?.let { LocalDate.ofEpochDay(it / day) }
         val transparent = androidx.compose.ui.graphics.Color.Transparent
-        DatePickerDialog(modifier = Modifier.campusGlass(28.dp),
+        DatePickerDialog(modifier = Modifier.padding(horizontal = 12.dp).campusGlass(28.dp),
             colors = DatePickerDefaults.colors(containerColor = transparent), onDismissRequest = { pickingStart = null }, confirmButton = {
             TextButton(enabled = date != null && date <= today, onClick = {
                 val selected = date.toString()

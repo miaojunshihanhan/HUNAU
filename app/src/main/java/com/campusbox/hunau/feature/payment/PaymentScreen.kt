@@ -1,5 +1,6 @@
 package com.campusbox.hunau.feature.payment
 
+import com.campusbox.hunau.ui.CampusGlassButton
 import com.campusbox.hunau.ui.*
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -34,10 +35,8 @@ internal fun PaymentScreen(state: CardState, onRefresh: () -> Unit, bottomCleara
             }
         }
         if (error) Text("请检查网络后重试。", style = MaterialTheme.typography.bodyMedium)
-        Button(colors = glassButtonColors(), onClick = onRefresh, enabled = current != null || error,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp).campusGlass(48.dp)) {
-            Text(if (error) "重新加载" else "刷新门禁码")
-        }
+        CampusGlassButton(if (error) "重新加载" else "刷新门禁码", onRefresh,
+            Modifier.fillMaxWidth(), enabled = current != null || error)
 
     }
 }

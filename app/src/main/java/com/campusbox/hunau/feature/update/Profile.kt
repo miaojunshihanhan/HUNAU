@@ -94,7 +94,8 @@ internal data class ServiceItem(val title: String, val category: String, val ico
 @Composable
 internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: () -> Unit,
                      openWater: () -> Unit, openTimetable: () -> Unit, openCard: () -> Unit,
-                     openElectricity: () -> Unit, openRecharge: () -> Unit, openTransactions: () -> Unit, dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
+                     openElectricity: () -> Unit, openRecharge: () -> Unit, openTransactions: () -> Unit,
+                     openRepair: () -> Unit, dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
     val handler = LocalUriHandler.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var openError by remember { mutableStateOf(false) }
@@ -107,7 +108,7 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
         ServiceItem("消费记录", "校园卡服务", R.drawable.ic_service_receipt, true, openTransactions),
         ServiceItem("用水服务", "生活服务", R.drawable.ic_water, true, openWater),
         ServiceItem("宿舍电费", "生活服务", R.drawable.ic_service_bolt, true, openElectricity),
-        ServiceItem("报修服务", "生活服务", R.drawable.ic_service_wrench),
+        ServiceItem("后勤报修", "生活服务", R.drawable.ic_service_wrench, true, openRepair),
         ServiceItem("课表", "教务服务", R.drawable.ic_service_calendar, true, openTimetable),
         ServiceItem("成绩查询", "教务服务", R.drawable.ic_service_medal),
         ServiceItem("考试安排", "教务服务", R.drawable.ic_timer),
@@ -185,8 +186,9 @@ private fun DockEditor(services: List<ServiceItem>, selected: List<String>, onSa
     AlertDialog(modifier = Modifier.campusGlass(28.dp), containerColor = Color.Transparent,
         onDismissRequest = close, title = { Text("编辑底部导航") },
         text = {
-            Column {
-                Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                androidx.compose.foundation.layout.FlowRow(Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     draft.map { Text(it, Modifier.background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 5.dp)) }
                     Text("更多", Modifier.background(MaterialTheme.colorScheme.secondaryContainer, MaterialTheme.shapes.small).padding(horizontal = 8.dp, vertical = 5.dp))
                 }
