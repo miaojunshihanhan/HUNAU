@@ -168,7 +168,9 @@ internal class RepairModel(val api: RepairApi) : ViewModel() {
 
         values[field.key] = value
         dirty = true
-        form?.fields?.filter { it.parent == field.key }?.forEach { values[it.key] = "" }
+        form?.fields?.filter {
+            it.parent == field.key || (it.facility && it.projectKey == field.key)
+        }?.forEach { values[it.key] = "" }
     }
     fun selectDate(field: Field, date: Long) {
         val current = form ?: return
@@ -198,6 +200,7 @@ internal class RepairModel(val api: RepairApi) : ViewModel() {
             return schedule!!.slots.none { it.value == selected && selected !in schedule!!.full }
         }
         return !f.hidden && ((f.required && (if (f.upload) files[f.key].isNullOrEmpty() else text.isBlank())) ||
+            (f.mobile && text.isNotEmpty() && !validRepairMobile(text)) ||
             (f.date && text.isNotEmpty() && timestamp(text) == null))
     }
     fun submit(draft: Boolean) {

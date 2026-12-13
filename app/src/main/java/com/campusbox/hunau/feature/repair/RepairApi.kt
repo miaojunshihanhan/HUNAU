@@ -137,7 +137,8 @@ internal class RepairApi(private val session: CampusSession, private val holder:
         }
     }
 
-    fun choices(field: Field, query: String, parent: String, parentLabel: String): List<Choice> {
+    fun choices(field: Field, query: String, parent: String, parentLabel: String, project: String = ""): List<Choice> {
+        if (field.building && field.parent.isNotBlank() && parent.isBlank()) return emptyList()
         field.fixed()?.let { return it }
         val m = field.meta
         val reference = field.editor == "reference" && (!field.slot || m.ref("lookupType").isBlank())
@@ -147,9 +148,16 @@ internal class RepairApi(private val session: CampusSession, private val holder:
         val local = m.opt("options").rows().ifEmpty { m.opt("items").rows() }
         val filter = obj("query" to query)
         val criteria = arr()
-        if (!field.slot && parent.isNotBlank() && (!field.building || m.first("parentAttribute").isNotBlank())) criteria.put(condition(m.first("parentAttribute").ifBlank { field.parent },"eq",parent))
+        if (field.facility) {
+            val filters = facilityFilters(project, parent)
+            if (filters.isEmpty()) return emptyList()
+            filters.forEach { (key, value) -> criteria.put(condition(key,"eq",value)) }
+        } else if (!field.slot && parent.isNotBlank()) {
+            val attribute = if (field.building) "quyu" else m.first("parentAttribute").ifBlank { field.parent }
+            criteria.put(condition(attribute,"eq",parent))
+        }
         val items = when {
-            local.isNotEmpty() -> local.filter { field.building || field.slot || parent.isBlank() || it.first("parent","parentId") in listOf("",parent) }
+            local.isNotEmpty() && !field.facility -> local.filter { field.building || field.slot || parent.isBlank() || it.first("parent","parentId") in listOf("",parent) }
             field.slot && !reference -> {
                 val dictionary = slotType ?: throw CampusException("平台未返回预约时段字典")
                 criteria.put(condition("lookup_type","eq",dictionary))
@@ -177,7 +185,8 @@ internal class RepairApi(private val session: CampusSession, private val holder:
         }
         return items.filter { row ->
             when {
-                field.building && parent.isNotBlank() -> {
+                field.building && parent.isNotBlank() && local.isNotEmpty() -> {
+                    if (row.ref("quyu").isNotBlank()) return@filter row.ref("quyu") == parent
                     val keys = listOf(m.first("parentAttribute"),field.parent,"area","region","campus","qy","ssqy","parentId","parent")
                     val links = keys.filter { it.isNotBlank() }.flatMap { listOf(row.ref(it),row.first(it)) }.filter { it.isNotBlank() }
                     buildingMatches(parentLabel,parent,links,row.first("name_path") + row.display())

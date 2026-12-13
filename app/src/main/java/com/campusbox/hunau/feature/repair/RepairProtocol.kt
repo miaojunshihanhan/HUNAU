@@ -117,6 +117,7 @@ internal class Order(val raw: JSONObject) {
 internal class Field(val meta: JSONObject) {
     val key = meta.first("name")
     val label = meta.first("label","name")
+    val mobile = key in setOf("lxfs", "phone", "mobile", "sjh") || "手机" in label || "联系电话" in label
     val editor = meta.first("editor")
     val required = meta.optBoolean("required") || meta.optJSONObject("validate")?.optBoolean("required") == true
     val hidden = meta.optBoolean("hidden")
@@ -124,6 +125,8 @@ internal class Field(val meta: JSONObject) {
     val upload = editor in listOf("upload","image","file") || key in listOf("scwttp","uploadimage","zjsmj")
     val project = label.trim('：',':','*',' ') == "报修项目"
     val area = "报修区域" in label
+    val facility = key == "bxd" || "报修设施" in label
+    var projectKey = "bxxm"
     val building = "楼栋" in label || "所在楼宇" in label
     val choice = key != "yyrq" && (key == "yywxsj" || project || editor in listOf("lookup","reference","radiogroup","priority","select"))
     val date = key == "yyrq" || !choice && (editor in listOf("date","datepicker","datetimepicker") ||
@@ -133,6 +136,8 @@ internal class Field(val meta: JSONObject) {
     var parent = meta.first("dependsOn","parentField")
     val options get() = meta.opt("options").rows().ifEmpty { meta.opt("items").rows() }
     fun fixed(): List<Choice>? {
+        if (facility) return null
+        if (project && key == "bxxm") return projectCodes.map { (title, code) -> Choice(code, title) }
         if (project) return projects.map { title ->
             val option = options.find { it.display() == title || it.first("text","title") == title }
             Choice(option?.first("value","id","name").orEmpty().ifBlank { title },title)
@@ -153,6 +158,10 @@ internal class Form(val catalog: Catalog, val initial: JSONObject, val node: Str
         val date = fields.find { it.booking && !it.hidden }
         fields.forEach {
             if (it.building && area != null) it.parent = area.key
+            if (it.facility) {
+                it.parent = area?.key ?: "bxqy"
+                it.projectKey = fields.find { field -> field.project && !field.hidden }?.key ?: "bxxm"
+            }
             if (it.slot && date != null) it.parent = date.key
         }
     }
@@ -192,7 +201,22 @@ internal class Form(val catalog: Catalog, val initial: JSONObject, val node: Str
     }
 }
 
-internal val projects = listOf("电工类","水工类","泥瓦工类","木工类","学生宿舍功能性服务设施")
+internal val projectCodes = mapOf(
+    "电工类" to "供（用）电设施", "水工类" to "供（用）水设施",
+    "泥瓦工类" to "排水设施", "木工类" to "基础设施",
+    "学生宿舍功能性服务设施" to "学生宿舍功能性服务设施"
+)
+internal val projects = projectCodes.keys.toList()
+
+internal fun facilityFilters(project: String, area: String): Map<String,String> {
+    if (project.isBlank() || area.isBlank()) return emptyMap()
+    return mapOf("bxfl" to (projectCodes[project] ?: project), "qyxx" to area)
+}
+
+private val mobilePattern = Regex("1[3-9][0-9]{9}")
+internal fun validRepairMobile(number: String) = mobilePattern.matches(number)
+
+internal fun areaCode(name: String, id: String) = name.ifBlank { id }
 
 internal fun buildingMatches(area: String, id: String, relations: List<String>, path: String): Boolean {
     val short = area.removeSuffix("校区").removeSuffix("片区").removeSuffix("区域").removeSuffix("区")

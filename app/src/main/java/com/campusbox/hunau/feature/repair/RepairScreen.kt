@@ -4,6 +4,21 @@ import android.graphics.ImageDecoder
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -25,6 +40,55 @@ import com.campusbox.hunau.ui.*
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.nio.ByteBuffer
+
+@Composable
+private fun RepairFolders(selected: Folder, enabled: Boolean, onSelect: (Folder) -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val folders = Folder.entries
+    val position by animateFloatAsState(selected.ordinal.toFloat(), tween(200), label = "工单状态")
+    Row(
+        Modifier.fillMaxWidth().campusGlass(48.dp)
+            .background(colors.surface.copy(alpha = .78f), CircleShape)
+            .padding(4.dp).height(IntrinsicSize.Min).selectableGroup()
+            .drawBehind {
+                val width = size.width / folders.size
+                val index = if (layoutDirection == LayoutDirection.Ltr) position else folders.lastIndex - position
+                drawRoundRect(colors.primary.copy(alpha = .12f), Offset(width * index, 0f),
+                    Size(width, size.height), CornerRadius(size.height / 2))
+            }
+    ) {
+        folders.forEach { folder ->
+            val active = selected == folder
+            val ink by animateColorAsState(
+                if (active) colors.primary else colors.onSurfaceVariant, tween(200), label = folder.title
+            )
+            Box(
+                Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(CircleShape)
+                    .selectable(active, enabled = enabled, role = Role.Tab) { onSelect(folder) }
+                    .padding(vertical = 6.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(folder.title, color = ink, style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
+                    textAlign = TextAlign.Center)
+            }
+        }
+    }
+}
+
+@Preview(widthDp = 360)
+@Preview(widthDp = 320, fontScale = 2f)
+@Preview(widthDp = 360, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
+@Composable
+private fun RepairFoldersPreview() {
+    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
+        Surface {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Folder.entries.forEach { RepairFolders(it, enabled = true) {} }
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,12 +126,7 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
                 contentPadding = PaddingValues(vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { CampusHeader("后勤报修") }
                 item {
-                    PrimaryTabRow(selectedTabIndex = m.folder.ordinal) {
-                        Folder.entries.forEach { folder ->
-                            Tab(selected = folder == m.folder, onClick = { m.refresh(folder) },
-                                enabled = !m.busy, text = { Text(folder.title) })
-                        }
-                    }
+                    RepairFolders(m.folder, enabled = !m.busy) { m.refresh(it) }
                 }
                 if (m.orders.isEmpty() && !m.busy && m.error.isBlank()) item {
                     Box(Modifier.fillMaxWidth().padding(vertical = 48.dp),contentAlignment = Alignment.Center) {
@@ -273,7 +332,10 @@ private fun Input(m: RepairModel,f: Field) {
             }
             else -> CampusTextField(value,{ m.change(f,it) },label,enabled,singleLine = f.editor != "textarea")
         }
-        if (m.validate && m.invalid(f)) Text("请填写有效的${f.label}",color = MaterialTheme.colorScheme.error)
+        if (m.validate && m.invalid(f)) Text(
+            if (f.mobile) "请输入正确的 11 位手机号" else "请填写有效的${f.label}",
+            color = MaterialTheme.colorScheme.error
+        )
     }
 }
 
@@ -285,15 +347,28 @@ private fun Choices(m: RepairModel,f: Field,close: () -> Unit) {
     var choices by remember { mutableStateOf(fixed) }
     var failure by remember { mutableStateOf("") }
     var attempt by remember { mutableIntStateOf(0) }
-    val parent = m.values[f.parent].let { if (it is JSONObject) it.first("id") else it.display() }
+    val parent = m.values[f.parent].let {
+        when {
+            it !is JSONObject -> it.display()
+            f.building || f.facility -> areaCode(it.first("name"), it.first("id","value"))
+            else -> it.first("id")
+        }
+    }
     val parentLabel = m.values[f.parent].display()
-    LaunchedEffect(query,attempt,parent) {
+    val project = if (f.facility) m.values[f.projectKey].let {
+        if (it is JSONObject) it.first("name","id","value","display_name") else it.display()
+    } else ""
+    LaunchedEffect(query,attempt,parent,project) {
         if (fixed != null) return@LaunchedEffect
         choices = null
         failure = ""
+        if (f.facility && (parent.isBlank() || project.isBlank())) {
+            choices = emptyList()
+            return@LaunchedEffect
+        }
         if (query.isNotBlank()) delay(250)
         try {
-            choices = withContext(Dispatchers.IO) { m.api.read { choices(f,query.trim(),parent,parentLabel) } }
+            choices = withContext(Dispatchers.IO) { m.api.read { choices(f,query.trim(),parent,parentLabel,project) } }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             failure = when {
@@ -312,7 +387,7 @@ private fun Choices(m: RepairModel,f: Field,close: () -> Unit) {
             when {
                 failure.isNotEmpty() -> TextButton({ attempt++ }) { Text("$failure，点击重试") }
                 choices == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
-                choices.isNullOrEmpty() -> Text(if (f.slot) "未获取到时段，请重新选择日期" else "没有匹配项",Modifier.padding(16.dp))
+                choices.isNullOrEmpty() -> Text(if (f.slot) "未获取到时段，请重新选择日期" else "没有找到匹配项",Modifier.padding(16.dp))
                 else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
                     items(choices.orEmpty()) { choice ->
                         Text(choice.label,Modifier.fillMaxWidth().clickable(interactionSource = null, indication = null) {
