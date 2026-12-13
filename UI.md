@@ -28,11 +28,15 @@
 |CampusGlassButton|label, onClick, modifier = Modifier, enabled = true, compact = false, checked = null|门禁码刷新、重试、新建、可选项|
 |CampusActionButton|label, onClick, modifier = Modifier, enabled = true, destructive = false|开水、充值、提交，关水使用 destructive|
 |CampusIconAction|label, onClick, enabled = true, content|返回、刷新，label 提供无障碍名称|
+|CampusRecordTabs|folders, selected, enabled, onSelect|报修和请假记录分段筛选|
+|CampusRecordSummary|category, status, title, info, time, modifier, statusColor|记录列表摘要，状态默认使用主题主色|
+|CampusRecordDetails|category, status, title, statusColor, content|记录详情玻璃容器与标题|
 |CampusSection|title, content|分隔线、组标题与纵向内容|
 |CampusInfoRow|label, value, color = null, long = false|短字段左右分栏，长字段上下排列，空值隐藏|
 |CampusStatusText|text, color = MaterialTheme.colorScheme.primary|语义状态|
 |CampusGlassDialog|close, content|自定义选择、时间、预览|
 |CampusGlassAlertDialog|onDismissRequest, title, confirmButton, dismissButton = null, text = null|详情、确认、删除、版本更新|
+|CampusDateTimePicker|value, withTime, title, close, save|报修和请假共用日期时间选择，上海时区，输入输出为毫秒时间戳|
 |CampusGlassDatePickerDialog|onDismissRequest, confirmButton, dismissButton, content|日期选择，内部 DatePicker 使用透明底色|
 
 普通确认框正文已支持滚动，禁止再套同方向无限高度滚动容器。自定义弹窗由内容负责滚动。全屏图片和支付收银台保留全屏。确认和取消使用明确的动作文案。

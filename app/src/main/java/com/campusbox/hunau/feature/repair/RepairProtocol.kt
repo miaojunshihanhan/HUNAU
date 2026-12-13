@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.repair
 
+import com.campusbox.hunau.feature.mobilePattern
+
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
@@ -213,7 +215,6 @@ internal fun facilityFilters(project: String, area: String): Map<String,String> 
     return mapOf("bxfl" to (projectCodes[project] ?: project), "qyxx" to area)
 }
 
-private val mobilePattern = Regex("1[3-9][0-9]{9}")
 internal fun validRepairMobile(number: String) = mobilePattern.matches(number)
 
 internal fun areaCode(name: String, id: String) = name.ifBlank { id }

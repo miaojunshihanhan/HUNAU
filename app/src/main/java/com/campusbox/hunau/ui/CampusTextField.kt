@@ -25,7 +25,8 @@ internal fun CampusTextField(
     enabled: Boolean = true,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
-    singleLine: Boolean = true
+    singleLine: Boolean = true,
+    minLines: Int = if (singleLine) 1 else 3
 ) {
     val inputOffset = 3.dp
     val interactions = remember { MutableInteractionSource() }
@@ -43,7 +44,7 @@ internal fun CampusTextField(
             interactionSource = interactions,
             label = { Text(label, Modifier.offset(y = labelOffset - inputOffset)) },
             singleLine = singleLine,
-            minLines = if (singleLine) 1 else 3,
+            minLines = minLines,
             enabled = enabled,
             keyboardOptions = keyboardOptions,
             visualTransformation = visualTransformation,

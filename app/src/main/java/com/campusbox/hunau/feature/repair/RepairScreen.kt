@@ -43,37 +43,7 @@ import java.nio.ByteBuffer
 
 @Composable
 private fun RepairFolders(selected: Folder, enabled: Boolean, onSelect: (Folder) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val folders = Folder.entries
-    val position by animateFloatAsState(selected.ordinal.toFloat(), tween(200), label = "工单状态")
-    Row(
-        Modifier.fillMaxWidth().campusGlass(48.dp)
-            .background(colors.surface.copy(alpha = .78f), CircleShape)
-            .padding(4.dp).height(IntrinsicSize.Min).selectableGroup()
-            .drawBehind {
-                val width = size.width / folders.size
-                val index = if (layoutDirection == LayoutDirection.Ltr) position else folders.lastIndex - position
-                drawRoundRect(colors.primary.copy(alpha = .12f), Offset(width * index, 0f),
-                    Size(width, size.height), CornerRadius(size.height / 2))
-            }
-    ) {
-        folders.forEach { folder ->
-            val active = selected == folder
-            val ink by animateColorAsState(
-                if (active) colors.primary else colors.onSurfaceVariant, tween(200), label = folder.title
-            )
-            Box(
-                Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(CircleShape)
-                    .selectable(active, enabled = enabled, role = Role.Tab) { onSelect(folder) }
-                    .padding(vertical = 6.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(folder.title, color = ink, style = MaterialTheme.typography.labelLarge,
-                    fontWeight = if (active) FontWeight.Medium else FontWeight.Normal,
-                    textAlign = TextAlign.Center)
-            }
-        }
-    }
+    CampusRecordTabs(Folder.entries.map { it.title }, selected.ordinal, enabled) { onSelect(Folder.entries[it]) }
 }
 
 @Preview(widthDp = 360)
@@ -195,15 +165,8 @@ private fun Caption(text: String) {
 
 @Composable
 private fun Summary(o: Order, modifier: Modifier = Modifier) {
-    Column(Modifier.fillMaxWidth().campusGlass().then(modifier).padding(18.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(o.catalog?.title ?: o.raw.first("service_catalog"),Modifier.weight(1f),style = MaterialTheme.typography.labelLarge)
-            Text(o.status,color = MaterialTheme.colorScheme.primary,style = MaterialTheme.typography.labelLarge)
-        }
-        Text(o.title,style = MaterialTheme.typography.titleMedium,maxLines = 3,overflow = TextOverflow.Ellipsis)
-        Caption(o.location)
-        Caption(dateText(o.raw.first("start_time","create_time")))
-    }
+    CampusRecordSummary(o.catalog?.title ?: o.raw.first("service_catalog"), o.status, o.title,
+        o.location, dateText(o.raw.first("start_time","create_time")), modifier)
 }
 
 @Composable
@@ -440,37 +403,5 @@ private fun Attachment(m: RepairModel,file: JSONObject,field: Field?) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RepairDate(value: String, withTime: Boolean, close: () -> Unit, save: (Long) -> Unit) {
-    val zone = java.time.ZoneId.of("Asia/Shanghai")
-    val initial = remember(value) { timestamp(value)?.let { java.time.Instant.ofEpochMilli(it).atZone(zone) } }
-    // Material date selection represents a calendar day at UTC midnight.
-    val date = rememberDatePickerState(initialSelectedDateMillis = initial?.toLocalDate()?.toEpochDay()?.times(86400000L))
-    val time = rememberTimePickerState(initialHour = initial?.hour ?: 9, initialMinute = initial?.minute ?: 0, is24Hour = true)
-    var clock by remember { mutableStateOf(false) }
-    if (clock) {
-        CampusGlassDialog(close) {
-            Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("选择预约时间",style = MaterialTheme.typography.titleLarge)
-                TimeInput(state = time)
-                Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.End) {
-                    TextButton({ clock = false }) { Text("上一步") }
-                    TextButton({
-                        val day = java.time.LocalDate.ofEpochDay(date.selectedDateMillis!! / 86400000L)
-                        save(day.atTime(time.hour,time.minute).atZone(zone).toInstant().toEpochMilli())
-                    }) { Text("确定") }
-                }
-            }
-        }
-    } else {
-        val colors = DatePickerDefaults.colors(containerColor = Color.Transparent)
-        CampusGlassDatePickerDialog(onDismissRequest = close, dismissButton = { TextButton(close) { Text("取消") } },
-            confirmButton = {
-                TextButton({
-                    val day = java.time.LocalDate.ofEpochDay(date.selectedDateMillis!! / 86400000L)
-                    if (withTime) clock = true else save(day.atStartOfDay(zone).toInstant().toEpochMilli())
-                },enabled = date.selectedDateMillis != null) { Text(if (withTime) "下一步" else "确定") }
-            }) {
-            DatePicker(state = date,colors = colors)
-        }
-    }
+    CampusDateTimePicker(timestamp(value), withTime, "选择预约时间", close, save)
 }

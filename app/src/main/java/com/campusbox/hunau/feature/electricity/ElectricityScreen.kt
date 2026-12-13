@@ -259,30 +259,23 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
                 if (m.building.isNotEmpty()) TextButton(enabled = !m.busy, onClick = { m.select(m.area) }) { Text("重选楼栋") }
                 key(m.area, m.building) {
                     val roomStep = m.building.isNotEmpty()
-                    val stage = if (roomStep) "房号" else if (m.area.isNotEmpty()) "楼栋" else "园区"
-                    var query by remember { mutableStateOf("") }
                     var selectedFloor by remember { mutableStateOf<Int?>(null) }
                     val labels = remember(m.choices, m.rooms) { if (roomStep) m.rooms.map { it.name } else m.choices }
-                    val matches = remember(labels, query) { labels.indices.filter { labels[it].contains(query.trim(), true) } }
-                    val floors = remember(matches, labels, roomStep) {
+                    val floors = remember(labels, roomStep) {
                         if (roomStep) {
-                            matches.groupBy { labels[it].firstOrNull(Char::isDigit)?.digitToInt() ?: 10 }
+                            labels.indices.groupBy { labels[it].firstOrNull(Char::isDigit)?.digitToInt() ?: 10 }
                                 .toSortedMap().mapValues { (_, indices) ->
                                     indices.sortedWith(compareBy({ labels[it].dropWhile { c -> !c.isDigit() }
                                         .takeWhile(Char::isDigit).toLongOrNull() ?: Long.MAX_VALUE }, { labels[it] }))
                                 }
-                        } else mapOf(0 to matches)
+                        } else mapOf(0 to labels.indices.toList())
                     }
                     val selectingFloor = roomStep && selectedFloor == null
                     if (selectingFloor) Text("选择楼层", style = MaterialTheme.typography.titleSmall)
-                    else {
-                        if (roomStep) TextButton(onClick = { selectedFloor = null; query = "" }) {
-                            Text((selectedFloor?.takeIf { it < 10 }?.let { "${it}楼" } ?: "其他宿舍") + " · 重选楼层")
-                        }
-                        CampusTextField(query, { query = it }, "搜索" + stage)
+                    else if (roomStep) TextButton(onClick = { selectedFloor = null }) {
+                        Text((selectedFloor?.takeIf { it < 10 }?.let { "${it}楼" } ?: "其他宿舍") + " · 重选楼层")
                     }
-                    if (query.isNotBlank() && (if (roomStep) floors[selectedFloor].isNullOrEmpty() else matches.isEmpty())) Text("没有匹配的" + stage)
-                    key(query, selectedFloor) {
+                    key(selectedFloor) {
                         LazyVerticalGrid(GridCells.Adaptive(if (roomStep) 76.dp else 104.dp),
                             Modifier.fillMaxWidth().heightIn(max = 288.dp)) {
                             floors.forEach { (floor, indices) ->
@@ -308,7 +301,9 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
                     }
                 }
             }
-            if (r == null) CampusGlassButton("刷新", m::refresh, enabled = !m.busy)
+            if (r == null) CampusIconAction("刷新", m::refresh, !m.busy) {
+                Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(24.dp))
+            }
         }
         if (m.room != null) {
             RechargeControls(m.amount, { m.amount = it }, !m.busy, m.balance.isNotBlank()) {

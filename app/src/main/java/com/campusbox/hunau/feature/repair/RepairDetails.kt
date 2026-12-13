@@ -111,12 +111,7 @@ internal fun RepairDetails(m: RepairModel,d: Detail) {
             }
         }
     }
-    Column(Modifier.fillMaxWidth().campusGlass().padding(16.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(o.catalog?.title ?: r.first("service_catalog"),Modifier.weight(1f),color = MaterialTheme.colorScheme.primary)
-            Text(o.status,color = statusTone(o.status).ink(),fontWeight = FontWeight.Bold)
-        }
-        Text(o.title,style = MaterialTheme.typography.titleLarge)
+    CampusRecordDetails(o.catalog?.title ?: r.first("service_catalog"), o.status, o.title, statusTone(o.status).ink()) {
         CampusSection("工单基本信息") {
             CampusInfoRow("工单编号",r.first("code").ifBlank { o.id })
             CampusInfoRow("创建人",creator,Tone.Blue.ink())

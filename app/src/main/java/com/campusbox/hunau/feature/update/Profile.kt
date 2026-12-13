@@ -95,7 +95,7 @@ internal data class ServiceItem(val title: String, val category: String, val ico
 internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: () -> Unit,
                      openWater: () -> Unit, openTimetable: () -> Unit, openCard: () -> Unit,
                      openElectricity: () -> Unit, openRecharge: () -> Unit, openTransactions: () -> Unit,
-                     openRepair: () -> Unit, openScore: () -> Unit, dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
+                     openRepair: () -> Unit, openLeave: () -> Unit, openScore: () -> Unit, dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
     val handler = LocalUriHandler.current
     var expanded by rememberSaveable { mutableStateOf(false) }
     var openError by remember { mutableStateOf(false) }
@@ -113,7 +113,7 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
         ServiceItem("成绩查询", "教务服务", R.drawable.ic_service_medal, true, openScore),
         ServiceItem("考试安排", "教务服务", R.drawable.ic_timer),
         ServiceItem("图书馆预约", "学工服务", R.drawable.ic_service_book),
-        ServiceItem("请假申请", "学工服务", R.drawable.ic_service_leave)
+        ServiceItem("请假申请", "学工服务", R.drawable.ic_service_leave, true, openLeave)
     )
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
         .padding(top = 24.dp, bottom = 24.dp + clearance), verticalArrangement = Arrangement.spacedBy(16.dp)) {
