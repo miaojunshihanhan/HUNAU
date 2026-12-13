@@ -7,16 +7,13 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import com.campusbox.hunau.R
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -197,7 +194,7 @@ internal class ElectricityModel(private val api: ElectricityApi, private val sto
 
     fun pay() {
         val r = room ?: return
-        val yuan = amount.toIntOrNull() ?: return
+        val yuan = rechargeYuan(amount) ?: return
         if (!confirming || busy || yuan <= 0) return
         confirming = false
         paying = true
@@ -314,11 +311,9 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
             if (r == null) TextButton(enabled = !m.busy, onClick = m::refresh) { Text("刷新") }
         }
         if (m.room != null) {
-            CampusTextField(m.amount, { m.amount = it }, "充值金额（整元）", enabled = !m.busy,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
-            Button(onClick = { m.confirming = true }, enabled = !m.busy && m.balance.isNotBlank() && (m.amount.toIntOrNull() ?: 0) > 0,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E7D32), contentColor = Color.White)) { Text("充值") }
+            RechargeControls(m.amount, { m.amount = it }, !m.busy, m.balance.isNotBlank()) {
+                m.confirming = true
+            }
         }
         if (m.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (m.message.isNotEmpty()) Text(m.message)

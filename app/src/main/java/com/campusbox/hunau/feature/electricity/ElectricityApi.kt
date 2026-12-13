@@ -49,13 +49,14 @@ private fun JSONObject.field(vararg keys: String) = keys.firstNotNullOfOrNull {
     if (isNull(it)) null else optString(it).takeIf(String::isNotBlank)
 }
 
-internal class ElectricityApi(private val session: CampusSession) {
+internal class CardPayClient(private val session: CampusSession) {
     private val client = appHttpClientBuilder().cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build()
-    private val home by lazy { loadCardHome(session).first }
-    private val openId get() = requireNotNull(home.queryParameter("openid"))
-    private fun url(path: String) = requireNotNull(home.resolve(path)).newBuilder().addQueryParameter("openid", openId)
+    val entry by lazy { loadCardHome(session) }
+    val home get() = entry.first
+    val openId get() = requireNotNull(home.queryParameter("openid"))
+    fun url(path: String) = requireNotNull(home.resolve(path)).newBuilder().addQueryParameter("openid", openId)
 
-    private fun post(path: String, fields: JSONObject): Any {
+    fun post(path: String, fields: JSONObject, referer: HttpUrl? = null): Any {
         val body = JSONObject().put("datajson", Dkyw.encrypt(fields.toString())).toString()
             .toRequestBody("application/json".toMediaType())
         // A one-shot body also prevents OkHttp's HTTP follow-up machinery from replaying a trade.
@@ -66,12 +67,22 @@ internal class ElectricityApi(private val session: CampusSession) {
             override fun writeTo(sink: okio.BufferedSink) = body.writeTo(sink)
         }
         val request = Request.Builder().url(url(path).addQueryParameter("connect_redirect", "1").build())
+            .apply { referer?.let { header("Referer", it.toString()) } }
             .header("X-Requested-With", "XMLHttpRequest").post(once).build()
         return client.newCall(request).execute().use {
             check(it.isSuccessful) { "校园卡服务返回 HTTP ${it.code}" }
             Dkyw.response(requireNotNull(it.body).string())
         }
     }
+
+}
+
+internal class ElectricityApi(private val session: CampusSession) {
+    private val cardPay = CardPayClient(session)
+    private val home get() = cardPay.home
+    private val openId get() = cardPay.openId
+    private fun url(path: String) = cardPay.url(path)
+    private fun post(path: String, fields: JSONObject) = cardPay.post(path, fields)
 
     private fun checkResult(value: Any) {
         if (value is JSONObject && (value.optString("success") == "false" ||

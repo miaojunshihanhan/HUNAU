@@ -1,0 +1,242 @@
+package com.campusbox.hunau.feature.payment
+
+import android.content.Intent
+import android.webkit.*
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.campusbox.hunau.R
+import com.campusbox.hunau.app.*
+import com.campusbox.hunau.ui.*
+import kotlinx.coroutines.*
+
+internal class AlipayBalanceCheck(private val before: RechargeCard, val yuan: Int) {
+    fun matches(after: RechargeCard): Boolean {
+        if (before.serial != after.serial || before.serial.isBlank()) return false
+        val initial = before.balance?.toBigDecimalOrNull() ?: return false
+        val latest = after.balance?.toBigDecimalOrNull() ?: return false
+        return (latest - initial).compareTo(yuan.toBigDecimal()) == 0
+    }
+}
+
+internal class RechargeModel(private val api: RechargeApi, private val expired: () -> Unit) : ViewModel() {
+    var card by mutableStateOf<RechargeCard?>(null)
+    var amount by mutableStateOf("")
+    var method by mutableStateOf(PayMethod.WeChat)
+    var confirming by mutableStateOf(false)
+    var busy by mutableStateOf(false)
+    var message by mutableStateOf("")
+    var checkout by mutableStateOf<Checkout?>(null)
+    var external by mutableStateOf(false)
+    private var order: WxOrder? = null
+    private var pending = false
+    private var alipay: AlipayBalanceCheck? = null
+
+    private fun runRequest(failure: String, action: suspend () -> Unit) {
+        busy = true
+        message = ""
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: SessionExpired) {
+                expired()
+            } catch (e: Exception) {
+                message = message.ifBlank { failure }
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    fun refresh() = refreshCard(false)
+
+    private fun refreshCard(returned: Boolean) {
+        if (busy || checkout != null || external || confirming) return
+        runRequest("无法读取校园卡，请刷新重试") {
+            val current = order
+            if (current != null) {
+                when (withContext(Dispatchers.IO) { api.status(current) }) {
+                    PayStatus.Success -> message = "充值成功"
+                    PayStatus.Failed -> message = "支付未完成"
+                    PayStatus.Pending -> message = "支付结果待确认，请稍后刷新"
+                }
+                if (message == "充值成功" || message == "支付未完成") {
+                    order = null
+                    pending = false
+                }
+            } else if (pending) message = "支付结果待确认，请核对余额和支付记录"
+            val check = alipay
+            val attempts = if (returned && check != null) 3 else 1
+            if (check != null) message = "正在核对校园卡余额…"
+            card = null
+            repeat(attempts) { index ->
+                if (index > 0) delay(2000)
+                val latest = try {
+                    withContext(Dispatchers.IO) { api.info() }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SessionExpired) {
+                    throw e
+                } catch (e: Exception) {
+                    if (check == null) throw e
+                    message = "余额查询失败，请稍后刷新核对"
+                    return@runRequest
+                }
+                card = latest
+                if (check == null) return@runRequest
+                if (check.matches(latest)) {
+                    message = "充值成功"
+                    alipay = null
+                    pending = false
+                    return@runRequest
+                }
+            }
+            message = "暂未核实到账，请刷新余额或查看支付宝账单"
+        }
+    }
+
+    fun pay() {
+        val target = card ?: return
+        val yuan = rechargeYuan(amount) ?: return
+        if (busy || !confirming || checkout != null || external) return
+        confirming = false
+        val selected = method
+        runRequest("订单状态未知，请核对支付记录后再充值") {
+            pending = true
+            alipay = null
+            order = null
+            try {
+                val result = withContext(Dispatchers.IO) { api.create(target, yuan, selected) }
+                order = result.order
+                if (selected == PayMethod.Alipay) alipay = AlipayBalanceCheck(target, yuan)
+                checkout = result
+            } catch (e: SessionExpired) {
+                throw e
+            } catch (e: CampusException) {
+                pending = false
+                message = e.reason
+            } finally {
+                amount = ""
+            }
+        }
+    }
+
+    fun closeCheckout() {
+        val returned = external
+        checkout = null
+        external = false
+        refreshCard(returned)
+    }
+}
+
+@Composable
+internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: Dp, back: () -> Unit) {
+    LaunchedEffect(model) { model.refresh() }
+    val card = model.card
+    val account = listOfNotNull(card?.name, card?.serial).filter(String::isNotBlank).joinToString(" · ")
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (showBack) CampusBackButton { back() }
+        CampusHeader("校园卡充值")
+        Column(Modifier.fillMaxWidth().campusGlass().padding(16.dp)) {
+            if (account.isNotEmpty()) Text(account, style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("余额", style = MaterialTheme.typography.headlineMedium)
+                    Text(card?.balance?.let { "¥$it" } ?: "—", style = MaterialTheme.typography.headlineLarge)
+                }
+                CampusIconAction("刷新余额", model::refresh, !model.busy) {
+                    Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(24.dp))
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PayMethod.entries.forEach { option ->
+                FilterChip(selected = model.method == option, enabled = !model.busy,
+                    onClick = { model.method = option }, label = { Text(option.label) })
+            }
+        }
+        RechargeControls(model.amount, { model.amount = it }, !model.busy, card != null) {
+            model.confirming = true
+        }
+        if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+        if (model.message.isNotBlank()) Text(model.message)
+        Spacer(Modifier.height(clearance))
+    }
+    if (model.confirming) AlertDialog(onDismissRequest = { model.confirming = false },
+        title = { Text("确认充值") },
+        text = { Text("$account\n充值金额：${model.amount} 元\n付款来源：${model.method.label}") },
+        confirmButton = { TextButton(onClick = model::pay) { Text("确认充值") } },
+        dismissButton = { TextButton(onClick = { model.confirming = false }) { Text("取消") } })
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        model.closeCheckout()
+    }
+    model.checkout?.let { checkout ->
+        Cashier(checkout, model::closeCheckout) { intent ->
+            launcher.launch(intent)
+            model.external = true
+            model.checkout = null
+        }
+    }
+}
+
+@Suppress("SetJavaScriptEnabled")
+@Composable
+private fun Cashier(checkout: Checkout, close: () -> Unit, launch: (Intent) -> Unit) {
+    var error by remember { mutableStateOf("") }
+    Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.systemBarsPadding().padding(16.dp)) {
+                CampusBackButton { close() }
+                if (error.isNotEmpty()) Text(error)
+                else AndroidView(modifier = Modifier.fillMaxWidth().weight(1f), factory = { context ->
+                    WebView(context).apply {
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.allowFileAccess = false
+                        settings.allowContentAccess = false
+                        webViewClient = object : WebViewClient() {
+                            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                                val uri = request.url
+                                if (uri.scheme == "https") return false
+                                val target = when {
+                                    checkout.order != null && uri.scheme == "weixin" && uri.host == "wap" -> "com.tencent.mm"
+                                    checkout.order == null && uri.scheme in listOf("alipays", "alipay") -> "com.eg.android.AlipayGphone"
+                                    else -> return true
+                                }
+                                try {
+                                    launch(Intent(Intent.ACTION_VIEW, uri).setPackage(target))
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    error = "无法打开支付应用，请检查是否已安装"
+                                }
+                                return true
+                            }
+
+                            override fun onReceivedError(view: WebView, request: WebResourceRequest, issue: WebResourceError) {
+                                if (request.isForMainFrame) error = "收银台加载失败，请返回核对支付状态"
+                            }
+                        }
+                        if (checkout.postBody != null) postUrl(checkout.url, checkout.postBody.toByteArray())
+                        else loadUrl(checkout.url, mapOf("Referer" to "https://$CARD/"))
+                    }
+                }, onRelease = { it.destroy() }, update = {})
+            }
+        }
+    }
+}
