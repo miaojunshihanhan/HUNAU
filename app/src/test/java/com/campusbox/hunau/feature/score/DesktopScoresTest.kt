@@ -11,8 +11,8 @@ class DesktopScoresTest {
     private val html = """
         所修门数：2 所修总学分: 5 平均学分绩点：3.25 平均成绩：85
         <table id="dataList">
-        <tr><th>开课学期</th><th>课程名称</th><th>成绩</th><th>绩点</th><th>备注</th></tr>
-        <tr><td>2025-1</td><td>A &amp; B</td><td><a>59</a></td><td>0</td><td>补考</td></tr>
+        <tr><th>开课学期</th><th>课程名称</th><th>成绩</th><th>绩点</th><th>备注</th><th>平时 成绩</th><th>期末成绩</th></tr>
+        <tr><td>2025-1</td><td>A &amp; B</td><td><a>59</a></td><td>0</td><td>补考</td><td>89</td><td>0</td></tr>
         <tr><td>2025-2</td><td>A &amp; B</td><td>优秀</td><td>4</td><td></td></tr>
         </table>
     """
@@ -23,6 +23,11 @@ class DesktopScoresTest {
         assertEquals("3.25", result.summary["平均学分绩点"])
         assertEquals("A & B", result.rows.first().name)
         assertTrue(result.rows.first().failed)
+        assertEquals("89", result.rows.first().usual)
+        assertEquals("0", result.rows.first().finalExam)
+        assertEquals("0", result.rows.first().points)
+        assertNull(result.rows.last().usual)
+        assertNull(result.rows.last().finalExam)
         assertEquals("补考", result.rows.first().fields["备注"])
         assertEquals("4", result.rows.last().fields["绩点"])
     }

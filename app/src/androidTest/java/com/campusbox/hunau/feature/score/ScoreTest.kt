@@ -15,7 +15,7 @@ class ScoreTest {
 
     private val terms = """{"code":1,"data":[{"semesterId":"2"},{"semesterId":"1","isdqxq":1}]}"""
     private val scores = """{"code":"1","data":[{"achievement":[
-        {"courseName":"高等数学","credit":2.5,"fraction":59,"examinationNature":"补考","kcbh":"A1"},
+        {"courseName":"高等数学","credit":2.5,"fraction":59,"usualScore":85,"finalScore":48,"gradePoint":0,"examinationNature":"补考","kcbh":"A1"},
         {"courseName":"体育","credit":"1","fraction":"优秀"}]}]}"""
 
     @Test fun renewOnceAndParse() {
@@ -48,6 +48,9 @@ class ScoreTest {
             compose.waitUntil(5000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
         }
         awaitText("高等数学")
+        listOf("总成绩", "平时成绩", "期末成绩", "绩点", "59", "85", "48", "0").forEach {
+            compose.onAllNodesWithText(it).onFirst().assertExists()
+        }
         compose.onNodeWithText("高等数学").performScrollTo().performClick()
         compose.onNodeWithText("A1").assertExists()
         compose.onNodeWithText("关闭").performClick()

@@ -14,7 +14,10 @@ internal data class Semester(val id: String, val name: String, val current: Bool
 internal data class Grade(
     val name: String, val score: String, val credit: String?, val code: String?,
     val nature: String?, val attribute: String?, val exam: String?,
-    val fields: Map<String, String> = emptyMap()
+    val fields: Map<String, String> = emptyMap(),
+    val usual: String? = fields["平时成绩"] ?: fields["平时分"] ?: fields["平时"],
+    val finalExam: String? = fields["期末成绩"] ?: fields["期末分"] ?: fields["期末"],
+    val points: String? = fields["绩点"] ?: fields["课程绩点"]
 ) {
     val failed = score in setOf("不及格", "不合格", "未通过") ||
         (score.toDoubleOrNull()?.let { it < 60 } == true)
@@ -69,7 +72,10 @@ internal class ScoreApi(
         return student.getJSONArray("achievement").rows().map {
             Grade(it.field("courseName") ?: "未知课程", it.field("fraction") ?: "暂无",
                 it.field("credit"), it.field("kcbh"), it.field("courseNature"),
-                it.field("curriculumAttributes"), it.field("examinationNature"))
+                it.field("curriculumAttributes"), it.field("examinationNature"),
+                usual = it.field("usualScore") ?: it.field("pscj") ?: it.field("平时成绩"),
+                finalExam = it.field("finalScore") ?: it.field("qmcj") ?: it.field("期末成绩"),
+                points = it.field("gradePoint") ?: it.field("jd") ?: it.field("绩点"))
         }
     }
 }
@@ -80,8 +86,6 @@ internal class ScoreModel(
     private val onAuthorized: () -> Unit = {}
 ) : ViewModel() {
     var transcript by mutableStateOf<Transcript?>(null)
-        private set
-    var notice by mutableStateOf<String?>(null)
         private set
     private val cache = mutableMapOf<String, List<Grade>>()
     private var job: Job? = null
@@ -121,8 +125,6 @@ internal class ScoreModel(
                     } catch (e: Exception) {
                         ensureActive()
                         if (transcript != null) throw e
-                        notice = if (e is SessionExpired) "电脑端未授权，当前为移动端查询"
-                            else "电脑端暂不可用，当前为移动端查询"
                         null
                     }
                     if (result != null) {
@@ -136,7 +138,6 @@ internal class ScoreModel(
                         selected = terms.firstOrNull { it.id == previous } ?: terms.first()
                         grades = cache[selected!!.id]
                         transcript = result
-                        notice = "电脑端教务系统"
                         onAuthorized()
                         return@launch
                     }
