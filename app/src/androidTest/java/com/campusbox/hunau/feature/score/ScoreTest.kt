@@ -32,6 +32,25 @@ class ScoreTest {
         assertFalse(rows.last().failed)
     }
 
+    @Test fun levelExamBadgeInListAndDetails() {
+        val api = ScoreApi({ "test" }) { _, id -> JSONObject(if (id == null) terms else scores) }
+        compose.setContent {
+            val model = remember {
+                ScoreModel(api, loadExams = {
+                    listOf(LevelExam("大学英语四级", "2025-06-01", "425", "", mapOf("总分" to "425")))
+                })
+            }
+            ScoreScreen(model, false, 0.dp) {}
+        }
+        compose.onNodeWithText("等级考试成绩").performClick()
+        compose.waitUntil(5000) { compose.onAllNodesWithText("通过").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("大学英语四级").performClick()
+        compose.onNode(hasText("通过") and hasAnyAncestor(isDialog())).assertExists()
+        compose.onNodeWithText("关闭").performClick()
+        compose.onNodeWithText("课程成绩").performClick()
+        compose.onNodeWithText("大学英语四级").assertDoesNotExist()
+    }
+
     @Test fun switchSemesterAndRetry() {
         var calls = 0
         val api = ScoreApi({ "test" }) { _, id ->

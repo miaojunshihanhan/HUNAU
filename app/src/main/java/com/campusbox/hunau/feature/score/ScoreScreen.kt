@@ -1,6 +1,11 @@
 package com.campusbox.hunau.feature.score
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -23,13 +28,73 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
     var picking by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Grade?>(null) }
     val grades = model.grades
+    var showExams by rememberSaveable { mutableStateOf(false) }
+    val coursesState = rememberLazyListState()
+    val examsState = rememberLazyListState()
+    var examDetail by remember { mutableStateOf<LevelExam?>(null) }
+    LaunchedEffect(showExams) {
+        if (showExams && model.exams == null && model.examError == null) model.refreshExams()
+    }
     LazyColumn(
         Modifier.fillMaxSize(),
+        state = if (showExams) examsState else coursesState,
         contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, clearance + 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         if (showBack) item { CampusBackButton(back) }
         item { CampusHeader("成绩查询") }
+        item {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                listOf("课程成绩", "等级考试成绩").forEachIndexed { index, label ->
+                    SegmentedButton(
+                        selected = showExams == (index == 1),
+                        onClick = { showExams = index == 1 },
+                        shape = SegmentedButtonDefaults.itemShape(index, 2),
+                        icon = {},
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = MaterialTheme.colorScheme.primary,
+                            activeContentColor = MaterialTheme.colorScheme.onPrimary
+                        )
+                    ) { Text(label, fontWeight = FontWeight.SemiBold) }
+                }
+            }
+        }
+        if (showExams) {
+            val records = model.exams
+            item {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(records?.let { "考试记录（${it.size}）" } ?: "考试记录",
+                        Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    CampusIconAction("刷新等级考试成绩", model::refreshExams, !model.examBusy) {
+                        Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(24.dp))
+                    }
+                }
+            }
+            if (model.examBusy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            model.examError?.let { message ->
+                item { CampusStatusText(message, MaterialTheme.colorScheme.error) }
+                item { CampusGlassButton("重试", model::refreshExams) }
+            }
+            if (records?.isEmpty() == true && model.examError == null && !model.examBusy) {
+                item { Text("暂无等级考试成绩", Modifier.fillMaxWidth().padding(vertical = 32.dp),
+                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            items(records.orEmpty()) { exam ->
+                Column(Modifier.fillMaxWidth().campusGlass()
+                    .clickable(onClickLabel = "查看等级考试详情") { examDetail = exam }.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ExamHeading(exam.name, exam.passed)
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(exam.date, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium)
+                        Text(exam.total.ifBlank { exam.grade.ifBlank { "暂无" } },
+                            style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary)
+                    }
+                }
+            }
+            return@LazyColumn
+        }
         item {
             Column(Modifier.fillMaxWidth().campusGlass().padding(horizontal = 16.dp, vertical = 8.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -65,7 +130,6 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
             }
         }
         if (!grades.isNullOrEmpty()) {
-            item { Text("课程成绩", style = MaterialTheme.typography.titleMedium) }
             items(grades) { grade ->
                 CourseResult(grade, model.selected?.id == "") { detail = grade }
             }
@@ -89,6 +153,41 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
         }
     )
     detail?.let { GradeDetails(it) { detail = null } }
+    examDetail?.let { exam ->
+        CampusGlassAlertDialog(
+            onDismissRequest = { examDetail = null },
+            title = { ExamHeading("成绩详情", exam.passed) },
+            confirmButton = { TextButton({ examDetail = null }) { Text("关闭") } },
+            text = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(exam.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    CampusInfoRow("考级时间", exam.date)
+                    CampusSection("成绩明细") {
+                        if (exam.details.isEmpty()) Text("暂无成绩")
+                        exam.details.forEach { (label, value) ->
+                            CampusInfoRow(label, value, if (label == "总分") MaterialTheme.colorScheme.primary else null)
+                        }
+                    }
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun ExamHeading(title: String, passed: Boolean?) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold)
+        if (passed != null) {
+            val ink = if (passed) Color(0xFF137333) else Color(0xFFB3261E)
+            Surface(shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, ink),
+                color = if (passed) Color(0xFFE6F4EA) else Color(0xFFFCE8E6)) {
+                Text(if (passed) "通过" else "未通过", Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    color = ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+            }
+        }
+    }
 }
 
 @Composable

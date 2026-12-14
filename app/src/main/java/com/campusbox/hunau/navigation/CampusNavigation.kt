@@ -140,7 +140,8 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<ScoreModel>(graph, key = "score-" + account.account + "-" + session.generation) {
                         val gateway = AcademicGateway(account)
-                        ScoreModel(ScoreApi(gateway::token, gateway::grades), DesktopScores(account)::load) {
+                        val desktop = DesktopScores(account)
+                        ScoreModel(ScoreApi(gateway::token, gateway::grades), desktop::load, desktop::loadExams) {
                             session.saveSession(account)
                         }
                     }

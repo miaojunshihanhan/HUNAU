@@ -56,7 +56,13 @@ internal class DesktopScores(
         return parseTranscript(visit(listUrl, form).second)
     }
 
-    @Synchronized fun load(): Transcript {
+    fun load(): Transcript = authorizedQuery(::query)
+
+    fun loadExams(): List<LevelExam> = authorizedQuery {
+        parseLevelExams(visit("$campus/kscj/djkscj_list").second)
+    }
+
+    @Synchronized private fun <T> authorizedQuery(query: () -> T): T {
         if (session.loadForRequest(listUrl.toHttpUrl()).any { it.name == "wengine_vpn_ticketwebvpn_hunau_edu_cn" }) {
             try { return query() } catch (_: SessionExpired) { /* renew below */ }
         }

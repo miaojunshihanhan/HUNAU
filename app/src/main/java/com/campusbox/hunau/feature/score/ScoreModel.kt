@@ -83,8 +83,37 @@ internal class ScoreApi(
 internal class ScoreModel(
     private val api: ScoreApi,
     private val desktop: (() -> Transcript)? = null,
+    private val loadExams: (() -> List<LevelExam>)? = null,
     private val onAuthorized: () -> Unit = {}
 ) : ViewModel() {
+    var exams by mutableStateOf<List<LevelExam>?>(null)
+        private set
+    var examBusy by mutableStateOf(false)
+        private set
+    var examError by mutableStateOf<String?>(null)
+        private set
+
+    fun refreshExams() {
+        if (examBusy) return
+        examBusy = true
+        examError = null
+        viewModelScope.launch {
+            try {
+                exams = withContext(Dispatchers.IO) { requireNotNull(loadExams).invoke() }
+                onAuthorized()
+            } catch (e: Exception) {
+                ensureActive()
+                examError = when (e) {
+                    is SessionExpired -> "电脑端教务认证已失效，请重新登录"
+                    is IOException -> "无法连接教务系统，请检查网络后重试"
+                    else -> "等级考试成绩加载失败，请稍后重试"
+                }
+            } finally {
+                examBusy = false
+            }
+        }
+    }
+
     var transcript by mutableStateOf<Transcript?>(null)
         private set
     private val cache = mutableMapOf<String, List<Grade>>()
