@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -175,6 +179,28 @@ internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: 
         }
         RechargeControls(model.amount, { model.amount = it }, !model.busy, card != null) {
             model.confirming = true
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                buildAnnotatedString {
+                    append("不可充值时间：")
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)) {
+                        append("当日23:00-次日1:00")
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                buildAnnotatedString {
+                    append("单次充值金额不可大于")
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)) {
+                        append("1000元")
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (model.message.isNotBlank()) Text(model.message)

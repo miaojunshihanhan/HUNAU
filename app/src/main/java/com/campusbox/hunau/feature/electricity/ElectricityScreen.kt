@@ -8,6 +8,10 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
@@ -208,9 +212,9 @@ internal class ElectricityModel(private val api: ElectricityApi, private val sto
                 message = "充值成功"
                 try { readBalance(r) }
                 catch (e: CancellationException) { throw e }
-                catch (e: Exception) { message = "充值成功，余额刷新失败，请手动刷新" }
+                catch (e: Exception) { message = "充值成功，请手动刷新检查余额是否到账" }
             } catch (e: CancellationException) { throw e }
-            catch (e: Exception) { message = e.localizedMessage ?: "充值结果待核实，请刷新余额" }
+            catch (e: Exception) { message = e.localizedMessage ?: "充值失败，请检查当前是否处于可充值时段" }
             finally { busy = false; paying = false }
         }
     }
@@ -309,6 +313,16 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
             RechargeControls(m.amount, { m.amount = it }, !m.busy, m.balance.isNotBlank()) {
                 m.confirming = true
             }
+            Text(
+                buildAnnotatedString {
+                    append("不可充值时间：")
+                    withStyle(SpanStyle(color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Medium)) {
+                        append("当日23:00-次日1:00")
+                    }
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
         if (m.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (m.message.isNotEmpty()) Text(m.message)
