@@ -13,7 +13,8 @@ import java.io.IOException
 internal data class Semester(val id: String, val name: String, val current: Boolean)
 internal data class Grade(
     val name: String, val score: String, val credit: String?, val code: String?,
-    val nature: String?, val attribute: String?, val exam: String?
+    val nature: String?, val attribute: String?, val exam: String?,
+    val fields: Map<String, String> = emptyMap()
 ) {
     val failed = score in setOf("不及格", "不合格", "未通过") ||
         (score.toDoubleOrNull()?.let { it < 60 } == true)
@@ -73,7 +74,15 @@ internal class ScoreApi(
     }
 }
 
-internal class ScoreModel(private val api: ScoreApi) : ViewModel() {
+internal class ScoreModel(
+    private val api: ScoreApi,
+    private val desktop: (() -> Transcript)? = null,
+    private val onAuthorized: () -> Unit = {}
+) : ViewModel() {
+    var transcript by mutableStateOf<Transcript?>(null)
+        private set
+    var notice by mutableStateOf<String?>(null)
+        private set
     private val cache = mutableMapOf<String, List<Grade>>()
     private var job: Job? = null
     var terms by mutableStateOf(emptyList<Semester>())
@@ -95,15 +104,43 @@ internal class ScoreModel(private val api: ScoreApi) : ViewModel() {
         error = null
         grades = cache[term.id]
         busy = false
-        if (grades == null) refresh()
+        if (grades == null) refresh(false)
     }
 
-    fun refresh() {
+    fun refresh() = refresh(true)
+
+    private fun refresh(tryDesktop: Boolean) {
         job?.cancel()
         busy = true
         error = null
         job = viewModelScope.launch {
             try {
+                if (tryDesktop && desktop != null) {
+                    val result = try {
+                        withContext(Dispatchers.IO) { desktop() }
+                    } catch (e: Exception) {
+                        ensureActive()
+                        if (transcript != null) throw e
+                        notice = if (e is SessionExpired) "电脑端未授权，当前为移动端查询"
+                            else "电脑端暂不可用，当前为移动端查询"
+                        null
+                    }
+                    if (result != null) {
+                        val previous = selected?.id
+                        val groups = result.rows.groupBy { it.fields["开课学期"] ?: "学期未知" }
+                        cache.clear()
+                        cache[""] = result.rows
+                        cache.putAll(groups)
+                        terms = listOf(Semester("", "全部学期", false)) +
+                            groups.keys.sortedDescending().map { Semester(it, it, false) }
+                        selected = terms.firstOrNull { it.id == previous } ?: terms.first()
+                        grades = cache[selected!!.id]
+                        transcript = result
+                        notice = "电脑端教务系统"
+                        onAuthorized()
+                        return@launch
+                    }
+                }
                 if (selected == null) {
                     terms = withContext(Dispatchers.IO) { api.semesters() }
                     selected = terms.firstOrNull { it.current } ?: terms.firstOrNull()

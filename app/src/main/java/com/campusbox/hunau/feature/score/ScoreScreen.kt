@@ -36,14 +36,22 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                 }
             }
             if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+            model.notice?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (grades != null) {
-                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
-                    listOf("课程数量" to grades.size.toString(), "总学分" to grades.totalCredits()).forEach { (label, value) ->
+                val summary = model.transcript?.summary.orEmpty().takeIf { model.selected?.id == "" }.orEmpty()
+                val metrics = listOf("课程数量" to (summary["所修门数"] ?: grades.size.toString()),
+                    "总学分" to (summary["所修总学分"] ?: grades.totalCredits())) +
+                    listOf("平均学分绩点", "平均成绩").mapNotNull { key -> summary[key]?.let { key to it } }
+                metrics.chunked(2).forEach { pair ->
+                  Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    pair.forEach { (label, value) ->
                         Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text(value, style = MaterialTheme.typography.headlineMedium)
                         }
                     }
+                  }
                 }
             }
         }
@@ -64,7 +72,9 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(grade.name, style = MaterialTheme.typography.bodyLarge)
-                            val info = listOfNotNull(grade.credit?.let { "$it 学分" }, grade.attribute ?: grade.nature, grade.exam)
+                            val info = listOfNotNull(grade.fields["开课学期"]?.takeIf { model.selected?.id == "" },
+                                grade.credit?.let { "$it 学分" }, grade.fields["绩点"]?.let { "绩点 $it" },
+                                grade.attribute ?: grade.nature, grade.exam)
                             if (info.isNotEmpty()) Text(info.joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                             if (grade.failed) Text("未通过", color = MaterialTheme.colorScheme.error,
@@ -103,11 +113,12 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     CampusInfoRow("课程名称", grade.name, long = true)
                     CampusInfoRow("成绩", grade.score, if (grade.failed) MaterialTheme.colorScheme.error else null)
-                    CampusInfoRow("学分", grade.credit.orEmpty())
-                    CampusInfoRow("课程编号", grade.code.orEmpty())
-                    CampusInfoRow("课程性质", grade.nature.orEmpty())
-                    CampusInfoRow("课程属性", grade.attribute.orEmpty())
-                    CampusInfoRow("考试性质", grade.exam.orEmpty())
+                    val fields = grade.fields.ifEmpty { mapOf("学分" to grade.credit.orEmpty(),
+                        "课程编号" to grade.code.orEmpty(), "课程性质" to grade.nature.orEmpty(),
+                        "课程属性" to grade.attribute.orEmpty(), "考试性质" to grade.exam.orEmpty()) }
+                    fields.forEach { (label, value) ->
+                        if (label != "课程名称" && label != "成绩") CampusInfoRow(label, value, long = true)
+                    }
                 }
             }
         )

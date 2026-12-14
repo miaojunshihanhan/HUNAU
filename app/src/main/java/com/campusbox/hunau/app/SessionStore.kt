@@ -83,6 +83,9 @@ internal class SessionStore(context: Context) {
             .put("openid", session.home?.queryParameter("openid")).toString()
         prefs.edit().putString("session",Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()))).apply()
     }
+    fun saveSession(session: CampusSession) {
+        if (current === session) persist(session)
+    }
     fun saveHolder(token: Long,value: CardHolder) {
         if (generation != token) return
         current?.let(::persist)

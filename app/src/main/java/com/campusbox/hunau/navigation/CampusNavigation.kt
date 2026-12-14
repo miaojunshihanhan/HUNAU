@@ -138,9 +138,11 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                 }
                 composable(Destination.Score.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
-                    val model = viewModel<ScoreModel>(graph, key = "score-" + account.account) {
+                    val model = viewModel<ScoreModel>(graph, key = "score-" + account.account + "-" + session.generation) {
                         val gateway = AcademicGateway(account)
-                        ScoreModel(ScoreApi(gateway::token, gateway::grades))
+                        ScoreModel(ScoreApi(gateway::token, gateway::grades), DesktopScores(account)::load) {
+                            session.saveSession(account)
+                        }
                     }
                     ScoreScreen(model, "成绩查询" !in dockKeys, bottomClearance) { nav.popBackStack() }
                 }
