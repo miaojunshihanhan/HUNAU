@@ -150,7 +150,22 @@ internal class ScoreModel(
             try {
                 if (tryDesktop && desktop != null) {
                     val result = try {
-                        withContext(Dispatchers.IO) { desktop() }
+                        // The desktop CAS/WebVPN flow may need one extra round trip on a
+                        // cold start while its cookies are being established. Retrying
+                        // here prevents the first screen from silently falling back to
+                        // the mobile transcript, which used to require an app restart.
+                        withContext(Dispatchers.IO) {
+                            var last: Exception? = null
+                            repeat(2) { attempt ->
+                                try {
+                                    return@withContext desktop()
+                                } catch (e: Exception) {
+                                    last = e
+                                    if (attempt == 0) Thread.sleep(250)
+                                }
+                            }
+                            throw (last ?: SessionExpired())
+                        }
                     } catch (e: Exception) {
                         ensureActive()
                         if (transcript != null) throw e
