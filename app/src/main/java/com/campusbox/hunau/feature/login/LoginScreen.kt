@@ -9,6 +9,9 @@ import androidx.compose.ui.unit.*
 import com.campusbox.hunau.app.*
 import kotlinx.coroutines.*
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.res.painterResource
+import com.campusbox.hunau.R
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.foundation.*
@@ -25,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 internal fun LoginScreen(onEnter: (CampusSession) -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -34,12 +38,21 @@ internal fun LoginScreen(onEnter: (CampusSession) -> Unit) {
             CampusHeader("校园账号登录")
             Spacer(Modifier.height(4.dp))
             CampusTextField(input, { input = it }, "学号", enabled = !busy)
-            CampusTextField(password, { password = it }, "统一身份认证密码", enabled = !busy,
+            CampusTextField(password, { password = it }, "密码", enabled = !busy,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                visualTransformation = PasswordVisualTransformation())
+                visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                trailingIcon = {
+                    IconButton(onClick = { passwordVisible = !passwordVisible }, enabled = !busy) {
+                        Icon(
+                            painterResource(if (passwordVisible) R.drawable.ic_eye_off else R.drawable.ic_eye),
+                            contentDescription = if (passwordVisible) "隐藏密码" else "显示密码"
+                        )
+                    }
+                })
             if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error)
             CampusGlassButton(if (busy) "正在登录" else "登录校园账号", onClick = {
                 if (!busy) {
+                    passwordVisible = false
                     busy = true
                     message = ""
                     scope.launch {

@@ -44,19 +44,8 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
         if (showBack) item { CampusBackButton(back) }
         item { CampusHeader("成绩查询") }
         item {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                listOf("课程成绩", "等级考试成绩").forEachIndexed { index, label ->
-                    SegmentedButton(
-                        selected = showExams == (index == 1),
-                        onClick = { showExams = index == 1 },
-                        shape = SegmentedButtonDefaults.itemShape(index, 2),
-                        icon = {},
-                        colors = SegmentedButtonDefaults.colors(
-                            activeContainerColor = MaterialTheme.colorScheme.primary,
-                            activeContentColor = MaterialTheme.colorScheme.onPrimary
-                        )
-                    ) { Text(label, fontWeight = FontWeight.SemiBold) }
-                }
+            CampusRecordTabs(listOf("课程成绩", "等级考试成绩"), if (showExams) 1 else 0, enabled = true) {
+                showExams = it == 1
             }
         }
         if (showExams) {

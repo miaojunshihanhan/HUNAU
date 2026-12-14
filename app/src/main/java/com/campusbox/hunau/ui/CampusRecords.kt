@@ -87,9 +87,15 @@ private fun Caption(text: String) {
 @Composable
 internal fun CampusRecordDetails(
     category: String, status: String, title: String, statusColor: Color,
+    radius: Dp = 20.dp,
+    scrollState: ScrollState? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Column(Modifier.fillMaxWidth().campusGlass().padding(16.dp),verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    val frame = Modifier.fillMaxWidth().campusGlass(radius).padding(16.dp)
+    Column(
+        modifier = if (scrollState == null) frame else frame.verticalScroll(scrollState),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
             Text(category,Modifier.weight(1f),color = MaterialTheme.colorScheme.primary)
             Text(status,color = statusColor,fontWeight = FontWeight.Bold)

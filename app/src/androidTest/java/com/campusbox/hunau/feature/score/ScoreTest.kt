@@ -42,12 +42,13 @@ class ScoreTest {
             }
             ScoreScreen(model, false, 0.dp) {}
         }
-        compose.onNodeWithText("等级考试成绩").performClick()
+        compose.onNodeWithText("课程成绩").assertIsSelected()
+        compose.onNodeWithText("等级考试成绩").performClick().assertIsSelected()
         compose.waitUntil(5000) { compose.onAllNodesWithText("通过").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("大学英语四级").performClick()
         compose.onNode(hasText("通过") and hasAnyAncestor(isDialog())).assertExists()
         compose.onNodeWithText("关闭").performClick()
-        compose.onNodeWithText("课程成绩").performClick()
+        compose.onNodeWithText("课程成绩").performClick().assertIsSelected()
         compose.onNodeWithText("大学英语四级").assertDoesNotExist()
     }
 

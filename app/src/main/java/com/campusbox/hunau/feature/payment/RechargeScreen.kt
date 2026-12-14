@@ -69,7 +69,7 @@ internal class RechargeModel(private val api: RechargeApi, private val expired: 
 
     private fun refreshCard(returned: Boolean) {
         if (busy || checkout != null || external || confirming) return
-        runRequest("无法读取校园卡，请刷新重试") {
+        runRequest("无法读取校园卡，请检查当前是否处于可充值时段") {
             val current = order
             if (current != null) {
                 when (withContext(Dispatchers.IO) { api.status(current) }) {

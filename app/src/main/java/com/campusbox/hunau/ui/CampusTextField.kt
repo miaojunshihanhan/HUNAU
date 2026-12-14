@@ -26,7 +26,8 @@ internal fun CampusTextField(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     singleLine: Boolean = true,
-    minLines: Int = if (singleLine) 1 else 3
+    minLines: Int = if (singleLine) 1 else 3,
+    trailingIcon: (@Composable () -> Unit)? = null
 ) {
     val inputOffset = 3.dp
     val interactions = remember { MutableInteractionSource() }
@@ -48,6 +49,7 @@ internal fun CampusTextField(
             enabled = enabled,
             keyboardOptions = keyboardOptions,
             visualTransformation = visualTransformation,
+            trailingIcon = trailingIcon,
             shape = RoundedCornerShape(16.dp),
             colors = OutlinedTextFieldDefaults.colors(
                 focusedBorderColor = Color.Transparent,
