@@ -24,6 +24,7 @@ import com.campusbox.hunau.feature.update.*
 import com.campusbox.hunau.feature.score.*
 import com.campusbox.hunau.feature.repair.*
 import com.campusbox.hunau.feature.notice.*
+import com.campusbox.hunau.feature.homework.*
 import com.campusbox.hunau.feature.leave.*
 import com.campusbox.hunau.feature.payment.*
 import com.campusbox.hunau.feature.timetable.*
@@ -32,7 +33,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal enum class Destination(val route: String) {
-    Notices("notices"),
+    Notices("notices"), Homework("homework"),
     Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Repair("repair"), Leave("leave"), Score("score"), Profile("profile")
 }
 
@@ -68,17 +69,26 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
             "后勤报修" -> DockItem(Destination.Repair, key)
             "请假申请" -> DockItem(Destination.Leave, key)
             "成绩查询" -> DockItem(Destination.Score, key)
+            "课程作业" -> DockItem(Destination.Homework, key)
             "学习通知" -> DockItem(Destination.Notices, key)
             else -> null
         }
     } + fixedDockItem }
     val route = entry?.destination?.route
     var child by remember { mutableStateOf(false) }
-    LaunchedEffect(route) { if (route?.substringAfterLast("/") !in listOf("repair","leave")) child = false }
+    LaunchedEffect(route) { if (route?.substringAfterLast("/") !in listOf("repair","leave","homework")) child = false }
     val showDock = !child && dockItems.any { it.destination.route == route }
     fun openFromMore(destination: Destination) {
         if (dockItems.any { it.destination == destination }) nav.selectTab(destination)
         else nav.openPage(destination)
+    }
+    val homeworkLink = LocalHomeworkLink.current
+    LaunchedEffect(homeworkLink.value) {
+        if (homeworkLink.value != null) openFromMore(Destination.Homework)
+    }
+    val courseRequest = LocalCourseLink.current.value
+    LaunchedEffect(courseRequest) {
+        if (courseRequest != null) openFromMore(Destination.Timetable)
     }
     val startRoute = androidx.compose.runtime.saveable.rememberSaveable { dockItems.first().destination.route }
     Box(Modifier.fillMaxSize()) {
@@ -148,10 +158,21 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             { openFromMore(Destination.Repair) },
                             { openFromMore(Destination.Leave) },
                             { openFromMore(Destination.Score) },
-                            { openFromMore(Destination.Notices) }, dockKeys) { selected ->
+                            { openFromMore(Destination.Notices) }, { openFromMore(Destination.Homework) }, dockKeys) { selected ->
                                 dockKeys = selected
                                 session.local.setSetting("dock_order", selected.joinToString(","))
                             }
+                    }
+                }
+                composable(prefix + Destination.Homework.route) { page ->
+                    var detail by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
+                    LaunchedEffect(homeworkLink.value) {
+                        homeworkLink.value?.let { detail = it; homeworkLink.value = null }
+                    }
+                    SideEffect { if (nav.currentDestination?.route == page.destination.route) child = detail != null }
+                    ChildBack(detail != null,false,{ detail = null }) {
+                        HomeworkScreen(account, page.lifecycle, secondary, if (detail == null) bottomClearance else 0.dp,
+                            detail, { detail = it }, { nav.popBackStack() })
                     }
                 }
                 composable(prefix + Destination.Notices.route) { page ->

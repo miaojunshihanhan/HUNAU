@@ -12,6 +12,7 @@ import kotlinx.coroutines.withContext
 internal data class TimetableState(val term: Term? = null, val imported: String = "", val message: String = "")
 
 internal class TimetableRepository(context: Context, account: String? = null) {
+    private val app = context.applicationContext
     private val local by lazy { com.campusbox.hunau.app.CampusLocalStore.get(context) }
     private val owner = account.orEmpty()
     private val resolver = context.contentResolver
@@ -47,6 +48,7 @@ internal class TimetableRepository(context: Context, account: String? = null) {
     private fun save(raw: String, term: Term): TimetableState {
         val imported = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
         local.saveSchedule(owner, raw, imported)
+        CourseReminderScheduler.refresh(app)
         return TimetableState(term, imported)
     }
 }

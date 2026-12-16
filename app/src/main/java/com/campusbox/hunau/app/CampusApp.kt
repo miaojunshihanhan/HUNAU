@@ -2,6 +2,7 @@ package com.campusbox.hunau.app
 
 import androidx.compose.foundation.layout.*
 import com.campusbox.hunau.ui.*
+import com.campusbox.hunau.feature.timetable.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
@@ -50,10 +51,16 @@ internal fun CampusApp() {
     Box(Modifier.fillMaxSize().background(background)) {
         val writeFailed by session.local.writeFailure.collectAsState()
         val account = session.current
+        LaunchedEffect(account) {
+            CourseReminderScheduler.refresh(context)
+            com.campusbox.hunau.feature.homework.HomeworkAlerts.run(context,true)
+        }
         if (account == null) {
             Box(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) { LoginScreen(session::bind) }
         } else {
-            key(account) { CampusNavigation(account, updates, session) { session.bind(null) } }
+            CompositionLocalProvider(LocalOwner provides account.account) {
+                key(account) { CampusNavigation(account, updates, session) { session.bind(null) } }
+            }
         }
         if (account == null) CampusFeedbackHost(feedback, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
         if (writeFailed) Text("本地保存失败，请检查存储空间", Modifier.align(Alignment.TopCenter).safeDrawingPadding(), color = colors.error)

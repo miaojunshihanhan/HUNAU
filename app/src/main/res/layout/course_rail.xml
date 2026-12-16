@@ -1,0 +1,3 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@+id/day_column" android:layout_width="0dp" android:layout_weight="0.48" android:layout_height="wrap_content" android:orientation="vertical" android:paddingHorizontal="1dp">
+    <TextView android:id="@+id/weekday" android:layout_width="match_parent" android:layout_height="wrap_content" android:minHeight="18dp" android:visibility="gone" android:gravity="center" android:textSize="11dp" android:textColor="#165744"/>
+</LinearLayout>

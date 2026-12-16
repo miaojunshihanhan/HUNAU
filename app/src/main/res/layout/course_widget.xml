@@ -1,0 +1,7 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical"
+    android:background="@drawable/course_surface" android:padding="10dp">
+    <TextView android:id="@+id/heading" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="#165744" android:textStyle="bold" android:textSize="14sp" android:paddingBottom="5dp" android:text="HUNAU 课表"/>
+    <TextView android:id="@+id/empty" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:textColor="#165744" android:gravity="center" android:visibility="gone"/>
+    <LinearLayout android:id="@+id/grid" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:visibility="gone"/>
+    <ListView android:id="@+id/agenda" android:layout_width="match_parent" android:layout_height="match_parent" android:visibility="gone" android:divider="@null"/>
+</LinearLayout>
