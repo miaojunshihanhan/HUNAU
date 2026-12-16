@@ -1,6 +1,5 @@
 package com.campusbox.hunau.feature.score
 
-import com.campusbox.hunau.app.SessionExpired
 import org.jsoup.Jsoup
 
 private val cetName = Regex("""(?:英语[四六46]级|CET-?[46](?!\d))""", RegexOption.IGNORE_CASE)
@@ -19,7 +18,7 @@ internal data class LevelExam(
 }
 
 internal fun parseLevelExams(html: String): List<LevelExam> {
-    val table = Jsoup.parse(html).getElementById("dataList") ?: throw SessionExpired()
+    val table = scoreTable(Jsoup.parse(html))
     val rows = table.select("tr")
     require(rows.size >= 2)
     val header = rows[0].children().map { it.text().substringBefore('(').substringBefore('（').trim() }

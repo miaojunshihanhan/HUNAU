@@ -41,25 +41,19 @@ internal class CardViewModel(
         task?.cancel()
         cached = CardState()
         task = viewModelScope.launch {
-            var retryDelay = 1_000L
-            while (isActive) {
-                try {
-                    val card = load()
-                    ensureActive()
-                    expiresAt = now() + 60_000L
-                    cached = CardState(card)
-                    scheduleExpiry()
-                    return@launch
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: com.campusbox.hunau.app.SessionExpired) {
-                    return@launch
-                } catch (e: Exception) {
-                    ensureActive()
-                    if (retryDelay > 1_000L) cached = CardState(failed = true)
-                    delay(retryDelay)
-                    retryDelay = (retryDelay * 2).coerceAtMost(30_000L)
-                }
+            try {
+                val card = com.campusbox.hunau.app.readRequest { load() }
+                ensureActive()
+                expiresAt = now() + 60_000L
+                cached = CardState(card)
+                scheduleExpiry()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: com.campusbox.hunau.app.SessionExpired) {
+                return@launch
+            } catch (_: Exception) {
+                ensureActive()
+                cached = CardState(failed = true)
             }
         }
     }

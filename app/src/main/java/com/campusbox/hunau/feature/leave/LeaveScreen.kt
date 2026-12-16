@@ -1,6 +1,5 @@
 package com.campusbox.hunau.feature.leave
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
@@ -35,13 +34,8 @@ internal fun LeaveScreen(m: LeaveModel, showBack: Boolean, clearance: Dp, back: 
     val f = m.draft
     val row = m.detail
     var confirm by remember(f,row) { mutableStateOf(false) }
-    LaunchedEffect(m.notice) {
-        if (m.notice.isNotBlank()) {
-            Toast.makeText(context,m.notice,Toast.LENGTH_LONG).show()
-            m.notice = ""
-        }
-    }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp).padding(bottom = clearance)) {
+        OperationResult(m.notice) { m.notice = "" }
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
             if (showBack || m.child) CampusBackButton { if (m.child) m.back() else back() }
             if (m.child) Text(when {

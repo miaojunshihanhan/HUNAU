@@ -70,7 +70,7 @@ internal class CardPayClient(private val session: CampusSession) {
             .apply { referer?.let { header("Referer", it.toString()) } }
             .header("X-Requested-With", "XMLHttpRequest").post(once).build()
         return client.newCall(request).execute().use {
-            check(it.isSuccessful) { "校园卡服务返回 HTTP ${it.code}" }
+            if (!it.isSuccessful) throw ServiceHttpError(it.code)
             Dkyw.response(requireNotNull(it.body).string())
         }
     }

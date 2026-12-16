@@ -12,14 +12,14 @@ import kotlinx.coroutines.withContext
 internal data class TimetableState(val term: Term? = null, val imported: String = "", val message: String = "")
 
 internal class TimetableRepository(context: Context, account: String? = null) {
-    private val legacy = context.getSharedPreferences("schedule", Context.MODE_PRIVATE)
-    private val prefs = account?.let { context.getSharedPreferences("schedule_${Uri.encode(it)}", Context.MODE_PRIVATE) } ?: legacy
+    private val local by lazy { com.campusbox.hunau.app.CampusLocalStore.get(context) }
+    private val owner = account.orEmpty()
     private val resolver = context.contentResolver
 
     suspend fun read() = withContext(Dispatchers.IO) {
-        val stored = if (prefs.contains("data")) prefs else legacy
-        val term = stored.getString("data", null)?.let { runCatching { parseTerm(it) }.getOrNull() }
-        TimetableState(term, stored.getString("imported", "").orEmpty())
+        val stored = local.schedule(owner)
+        val term = stored?.first?.let { runCatching { parseTerm(it) }.getOrNull() }
+        TimetableState(term, stored?.second.orEmpty())
     }
 
     suspend fun importSchedule(uri: Uri) = withContext(Dispatchers.IO) {
@@ -46,7 +46,7 @@ internal class TimetableRepository(context: Context, account: String? = null) {
 
     private fun save(raw: String, term: Term): TimetableState {
         val imported = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-        check(prefs.edit().putString("data", raw).putString("imported", imported).commit())
+        local.saveSchedule(owner, raw, imported)
         return TimetableState(term, imported)
     }
 }

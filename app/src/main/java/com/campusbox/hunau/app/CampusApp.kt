@@ -1,6 +1,11 @@
 package com.campusbox.hunau.app
 
 import androidx.compose.foundation.layout.*
+import com.campusbox.hunau.ui.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import androidx.compose.ui.Alignment
+import androidx.compose.material3.*
 import androidx.compose.foundation.background
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -15,7 +20,19 @@ import com.campusbox.hunau.navigation.CampusNavigation
 @Composable
 internal fun CampusApp() {
     val context = LocalContext.current.applicationContext
-    val session = remember(context) { SessionStore(context) }
+    var retry by remember { mutableIntStateOf(0) }
+    val loaded by produceState<Result<SessionStore>?>(null, retry) {
+        value = null
+        value = withContext(Dispatchers.IO) { runCatching { SessionStore(CampusLocalStore.get(context)) } }
+    }
+    val session = loaded?.getOrNull()
+    if (session == null) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            if (loaded == null) CircularProgressIndicator()
+            else TextButton({ retry++ }) { Text("本地数据暂时无法读取，点击重试") }
+        }
+        return
+    }
     val updates = viewModel<Updates>()
     LaunchedEffect(updates) { updates.check(false) }
     updates.release?.let { release ->
@@ -28,12 +45,18 @@ internal fun CampusApp() {
     val background = androidx.compose.ui.graphics.Brush.verticalGradient(
         listOf(colors.surface, androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.06f))
     )
+    val feedback = remember { FeedbackState() }
+    CompositionLocalProvider(LocalFeedback provides feedback) {
     Box(Modifier.fillMaxSize().background(background)) {
+        val writeFailed by session.local.writeFailure.collectAsState()
         val account = session.current
         if (account == null) {
             Box(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) { LoginScreen(session::bind) }
         } else {
             key(account) { CampusNavigation(account, updates, session) { session.bind(null) } }
         }
+        if (account == null) CampusFeedbackHost(feedback, Modifier.align(Alignment.BottomCenter).safeDrawingPadding())
+        if (writeFailed) Text("本地保存失败，请检查存储空间", Modifier.align(Alignment.TopCenter).safeDrawingPadding(), color = colors.error)
+    }
     }
 }

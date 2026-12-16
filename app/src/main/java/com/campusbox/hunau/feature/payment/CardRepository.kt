@@ -69,6 +69,19 @@ private fun parseCardHolder(html: String, page: String): CardHolder {
 
 
 internal fun loadCardHome(session: CampusSession): Pair<okhttp3.HttpUrl, String> {
+    val task = java.util.concurrent.FutureTask { resolveHome(session) }
+    val active = session.cardEntry.updateAndGet { it ?: task }!!
+    try {
+        active.run()
+        return active.get()
+    } catch (e: java.util.concurrent.ExecutionException) {
+        throw e.cause ?: e
+    } finally {
+        if (active.isDone) session.cardEntry.compareAndSet(active, null)
+    }
+}
+
+private fun resolveHome(session: CampusSession): Pair<okhttp3.HttpUrl, String> {
     val home = session.home ?: run {
         val endpoint = "https://auth.chaoxing.com/".toHttpUrl()
         val uid = session.loadForRequest(endpoint).firstOrNull { it.name.equals("_uid",true) || it.name.equals("uid",true) }?.value

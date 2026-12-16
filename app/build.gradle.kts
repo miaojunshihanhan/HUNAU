@@ -13,13 +13,16 @@ android {
         applicationId = "com.campusbox.hunau"
         minSdk = 31
         targetSdk = 37
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
+        debug {
+            if (providers.gradleProperty("isolatedTest").isPresent) applicationIdSuffix = ".uitest"
+        }
         release {
             proguardFiles("proguard-rules.pro")
             optimization {
@@ -40,6 +43,11 @@ android {
 kotlin.compilerOptions {
     freeCompilerArgs.add("-Xcontext-parameters")
     optIn.add("kotlin.time.ExperimentalTime")
+}
+
+tasks.withType<Test>().configureEach {
+    // Android Studio ships JBR 25 while Mockito's bundled Byte Buddy targets Java 24.
+    if (JavaVersion.current().majorVersion == "25") systemProperty("net.bytebuddy.experimental", "true")
 }
 
 dependencies {

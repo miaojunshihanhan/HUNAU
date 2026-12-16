@@ -1,9 +1,12 @@
 package com.campusbox.hunau.feature.payment
 
-import com.campusbox.hunau.ui.CampusGlassButton
+import com.campusbox.hunau.app.readRequest
+
+import androidx.compose.ui.graphics.Color
 import android.content.Intent
 import android.webkit.*
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -49,6 +52,8 @@ internal class RechargeModel(private val api: RechargeApi, private val expired: 
     var external by mutableStateOf(false)
     private var order: WxOrder? = null
     private var pending = false
+    var submitting by mutableStateOf(false)
+        private set
     private var alipay: AlipayBalanceCheck? = null
 
     private fun runRequest(failure: String, action: suspend () -> Unit) {
@@ -62,7 +67,7 @@ internal class RechargeModel(private val api: RechargeApi, private val expired: 
             } catch (e: SessionExpired) {
                 expired()
             } catch (e: Exception) {
-                message = message.ifBlank { failure }
+                message = if (pending) "支付结果待确认，请核对余额和支付记录" else message.ifBlank { failure }
             } finally {
                 busy = false
             }
@@ -76,7 +81,7 @@ internal class RechargeModel(private val api: RechargeApi, private val expired: 
         runRequest("无法读取校园卡，请检查当前是否处于可充值时段") {
             val current = order
             if (current != null) {
-                when (withContext(Dispatchers.IO) { api.status(current) }) {
+                when (withContext(Dispatchers.IO) { readRequest { api.status(current) } }) {
                     PayStatus.Success -> message = "充值成功"
                     PayStatus.Failed -> message = "支付未完成"
                     PayStatus.Pending -> message = "支付结果待确认，请稍后刷新"
@@ -89,11 +94,10 @@ internal class RechargeModel(private val api: RechargeApi, private val expired: 
             val check = alipay
             val attempts = if (returned && check != null) 3 else 1
             if (check != null) message = "正在核对校园卡余额…"
-            card = null
             repeat(attempts) { index ->
                 if (index > 0) delay(2000)
                 val latest = try {
-                    withContext(Dispatchers.IO) { api.info() }
+                    withContext(Dispatchers.IO) { readRequest { api.info() } }
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: SessionExpired) {
@@ -122,6 +126,7 @@ internal class RechargeModel(private val api: RechargeApi, private val expired: 
         if (busy || !confirming || checkout != null || external) return
         confirming = false
         val selected = method
+        submitting = true
         runRequest("订单状态未知，请核对支付记录后再充值") {
             pending = true
             alipay = null
@@ -137,6 +142,7 @@ internal class RechargeModel(private val api: RechargeApi, private val expired: 
                 pending = false
                 message = e.reason
             } finally {
+                submitting = false
                 amount = ""
             }
         }
@@ -152,12 +158,13 @@ internal class RechargeModel(private val api: RechargeApi, private val expired: 
 
 @Composable
 internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: Dp, back: () -> Unit) {
+    PredictiveBackHandler(enabled = model.submitting) { events -> events.collect {} }
     LaunchedEffect(model) { model.refresh() }
     val card = model.card
     val account = listOfNotNull(card?.name, card?.serial).filter(String::isNotBlank).joinToString(" · ")
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (showBack) CampusBackButton { back() }
+        if (showBack) CampusBackButton { if (!model.submitting) back() }
         CampusHeader("校园卡充值")
         Column(Modifier.fillMaxWidth().campusGlass().padding(16.dp)) {
             if (account.isNotEmpty()) Text(account, style = MaterialTheme.typography.titleMedium)
@@ -173,8 +180,16 @@ internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: 
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PayMethod.entries.forEach { option ->
-                CampusGlassButton(option.label, { model.method = option }, Modifier.weight(1f),
-                    enabled = !model.busy, checked = model.method == option)
+                val active = model.method == option
+                val brand = if (option == PayMethod.WeChat) Color(0xFF1AAD19) else Color(0xFF1677FF)
+                Button({ model.method = option }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !model.busy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (active) brand else if (option == PayMethod.WeChat) Color(0xFFE9F7E9) else Color(0xFFEAF2FF),
+                        contentColor = Color(0xFF06130F)),
+                    contentPadding = PaddingValues(8.dp)) {
+                    Text(option.label, color = if (active) Color.White else Color(0xFF06130F),
+                        style = MaterialTheme.typography.labelLarge)
+                }
             }
         }
         RechargeControls(model.amount, { model.amount = it }, !model.busy, card != null) {
@@ -203,7 +218,7 @@ internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: 
             )
         }
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (model.message.isNotBlank()) Text(model.message)
+        OperationResult(model.message, "校园卡充值成功") { model.message = "" }
         Spacer(Modifier.height(clearance))
     }
     if (model.confirming) CampusGlassAlertDialog(onDismissRequest = { model.confirming = false },

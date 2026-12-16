@@ -45,9 +45,9 @@ import com.campusbox.hunau.ui.*
 import kotlinx.coroutines.*
 
 internal class Updates(app: Application) : AndroidViewModel(app) {
-    private val prefs = app.getSharedPreferences("updates", 0)
+    private val local = com.campusbox.hunau.app.CampusLocalStore.get(app)
     val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
-    var automatic by mutableStateOf(prefs.getBoolean("automatic", true))
+    var automatic by mutableStateOf(local.setting("automatic")?.toBoolean() ?: true)
         private set
     var checking by mutableStateOf(false)
         private set
@@ -59,14 +59,14 @@ internal class Updates(app: Application) : AndroidViewModel(app) {
     fun dismiss() { release = null }
     fun setEnabled(value: Boolean) {
         automatic = value
-        prefs.edit().putBoolean("automatic", value).apply()
+        local.setSetting("automatic", value.toString())
     }
     fun check(manual: Boolean) {
         if (checking) return
         val now = System.currentTimeMillis()
         if (!manual) {
-            if (!automatic || now - prefs.getLong("lastAttempt", 0) in 0L until 86_400_000L) return
-            prefs.edit().putLong("lastAttempt", now).apply()
+            if (!automatic || now - (local.setting("lastAttempt")?.toLongOrNull() ?: 0L) in 0L until 86_400_000L) return
+            local.setSetting("lastAttempt", now.toString())
         }
         checking = true
         message = ""

@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.repair
 
+import com.campusbox.hunau.app.readRequest
+
 import android.content.ContentResolver
 import android.net.Uri
 import androidx.compose.runtime.*
@@ -47,7 +49,7 @@ internal class RepairModel(val api: RepairApi) : ViewModel() {
                 if (days.containsKey(day)) continue
                 val result = try {
                     withContext(Dispatchers.IO) {
-                        api.read { schedule(current,snapshot + ("yyrq" to day),slot) }
+                        readRequest { api.read { schedule(current,snapshot + ("yyrq" to day),slot) } }
                     }
                 } catch (e: CancellationException) { throw e }
                 catch (_: Exception) { null }
@@ -97,7 +99,7 @@ internal class RepairModel(val api: RepairApi) : ViewModel() {
         retryRead = if (write) null else ({ runTask(false,task,done) })
         job = viewModelScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { if (write) api.task() else api.read(task) }
+                val result = withContext(Dispatchers.IO) { if (write) api.task() else readRequest { api.read(task) } }
                 busy = false
                 writing = false
                 retryRead = null

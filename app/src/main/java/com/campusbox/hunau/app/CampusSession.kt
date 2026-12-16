@@ -22,6 +22,9 @@ internal fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("
 internal class CampusSession(val account: String, initial: List<Cookie> = emptyList()) : CookieJar {
     private val jar = initial.toMutableList()
     @Synchronized fun clearRepairCookies() { jar.removeAll { it.domain == "bxpt.hunau.edu.cn" } }
+    @Synchronized fun clearDesktopCookies() {
+        jar.removeAll { it.domain == "webvpn.hunau.edu.cn" || it.domain == "jwxt.hunau.edu.cn" }
+    }
     @Synchronized fun snapshot() = jar.filter { it.expiresAt > System.currentTimeMillis() }
     @Synchronized override fun loadForRequest(url: HttpUrl) = snapshot().filter { it.matches(url) }
     @Synchronized override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
@@ -31,7 +34,8 @@ internal class CampusSession(val account: String, initial: List<Cookie> = emptyL
         }
     }
     private val client = appHttpClientBuilder().cookieJar(this).followRedirects(false).retryOnConnectionFailure(false).build()
-    var home: HttpUrl? = null
+    val cardEntry = java.util.concurrent.atomic.AtomicReference<java.util.concurrent.FutureTask<Pair<HttpUrl, String>>?>()
+    @Volatile var home: HttpUrl? = null
     fun page(start: HttpUrl, fields: List<Pair<String,String>>? = null, referer: HttpUrl? = null, ajax: Boolean = false): Pair<HttpUrl,String> {
         var url = start
         var form = fields
@@ -54,7 +58,7 @@ internal class CampusSession(val account: String, initial: List<Cookie> = emptyL
                     form = null
                 } else {
                     if (response.code == 401) throw SessionExpired()
-                    if (!response.isSuccessful) throw CampusException("校园服务请求失败，请稍后重试", "HTTP ${response.code}")
+                    if (!response.isSuccessful) throw ServiceHttpError(response.code)
                     return url to response.body!!.string()
                 }
             }

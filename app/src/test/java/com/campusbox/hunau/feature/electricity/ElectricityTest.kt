@@ -76,7 +76,7 @@ class ElectricityTest {
         model.pay()
         dispatcher.scheduler.runCurrent()
         verify(api).recharge(room, 10)
-        assertTrue(model.message.contains("充值成功，余额刷新失败"))
+        assertTrue("message was: ${model.message}", model.message.contains("充值成功，余额刷新失败"))
     }
 
     @Test fun timeoutAndInsufficientFunds() {

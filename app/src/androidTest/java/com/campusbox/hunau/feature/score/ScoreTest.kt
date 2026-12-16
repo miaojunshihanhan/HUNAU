@@ -58,7 +58,7 @@ class ScoreTest {
             when (id) {
                 null -> JSONObject(terms)
                 "1" -> JSONObject(scores)
-                else -> if (++calls == 1) throw IOException() else JSONObject("""{"code":1,"data":[]}""")
+                else -> if (++calls <= 3) throw IOException() else JSONObject("""{"code":1,"data":[]}""")
             }
         }
         compose.setContent {

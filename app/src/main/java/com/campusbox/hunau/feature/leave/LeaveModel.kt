@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.leave
 
+import com.campusbox.hunau.app.readRequest
+
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
@@ -112,19 +114,20 @@ internal class LeaveModel(private val api: LeaveApi): ViewModel() {
     var error by mutableStateOf("")
     var notice by mutableStateOf("")
     var retry by mutableStateOf<(() -> Unit)?>(null)
-    private var writing = false
+    var writing by mutableStateOf(false)
+        private set
     private var job: Job? = null
 
     init { refresh() }
 
-    private fun <T> load(again: (() -> Unit)?, task: () -> T, done: (T) -> Unit) {
+    private fun <T> load(again: (() -> Unit)?, task: () -> T, repeatable: Boolean = true, done: (T) -> Unit) {
         if (busy) return
         busy = true
         error = ""
         retry = null
         job = viewModelScope.launch {
             try {
-                val result = withContext(Dispatchers.IO) { task() }
+                val result = withContext(Dispatchers.IO) { if (repeatable) readRequest { task() } else task() }
                 busy = false
                 done(result)
             } catch (e: CancellationException) {
@@ -173,14 +176,14 @@ internal class LeaveModel(private val api: LeaveApi): ViewModel() {
         val row = detail ?: return
         load({ saveImages(context) }, {
             api.download(row) { body -> saveReportImages(context, body) }
-        }) { notice = "请假条图片已保存，请前往相册查看" }
+        }, repeatable = false) { notice = "请假条图片已保存，请前往相册查看" }
     }
 
     fun download(resolver: ContentResolver) {
         val row = detail ?: return
         load({ download(resolver) }, {
             api.download(row) { body -> saveReport(resolver, body) }
-        }) { notice = "请假条已保存到系统下载目录" }
+        }, repeatable = false) { notice = "请假条已保存到系统下载目录" }
     }
 
     fun attach(resolver: ContentResolver, uri: Uri) {

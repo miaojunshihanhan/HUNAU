@@ -149,7 +149,7 @@ internal class LeaveApi(private val session: CampusSession) {
                 if (response.isRedirect || response.code == 401 || data.startsWith("<") || data.startsWith("cas/login")) {
                     if (attempt > 0 || body != null) throw SessionExpired()
                 } else {
-                    if (!response.isSuccessful) throw CampusException("学工服务请求失败")
+                    if (!response.isSuccessful) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
                     return data
                 }
             }

@@ -1,6 +1,5 @@
 package com.campusbox.hunau.app
 
-import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.compose.runtime.*
@@ -14,8 +13,7 @@ import java.util.Base64
 import javax.crypto.*
 import javax.crypto.spec.GCMParameterSpec
 
-internal class SessionStore(context: Context) {
-    private val prefs = context.getSharedPreferences("virtual_card", Context.MODE_PRIVATE)
+internal class SessionStore(val local: CampusLocalStore) {
     private fun key(): SecretKey {
         val alias = "campus-session-v1"
         val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
@@ -26,21 +24,13 @@ internal class SessionStore(context: Context) {
         }
     }
     private fun readSavedSession(): JSONObject? {
-        val data = prefs.getString("session",null) ?: return null
+        val data = local.session() ?: return null
         return runCatching {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
             val bytes = Base64.getDecoder().decode(data)
             cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,bytes.copyOfRange(0,12)))
             JSONObject(String(cipher.doFinal(bytes.copyOfRange(12,bytes.size)),Charsets.UTF_8))
         }.getOrNull()
-    }
-
-    fun savedOpenId(session: CampusSession): String {
-        val saved = readSavedSession()
-        if (saved == null || saved.optString("account") != session.account)
-            throw CampusException("当前账号的本地会话不可用")
-        return saved.optString("openid").takeIf { it.isNotBlank() }
-            ?: throw CampusException("请先打开门禁码页面并等待加载完成")
     }
 
     private fun restore(): CampusSession? {
@@ -72,8 +62,7 @@ internal class SessionStore(context: Context) {
         private set
     var generation = 0L
         private set
-    init { prefs.edit().remove("openid").remove("name").remove("number").apply() }
-    private fun persist(session: CampusSession) {
+    private fun persist(session: CampusSession) = local.updateSession {
         val cookies = JSONArray()
         session.snapshot().forEach { c -> cookies.put(JSONObject().put("n",c.name).put("v",c.value)
             .put("d",c.domain).put("p",c.path).put("h",c.hostOnly).put("s",c.secure).put("http",c.httpOnly).put("exp",c.expiresAt)) }
@@ -81,7 +70,7 @@ internal class SessionStore(context: Context) {
         cipher.init(Cipher.ENCRYPT_MODE,key())
         val plain = JSONObject().put("account",session.account).put("cookies",cookies)
             .put("openid", session.home?.queryParameter("openid")).toString()
-        prefs.edit().putString("session",Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()))).apply()
+        Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()))
     }
     fun saveSession(session: CampusSession) {
         if (current === session) persist(session)
@@ -92,7 +81,7 @@ internal class SessionStore(context: Context) {
         holder = value
     }
     fun bind(value: CampusSession?) {
-        if (value == null) prefs.edit().remove("session").apply() else persist(value)
+        if (value == null) local.updateSession { null } else persist(value)
         generation++
         holder = CardHolder(null,null)
         current = value

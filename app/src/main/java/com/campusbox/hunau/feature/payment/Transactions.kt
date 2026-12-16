@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.payment
 
+import com.campusbox.hunau.app.readRequest
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -65,7 +67,7 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
     val result by key(session, begin, end, refresh) {
         produceState<Result<TradeStats>?>(null) {
             value = withContext(Dispatchers.IO) {
-                runCatching { query(session, begin, end) }.recoverCatching { failure ->
+                runCatching { readRequest { query(session, begin, end) } }.recoverCatching { failure ->
                     ensureActive()
                     val expired = listOf("openid无效", "页面丢失", "未登录", "会话过期", "资源受限", "响应异常")
                     if (failure !is JSONException && expired.none { failure.message.orEmpty().contains(it) }) throw failure

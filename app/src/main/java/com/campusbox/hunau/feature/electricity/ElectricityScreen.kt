@@ -1,7 +1,9 @@
 package com.campusbox.hunau.feature.electricity
 
-import android.content.SharedPreferences
-import androidx.activity.compose.BackHandler
+import com.campusbox.hunau.app.readRequest
+
+import com.campusbox.hunau.app.CampusLocalStore
+import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -92,8 +94,8 @@ private fun targetBuilding(current: Meter, target: String): String? {
     }
 }
 
-internal class RoomStore(private val prefs: SharedPreferences, private val account: String) {
-    fun load() = prefs.getString(account, null)?.let {
+internal class RoomStore(private val local: CampusLocalStore, private val account: String) {
+    fun load() = local.room(account)?.let {
         runCatching {
             val a = JSONArray(it)
             Meter(a.getString(0), a.getString(1), a.getString(2), a.getString(3), a.getString(4))
@@ -101,7 +103,7 @@ internal class RoomStore(private val prefs: SharedPreferences, private val accou
     }
 
     fun save(r: Meter) {
-        prefs.edit().putString(account, JSONArray(listOf(r.area,r.building,r.id,r.name,r.type)).toString()).apply()
+        local.saveRoom(account, JSONArray(listOf(r.area,r.building,r.id,r.name,r.type)).toString())
     }
 }
 
@@ -137,7 +139,7 @@ internal class ElectricityModel(private val api: ElectricityApi, private val sto
                 val next = withContext(io) {
                     val destination = targetBuilding(current, target)
                         ?: error("该楼栋没有对应的${usage(target)}电表")
-                    api.rooms(target, destination).singleOrNull { it.name == current.name }
+                    readRequest { api.rooms(target, destination) }.singleOrNull { it.name == current.name }
                         ?: error("未找到该宿舍对应的电表")
                 }
                 readBalance(next)
@@ -166,7 +168,7 @@ internal class ElectricityModel(private val api: ElectricityApi, private val sto
     }
 
     private suspend fun readBalance(r: Meter) {
-        balance = withContext(io) { api.balance(r) }
+        balance = withContext(io) { readRequest { api.balance(r) } }
         store.save(r)
     }
 
@@ -180,12 +182,12 @@ internal class ElectricityModel(private val api: ElectricityApi, private val sto
                 when {
                     r != null -> {
                         readBalance(r)
-                        if (catalog.isEmpty()) catalog = withContext(io) { api.areas() }
+                        if (catalog.isEmpty()) catalog = withContext(io) { readRequest { api.areas() } }
                     }
-                    building.isNotEmpty() -> rooms = withContext(io) { api.rooms(area, building) }
-                    area.isNotEmpty() -> choices = withContext(io) { api.buildings(area) }
+                    building.isNotEmpty() -> rooms = withContext(io) { readRequest { api.rooms(area, building) } }
+                    area.isNotEmpty() -> choices = withContext(io) { readRequest { api.buildings(area) } }
                     else -> {
-                        catalog = withContext(io) { api.areas() }
+                        catalog = withContext(io) { readRequest { api.areas() } }
                         choices = catalog.map(::campus).distinct()
                     }
                 }
@@ -212,8 +214,9 @@ internal class ElectricityModel(private val api: ElectricityApi, private val sto
                 message = "充值成功"
                 try { readBalance(r) }
                 catch (e: CancellationException) { throw e }
-                catch (e: Exception) { message = "充值成功，请手动刷新检查余额是否到账" }
+                catch (e: Exception) { message = "充值成功，余额刷新失败，请手动刷新核对" }
             } catch (e: CancellationException) { throw e }
+            catch (e: java.io.IOException) { message = "缴费结果待确认，请核对电费余额与消费记录" }
             catch (e: Exception) { message = e.localizedMessage ?: "充值失败，请检查当前是否处于可充值时段" }
             finally { busy = false; paying = false }
         }
@@ -224,9 +227,9 @@ internal class ElectricityModel(private val api: ElectricityApi, private val sto
 internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, clearance: Dp, back: () -> Unit) {
     val context = LocalContext.current
     val m = viewModel<ElectricityModel>(key = session.account) {
-        ElectricityModel(ElectricityApi(session), RoomStore(context.getSharedPreferences("electricity_rooms", 0), session.account))
+        ElectricityModel(ElectricityApi(session), RoomStore(CampusLocalStore.get(context), session.account))
     }
-    BackHandler(enabled = m.paying) {}
+    PredictiveBackHandler(enabled = m.paying) { events -> events.collect {} }
     Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showBack) CampusBackButton { if (!m.paying) back() }
@@ -325,7 +328,7 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
             )
         }
         if (m.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (m.message.isNotEmpty()) Text(m.message)
+        OperationResult(m.message, "宿舍电费充值成功") { m.message = "" }
         Spacer(Modifier.height(clearance))
     }
     if (m.confirming) CampusGlassAlertDialog(onDismissRequest = { m.confirming = false }, title = { Text("确认充值") },

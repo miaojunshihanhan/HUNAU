@@ -1,6 +1,5 @@
 package com.campusbox.hunau.navigation
 
-import androidx.compose.foundation.background
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.*
@@ -9,14 +8,17 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.activity.compose.BackHandler
-import android.app.Activity
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.*
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import com.campusbox.hunau.ui.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.*
 import com.campusbox.hunau.feature.update.*
 import com.campusbox.hunau.feature.score.*
@@ -37,15 +39,16 @@ internal enum class Destination(val route: String) {
 private const val CampusGraph = "campus"
 
 internal fun NavController.openPage(destination: Destination) {
-    navigate(destination.route) { launchSingleTop = true }
+    navigate("more/" + destination.route) { launchSingleTop = true }
 }
 
 internal fun NavController.selectTab(destination: Destination) {
     if (currentDestination?.route == destination.route) return
+    val current = currentDestination ?: return
     navigate(destination.route) {
-        popUpTo(graph.findStartDestination().id) { saveState = true }
+        popUpTo(current.id) { inclusive = true; saveState = true }
         launchSingleTop = true
-        restoreState = destination != Destination.Profile
+        restoreState = true
     }
 }
 
@@ -55,13 +58,10 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
     val entry by nav.currentBackStackEntryAsState()
     val backdrop = rememberLayerBackdrop()
     val context = LocalContext.current.applicationContext
-    val activity = LocalContext.current as? Activity
-    val dockPrefs = remember(context) { context.getSharedPreferences("navigation", 0) }
-    val defaultKeys = listOf("门禁码", "课表")
-    val migrationOrder = listOf("门禁码", "课表", "用水服务")
-    var dockKeys by remember { mutableStateOf(dockPrefs.getString("dock_order", null)?.split(',')?.filter { it.isNotBlank() }
+    val feedback = LocalFeedback.current
+    var dockKeys by remember { mutableStateOf(session.local.setting("dock_order")?.split(',')?.filter { it.isNotBlank() }
         ?.map { if (it == "考试安排" || it == "学习通通知") "学习通知" else it }?.distinct()?.take(3)
-        ?: dockPrefs.getStringSet("dock", null)?.let { old -> migrationOrder.filter { it in old } } ?: defaultKeys) }
+        ?: listOf("门禁码", "课表")) }
     val dockItems = remember(dockKeys) { dockKeys.mapNotNull { key ->
         when (key) { "门禁码" -> DockItem(Destination.Card, key); "课表" -> DockItem(Destination.Timetable, key); "用水服务" -> DockItem(Destination.Water, key); "宿舍电费" -> DockItem(Destination.Electricity, key); "校园卡充值" -> DockItem(Destination.Recharge, key)
             "消费记录" -> DockItem(Destination.Transactions, key)
@@ -73,25 +73,38 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
         }
     } + fixedDockItem }
     val route = entry?.destination?.route
-    val repair = if (route == Destination.Repair.route && entry != null) {
-        viewModel<RepairModel>(entry!!, key = "repair-" + account.account) {
-            RepairModel(RepairApi(account, session.holder.name.orEmpty(), session.holder.studentNumber ?: account.account))
-        }
-    } else null
-    val leave = if (route == Destination.Leave.route && entry != null) {
-        viewModel<LeaveModel>(entry!!, key = "leave-" + account.account + "-" + session.generation) {
-            LeaveModel(LeaveApi(account))
-        }
-    } else null
-    val showDock = leave?.child != true && repair?.child != true && dockItems.any { it.destination.route == route }
-    val bottomClearance = if (showDock) 100.dp else 0.dp
+    var child by remember { mutableStateOf(false) }
+    LaunchedEffect(route) { if (route?.substringAfterLast("/") !in listOf("repair","leave")) child = false }
+    val showDock = !child && dockItems.any { it.destination.route == route }
+    fun openFromMore(destination: Destination) {
+        if (dockItems.any { it.destination == destination }) nav.selectTab(destination)
+        else nav.openPage(destination)
+    }
     val startRoute = androidx.compose.runtime.saveable.rememberSaveable { dockItems.first().destination.route }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
             NavHost(nav, startDestination = startRoute, modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)), route = CampusGraph,
-                enterTransition = { EnterTransition.None }, exitTransition = { ExitTransition.None },
-                popEnterTransition = { EnterTransition.None }, popExitTransition = { ExitTransition.None }) {
-                composable(Destination.Card.route) { page ->
+                enterTransition = {
+                    if (targetState.destination.route?.startsWith("more/") == true)
+                        slideInHorizontally(tween(240)) { it * 12 / 100 } + fadeIn(tween(240))
+                    else EnterTransition.None
+                }, exitTransition = {
+                    if (targetState.destination.route?.startsWith("more/") == true)
+                        slideOutHorizontally(tween(240)) { -it / 25 } + fadeOut(tween(180))
+                    else ExitTransition.None
+                }, popEnterTransition = {
+                    if (initialState.destination.route?.startsWith("more/") == true)
+                        slideInHorizontally(tween(200)) { -it / 25 } + fadeIn(tween(200))
+                    else EnterTransition.None
+                }, popExitTransition = {
+                    if (initialState.destination.route?.startsWith("more/") == true)
+                        slideOutHorizontally(tween(200)) { it * 12 / 100 } + fadeOut(tween(200))
+                    else ExitTransition.None
+                }) {
+                for (secondary in listOf(false, true)) {
+                val prefix = if (secondary) "more/" else ""
+                val bottomClearance = if (secondary) 0.dp else 100.dp
+                composable(prefix + Destination.Card.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<CardViewModel>(graph) {
                         val token = session.generation
@@ -120,37 +133,37 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                     }
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         PaymentScreen(model.state, model::refresh, bottomClearance,
-                            showBack = !dockKeys.contains("门禁码"), back = { nav.popBackStack() })
+                            showBack = secondary, back = { nav.popBackStack() })
                     }
                 }
-                composable(Destination.Profile.route) {
+                if (!secondary) composable(Destination.Profile.route) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Profile(updates, bottomClearance, session.holder, onChangeLink,
-                            { if (dockKeys.contains("用水服务")) nav.selectTab(Destination.Water) else nav.navigate(Destination.Water.route) { launchSingleTop = true } },
-                            { if (dockKeys.contains("课表")) nav.selectTab(Destination.Timetable) else nav.navigate(Destination.Timetable.route) { launchSingleTop = true } },
-                            { if (dockKeys.contains("门禁码")) nav.selectTab(Destination.Card) else nav.navigate(Destination.Card.route) { launchSingleTop = true } },
-                            { if ("宿舍电费" in dockKeys) nav.selectTab(Destination.Electricity) else nav.openPage(Destination.Electricity) },
-                            { if ("校园卡充值" in dockKeys) nav.selectTab(Destination.Recharge) else nav.openPage(Destination.Recharge) },
-                            { if ("消费记录" in dockKeys) nav.selectTab(Destination.Transactions) else nav.openPage(Destination.Transactions) },
-                            { if ("后勤报修" in dockKeys) nav.selectTab(Destination.Repair) else nav.openPage(Destination.Repair) },
-                            { if ("请假申请" in dockKeys) nav.selectTab(Destination.Leave) else nav.openPage(Destination.Leave) },
-                            { if ("成绩查询" in dockKeys) nav.selectTab(Destination.Score) else nav.openPage(Destination.Score) },
-                            { if ("学习通知" in dockKeys) nav.selectTab(Destination.Notices) else nav.openPage(Destination.Notices) }, dockKeys) { selected ->
+                            { openFromMore(Destination.Water) },
+                            { openFromMore(Destination.Timetable) },
+                            { openFromMore(Destination.Card) },
+                            { openFromMore(Destination.Electricity) },
+                            { openFromMore(Destination.Recharge) },
+                            { openFromMore(Destination.Transactions) },
+                            { openFromMore(Destination.Repair) },
+                            { openFromMore(Destination.Leave) },
+                            { openFromMore(Destination.Score) },
+                            { openFromMore(Destination.Notices) }, dockKeys) { selected ->
                                 dockKeys = selected
-                                dockPrefs.edit().putString("dock_order", selected.joinToString(",")).apply()
+                                session.local.setSetting("dock_order", selected.joinToString(","))
                             }
                     }
                 }
-                composable(Destination.Notices.route) { page ->
+                composable(prefix + Destination.Notices.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<NoticeModel>(graph, key = "notices-" + account.account + "-" + session.generation) {
                         NoticeModel(NoticeApi(account)) {
                             if (session.current === account) session.bind(null)
                         }
                     }
-                    NoticeScreen(model, bottomClearance, !showDock) { nav.popBackStack() }
+                    NoticeScreen(model, bottomClearance, secondary) { nav.popBackStack() }
                 }
-                composable(Destination.Score.route) { page ->
+                composable(prefix + Destination.Score.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<ScoreModel>(graph, key = "score-" + account.account + "-" + session.generation) {
                         val gateway = AcademicGateway(account)
@@ -159,40 +172,51 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             session.saveSession(account)
                         }
                     }
-                    ScoreScreen(model, "成绩查询" !in dockKeys, bottomClearance) { nav.popBackStack() }
+                    ScoreScreen(model, secondary, bottomClearance) { nav.popBackStack() }
                 }
-                composable(Destination.Leave.route) {
-                    leave?.let { LeaveScreen(it, !showDock, bottomClearance) { nav.popBackStack() } }
+                composable(prefix + Destination.Leave.route) {
+                    val model = viewModel<LeaveModel> { LeaveModel(LeaveApi(account)) }
+                    SideEffect { if (nav.currentDestination?.route == prefix + Destination.Leave.route) child = model.child }
+                    ChildBack(model.child, model.writing, model::back) {
+                        LeaveScreen(model, secondary, if (model.child) 0.dp else bottomClearance) { nav.popBackStack() }
+                    }
                 }
-                composable(Destination.Repair.route) {
-                    repair?.let { RepairScreen(it, !showDock, bottomClearance) { nav.popBackStack() } }
+                composable(prefix + Destination.Repair.route) {
+                    val model = viewModel<RepairModel> {
+                        RepairModel(RepairApi(account, session.holder.name.orEmpty(), session.holder.studentNumber ?: account.account))
+                    }
+                    SideEffect { if (nav.currentDestination?.route == prefix + Destination.Repair.route) child = model.child }
+                    ChildBack(model.child, model.writing, model::back) {
+                        RepairScreen(model, secondary, if (model.child) 0.dp else bottomClearance) { nav.popBackStack() }
+                    }
                 }
-                composable(Destination.Transactions.route) {
-                    TransactionsScreen(account, "消费记录" !in dockKeys, bottomClearance) { nav.popBackStack() }
+                composable(prefix + Destination.Transactions.route) {
+                    TransactionsScreen(account, secondary, bottomClearance) { nav.popBackStack() }
                 }
-                composable(Destination.Recharge.route) { page ->
+                composable(prefix + Destination.Recharge.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<RechargeModel>(graph, key = account.account) {
                         RechargeModel(RechargeApi(account)) {
                             if (session.current === account) session.bind(null)
                         }
                     }
-                    RechargeScreen(model, "校园卡充值" !in dockKeys, bottomClearance) { nav.popBackStack() }
+                    RechargeScreen(model, secondary, bottomClearance) { nav.popBackStack() }
                 }
-                composable(Destination.Electricity.route) {
-                    com.campusbox.hunau.feature.electricity.ElectricityScreen(account, "宿舍电费" !in dockKeys, bottomClearance) { nav.popBackStack() }
+                composable(prefix + Destination.Electricity.route) {
+                    com.campusbox.hunau.feature.electricity.ElectricityScreen(account, secondary, bottomClearance) { nav.popBackStack() }
                 }
-                composable(Destination.Water.route) {
-                    com.campusbox.hunau.feature.water.WaterScreen(account, session, showBack = !dockKeys.contains("用水服务")) { nav.popBackStack() }
+                composable(prefix + Destination.Water.route) {
+                    com.campusbox.hunau.feature.water.WaterScreen(account, session, showBack = secondary) { nav.popBackStack() }
                 }
-                composable(Destination.Timetable.route) {
+                composable(prefix + Destination.Timetable.route) {
                     val model = viewModel<TimetableViewModel> { TimetableViewModel(TimetableRepository(context, account.account), AcademicGateway(account)) {
                         if (session.current === account) {
-                            android.widget.Toast.makeText(context, "请重新登录后再次导入课表", android.widget.Toast.LENGTH_LONG).show()
+                            feedback.show("请重新登录后再次导入课表", FeedbackKind.Failure)
                             session.bind(null)
                         }
                     } }
-                    Column(Modifier.fillMaxWidth()) { TimetableScreen(model, bottomClearance, showBack = !dockKeys.contains("课表")) { nav.popBackStack() } }
+                    Column(Modifier.fillMaxWidth()) { TimetableScreen(model, bottomClearance, showBack = secondary) { nav.popBackStack() } }
+                }
                 }
             }
         }
@@ -200,19 +224,28 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
             CampusDock(route, dockItems, nav::selectTab, backdrop, Modifier.align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)))
         }
-    }
-    // Register after NavHost so tab history cannot consume the system back action.
-    BackHandler(enabled = route != null) {
-        if (leave?.child == true) {
-            leave.back()
-        } else if (repair?.child == true) {
-            repair.back()
-        } else if (showDock) {
-            activity?.finish()
-        } else if (!nav.popBackStack(Destination.Profile.route, false)) {
-            nav.selectTab(Destination.Profile)
-        }
+        CampusFeedbackHost(feedback, Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
+            .padding(bottom = if (showDock && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) 96.dp else 0.dp))
     }
 }
 
-
+@Composable
+private fun ChildBack(enabled: Boolean, writing: Boolean, back: () -> Unit, content: @Composable () -> Unit) {
+    var progress by remember { mutableFloatStateOf(0f) }
+    var tracking by remember { mutableStateOf(false) }
+    val animated by animateFloatAsState(progress, tween(if (tracking) 0 else 150), label = "返回进度")
+    PredictiveBackHandler(enabled) { events ->
+        tracking = true
+        try {
+            events.collect { if (!writing) progress = it.progress }
+            if (!writing) back()
+        } finally {
+            tracking = false
+            progress = 0f
+        }
+    }
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        translationX = size.width * .12f * animated
+        alpha = 1f - .45f * animated
+    }) { content() }
+}

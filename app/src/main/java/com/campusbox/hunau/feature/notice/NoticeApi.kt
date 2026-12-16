@@ -99,7 +99,7 @@ internal class NoticeApi(session: CampusSession) : Notices {
         client.newCall(builder.build()).execute().use { response ->
             val location = response.header("Location").orEmpty()
             if (response.code == 401 || location.contains("passport") || location.contains("/login")) throw SessionExpired()
-            if (!response.isSuccessful) throw CampusException("通知服务暂时不可用，请稍后重试")
+            if (!response.isSuccessful) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
             val text = response.body?.string().orEmpty().trim()
             if (text.startsWith("<") && (text.contains("passport2.chaoxing.com") ||
                     text.contains("/login") || text.contains("登录"))) throw SessionExpired()

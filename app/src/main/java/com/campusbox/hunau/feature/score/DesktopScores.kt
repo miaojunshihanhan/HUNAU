@@ -4,7 +4,6 @@ import com.campusbox.hunau.app.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup
-import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 private const val vpn = "https://webvpn.hunau.edu.cn"
@@ -42,7 +41,7 @@ internal class DesktopScores(
                     } else next
                 } else {
                     if (response.code in listOf(401, 403)) throw SessionExpired()
-                    if (!response.isSuccessful) throw IOException("HTTP "+response.code)
+                    if (!response.isSuccessful) throw ServiceHttpError(response.code)
                     return url to response.body!!.string()
                 }
             }
@@ -64,7 +63,7 @@ internal class DesktopScores(
 
     @Synchronized private fun <T> authorizedQuery(query: () -> T): T {
         if (session.loadForRequest(listUrl.toHttpUrl()).any { it.name == "wengine_vpn_ticketwebvpn_hunau_edu_cn" }) {
-            try { return query() } catch (_: SessionExpired) { /* renew below */ }
+            try { return query() } catch (_: SessionExpired) { session.clearDesktopCookies() }
         }
         val entry = visit("$vpn/login").first
         if (entry.encodedPath.endsWith("/cas/login") || entry.encodedPath == "/login") {
@@ -75,16 +74,24 @@ internal class DesktopScores(
         val target = "?service="+encode(service)
         fun home(url: HttpUrl) = url.toString().substringBefore('?').startsWith("$campus/framework/xsMain")
         // A fresh proxy session may not share the portal's CAS cookies.
-        if (!home(visit(proxyCas+target).first) && !home(visit(cas+target).first)) throw SessionExpired()
+        val proxy = try { home(visit(proxyCas+target).first) } catch (_: SessionExpired) { false }
+        if (!proxy && !home(visit(cas+target).first)) throw SessionExpired()
         return query()
     }
 }
 
 internal data class Transcript(val rows: List<Grade>, val summary: Map<String, String>)
 
+internal fun scoreTable(doc: org.jsoup.nodes.Document): org.jsoup.nodes.Element {
+    doc.getElementById("dataList")?.let { return it }
+    if (doc.selectFirst("input[type=password], form#loginForm") != null ||
+        listOf("登录", "会话失效", "会话超时").any { it in doc.text() }) throw SessionExpired()
+    throw IllegalArgumentException("无法识别教务成绩页面")
+}
+
 internal fun parseTranscript(html: String): Transcript {
     val doc = Jsoup.parse(html)
-    val table = doc.getElementById("dataList") ?: throw SessionExpired()
+    val table = scoreTable(doc)
     val lines = table.select("tr")
     val headers = lines.first()?.children()?.map { it.text().replace(Regex("[\\s\\u00a0]+"), "") }.orEmpty()
     require(headers.containsAll(listOf("课程名称", "成绩", "开课学期")))

@@ -1,15 +1,15 @@
 package com.campusbox.hunau.feature.water
 
 import androidx.compose.foundation.layout.*
-import android.util.Log
+import com.campusbox.hunau.feature.payment.loadCardHome
+import com.campusbox.hunau.R
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -55,7 +55,16 @@ private fun responseDetails(response: JSONObject): String {
     }.joinToString("\n")
 }
 private class WaterRejected(val details: String) : Exception()
-internal class WaterModel(private val send: (WaterAction, String) -> JSONObject) : ViewModel() {
+internal fun defaultDevice(bound: List<String>, last: String?): String {
+    val valid = bound.filter { it.matches(Regex("[0-9]{6}")) }
+    return last?.takeIf { it.matches(Regex("[0-9]{6}")) && (valid.isEmpty() || it in valid) }
+        ?: valid.firstOrNull().orEmpty()
+}
+
+internal class WaterModel(
+    private val last: () -> String? = { null },
+    private val save: (String) -> Unit = {},
+    private val send: (WaterAction, String) -> JSONObject) : ViewModel() {
     var devices by mutableStateOf(emptyList<Pair<String,String>>())
         private set
     var selected by mutableStateOf("")
@@ -67,10 +76,15 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
     var message by mutableStateOf("")
         private set
 
+    var details by mutableStateOf("")
+        private set
+    private var edited = false
+    fun consume() { message = "" }
     init { run(WaterAction.ListDevices) }
 
     fun select(code: String) {
         if (!busy && code.length <= 6 && code.all { it in '0'..'9' }) {
+            edited = true
             selected = code
             message = ""
         }
@@ -82,9 +96,12 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
         if (busy || (!query && code.length != 6)) return
         busy = true
         message = ""
+        if (!query) details = ""
         viewModelScope.launch {
             try {
-                val response = withContext(Dispatchers.IO) { send(action, code) }
+                val response = withContext(Dispatchers.IO) {
+                    if (query) readRequest { send(action, code) } else send(action, code)
+                }
                 when (response.get("success")) {
                     false -> throw WaterRejected(responseDetails(response))
                     true -> Unit
@@ -97,15 +114,17 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
                         val row = list!!.getJSONObject(index)
                         row.getString("poscode") to row.optString("posname")
                     }
-                    if (selected.isEmpty()) selected = devices.firstOrNull { it.first.matches(Regex("[0-9]{6}")) }?.first.orEmpty()
-                    if (devices.isEmpty()) message = "暂无绑定设备"
+                    if (!edited && !running) selected = defaultDevice(devices.map { it.first }, last())
                 } else {
                     require(!result.isNull("returncode"))
                     val status = result.getString("returncode").uppercase()
                     val name = devices.firstOrNull { it.first == code }?.second.orEmpty()
                         .ifBlank { result.optString("posname").ifBlank { code } }
                     val success = status == "SUCCESS"
-                    if (success) running = action == WaterAction.Start
+                    if (success) {
+                        running = action == WaterAction.Start
+                        if (running) save(code)
+                    }
                     val outcome = when {
                         success && running -> "开启成功"
                         success -> "结束成功"
@@ -113,16 +132,17 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
                             it.isBlank() || it == "undefined" || it == "null"
                         } ?: "设备正在使用中，请通知小伙伴关水哦"
                     }
-                    message = buildString {
-                        append("$name：$outcome\n结果：$status")
-                        if (!result.isNull("cmdrecno")) append("\n流水号：${result.getString("cmdrecno")}")
-                    }
+                    message = if (success) "$name · $outcome" else "${action.label}失败，$outcome"
+                    details = responseDetails(response)
                 }
             } catch (e: CancellationException) { throw e }
-            catch (e: WaterRejected) { message = ("服务端拒绝了本次${action.label}请求\n" + e.details).trimEnd() }
-            catch (e: java.io.IOException) { message = "请检查网络" }
+            catch (e: WaterRejected) {
+                message = "${action.label}失败，服务端未接受请求"
+                details = e.details
+            }
+            catch (e: java.io.IOException) { message = if (query) "设备查询失败，请检查网络" else "操作结果待确认，请核对设备状态" }
             catch (e: CampusException) { message = e.reason }
-            catch (e: Exception) { message = "服务响应异常，请重试" }
+            catch (e: Exception) { message = if (query) "设备查询失败，请重试" else "操作结果待确认，请核对设备状态" }
             finally { busy = false }
         }
     }
@@ -132,13 +152,13 @@ internal class WaterModel(private val send: (WaterAction, String) -> JSONObject)
 internal fun WaterScreen(session: CampusSession, store: SessionStore, showBack: Boolean, back: () -> Unit) {
     val model = viewModel<WaterModel> {
         val http by lazy { appHttpClientBuilder().cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build() }
-        WaterModel { action, device ->
-            val id = store.savedOpenId(session)
+        WaterModel({ store.local.device(session.account) }, { store.local.saveDevice(session.account, it) }) { action, device ->
+            val id = if (action == WaterAction.ListDevices || session.home == null)
+                requireNotNull(loadCardHome(session).first.queryParameter("openid"))
+            else requireNotNull(session.home?.queryParameter("openid"))
             val request = waterRequest(action, id, device)
-            Log.d("WaterService", "${request.method} ${request.url.host}${request.url.encodedPath} openidSource=local")
             http.newCall(request).execute().use {
-                Log.d("WaterService", "${action.path} HTTP ${it.code} type=${it.body?.contentType()?.let { type -> type.type + "/" + type.subtype }} elapsedMs=${it.receivedResponseAtMillis - it.sentRequestAtMillis}")
-                if (!it.isSuccessful) throw CampusException("校园卡服务返回 HTTP ${it.code}")
+                if (!it.isSuccessful) throw ServiceHttpError(it.code)
                 JSONObject(requireNotNull(it.body).string())
             }
         }
@@ -148,9 +168,11 @@ internal fun WaterScreen(session: CampusSession, store: SessionStore, showBack: 
         if (showBack) CampusBackButton(back)
         CampusHeader("用水服务")
         Column(Modifier.fillMaxWidth().campusGlass().padding(16.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("绑定设备", style = MaterialTheme.typography.titleMedium)
-                CampusGlassButton("刷新", { model.run(WaterAction.ListDevices) }, enabled = !model.busy, compact = true)
+                CampusIconAction("刷新绑定设备", { model.run(WaterAction.ListDevices) }, !model.busy) {
+                    Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(24.dp))
+                }
             }
             model.devices.forEach { (code, name) ->
                 TextButton(enabled = !model.busy && !model.running, onClick = { model.select(code) }) { Text(name) }
@@ -161,6 +183,8 @@ internal fun WaterScreen(session: CampusSession, store: SessionStore, showBack: 
         CampusActionButton(action.label, { model.run(action) }, Modifier.fillMaxWidth(),
             enabled = !model.busy && model.selected.length == 6, destructive = model.running)
         if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (model.message.isNotEmpty()) Text(model.message)
+        OperationResult(model.message, consume = model::consume)
+        if (model.details.isNotBlank()) OperationDetails(model.details)
+        if (!showBack) Spacer(Modifier.height(100.dp))
     }
 }

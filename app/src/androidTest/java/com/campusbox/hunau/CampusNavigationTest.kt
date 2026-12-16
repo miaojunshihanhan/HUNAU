@@ -27,7 +27,8 @@ class CampusNavigationTest {
                 composable(Destination.Card.route) {
                     Button(onClick = { nav.openPage(Destination.Timetable) }) { Text("打开课表") }
                 }
-                composable(Destination.Timetable.route) { Text("课程安排") }
+                composable("more/timetable") { Text("课程安排") }
+                composable(Destination.Timetable.route) { Text("底栏课表") }
             }
         }
         compose.onNodeWithText("打开课表").performClick()
@@ -37,8 +38,8 @@ class CampusNavigationTest {
         compose.runOnIdle {
             nav.selectTab(Destination.Timetable)
             nav.selectTab(Destination.Timetable)
-            assertTrue(nav.popBackStack())
-            assertEquals(Destination.Card.route, nav.currentDestination?.route)
+            assertNull(nav.previousBackStackEntry)
+            assertEquals(Destination.Timetable.route, nav.currentDestination?.route)
         }
     }
 
@@ -63,7 +64,8 @@ class CampusNavigationTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.onNodeWithText("课表页面").assertIsDisplayed()
         compose.onNodeWithText("课表").assertIsSelected()
-        compose.runOnIdle { nav.popBackStack() }
+        compose.runOnIdle { assertNull(nav.previousBackStackEntry) }
+        compose.onNodeWithText("门禁码").performClick()
         compose.onNodeWithText("门禁码").assertIsSelected()
         compose.onNodeWithTag("dock").performTouchInput {
             swipe(percentOffset(.16f, .40f), percentOffset(.50f, .40f), 400)

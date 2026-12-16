@@ -1,7 +1,6 @@
 package com.campusbox.hunau.feature.repair
 
 import android.graphics.ImageDecoder
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
@@ -67,13 +66,8 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
     var creating by remember { mutableStateOf(false) }
     val f = m.form
     val homeState = rememberLazyListState()
-    LaunchedEffect(m.notice) {
-        if (m.notice.isNotBlank()) {
-            Toast.makeText(context,m.notice,Toast.LENGTH_LONG).show()
-            m.notice = ""
-        }
-    }
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp).padding(bottom = clearance)) {
+        OperationResult(m.notice) { m.notice = "" }
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
             if (showBack || m.child) CampusBackButton { if (m.child) m.back() else back() }
             if (m.child) Text(f?.catalog?.title ?: if (m.detail != null) "工单详情" else "后勤报修",

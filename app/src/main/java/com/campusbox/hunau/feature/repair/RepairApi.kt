@@ -31,7 +31,7 @@ internal class RepairApi(private val session: CampusSession, private val holder:
     private fun send(req: Request): JSONObject = http.newCall(req).execute().use { response ->
         val raw = response.body!!.string().trim()
         if (response.code in setOf(401,403) || response.isRedirect || raw.startsWith("<")) throw SessionExpired()
-        if (!response.isSuccessful) throw java.io.IOException()
+        if (!response.isSuccessful) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
         val body = JSONObject(if (raw.startsWith("{")) raw else String(Base64.getDecoder().decode(raw),Charsets.UTF_8))
         if (!body.isNull("error")) {
             val err = body.optJSONObject("error")

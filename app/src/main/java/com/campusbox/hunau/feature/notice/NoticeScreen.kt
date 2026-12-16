@@ -1,7 +1,6 @@
 package com.campusbox.hunau.feature.notice
 
 import android.graphics.ImageDecoder
-import android.widget.Toast
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -142,7 +141,7 @@ private val images by lazy { appHttpClientBuilder().build() }
 @Composable
 private fun ResourceLink(item: Resource) {
     val handler = LocalUriHandler.current
-    val context = LocalContext.current
+    val feedback = com.campusbox.hunau.ui.LocalFeedback.current
     val preview by produceState<ImageBitmap?>(null, item) {
         value = null
         if (item.image && item.url.startsWith("https://")) value = withContext(Dispatchers.IO) {
@@ -160,7 +159,7 @@ private fun ResourceLink(item: Resource) {
     }
     TextButton({
         runCatching { handler.openUri(item.url) }.onFailure {
-            Toast.makeText(context, "无法打开该链接", Toast.LENGTH_SHORT).show()
+            feedback.show("无法打开该链接", com.campusbox.hunau.ui.FeedbackKind.Failure)
         }
     }, Modifier.fillMaxWidth()) {
         preview?.let { Image(it, item.name, Modifier.fillMaxWidth().heightIn(max = 360.dp)) } ?: run {

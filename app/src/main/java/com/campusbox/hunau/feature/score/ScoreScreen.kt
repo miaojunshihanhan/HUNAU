@@ -1,5 +1,8 @@
 package com.campusbox.hunau.feature.score
 
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,8 +35,15 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
     val coursesState = rememberLazyListState()
     val examsState = rememberLazyListState()
     var examDetail by remember { mutableStateOf<LevelExam?>(null) }
-    LaunchedEffect(showExams) {
-        if (showExams && model.exams == null && model.examError == null) model.refreshExams()
+    val owner = LocalLifecycleOwner.current
+    val examTab by rememberUpdatedState(showExams)
+    DisposableEffect(owner, model) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) model.resume(examTab)
+            if (event == Lifecycle.Event.ON_STOP) model.pause()
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer); model.pause() }
     }
     LazyColumn(
         Modifier.fillMaxSize(),
@@ -46,7 +56,14 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
         item {
             CampusRecordTabs(listOf("课程成绩", "等级考试成绩"), if (showExams) 1 else 0, enabled = true) {
                 showExams = it == 1
+                if (showExams) model.resume(true)
             }
+        }
+        model.source(showExams)?.let { source ->
+            item { Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
+        if (!showExams) model.fallback?.let { warning ->
+            item { Text(warning, style = MaterialTheme.typography.bodyMedium) }
         }
         if (showExams) {
             val records = model.exams

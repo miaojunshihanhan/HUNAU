@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.notice
 
+import com.campusbox.hunau.app.readRequest
+
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -65,7 +67,7 @@ internal class NoticeModel(
         error = null
         listJob = viewModelScope.launch {
             try {
-                val page = withContext(io) { api.list(target, start) }
+                val page = withContext(io) { readRequest { api.list(target, start) } }
                 if (!more) seen.clear()
                 seen.add(start)
                 cursor = page.next.takeUnless { it in seen }.orEmpty()
@@ -95,7 +97,7 @@ internal class NoticeModel(
         loadingDetail = true
         detailJob = viewModelScope.launch {
             try {
-                val detail = withContext(io) { api.detail(row) }
+                val detail = withContext(io) { readRequest { api.detail(row) } }
                 selected = detail.copy(read = rows.firstOrNull { it.uuid == row.uuid }?.read ?: detail.read)
                 mark()
             } catch (e: CancellationException) {
