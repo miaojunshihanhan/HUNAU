@@ -21,7 +21,7 @@ internal enum class FeedbackKind(val ink: Color, val symbol: String) {
     Pending(Color(0xFF914B00), "…"), Progress(Color(0xFF245580), "")
 }
 
-internal data class CampusFeedback(val title: String, val kind: FeedbackKind)
+internal class CampusFeedback(val title: String, val kind: FeedbackKind)
 
 internal class FeedbackState {
     var current by mutableStateOf<CampusFeedback?>(null)
@@ -37,7 +37,9 @@ internal fun CampusFeedbackHost(state: FeedbackState, modifier: Modifier = Modif
     val event = state.current ?: return
     val duration = if (event.kind == FeedbackKind.Success) 3000 else 4500
     var progress by remember(event) { mutableFloatStateOf(1f) }
-    val animatedProgress by animateFloatAsState(progress, tween(duration), label = "提示剩余时间")
+    val animatedProgress by key(event) {
+        animateFloatAsState(progress, tween(duration, easing = androidx.compose.animation.core.LinearEasing), label = "提示剩余时间")
+    }
     LaunchedEffect(event) {
         progress = 0f
         delay(duration.toLong())
@@ -69,7 +71,7 @@ private fun FeedbackRow(event: CampusFeedback) {
 }
 
 @Composable
-internal fun OperationResult(message: String, successLabel: String = message, details: String = "",
+internal fun OperationResult(message: String, successLabel: String = message,
                              consume: () -> Unit) {
     if (message.isBlank()) return
     val host = LocalFeedback.current
@@ -82,14 +84,9 @@ internal fun OperationResult(message: String, successLabel: String = message, de
     val title = if (kind == FeedbackKind.Success) successLabel else message
     LaunchedEffect(message) {
         host.show(title, kind)
-        if (kind == FeedbackKind.Success) consume()
-    }
-    if (kind != FeedbackKind.Success) {
-        Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = kind.ink.copy(alpha = .07f)) {
-            FeedbackRow(CampusFeedback(title, kind))
-        }
-    }
-    if (details.isNotBlank()) OperationDetails(details)
+        consume()
+}
+
 }
 
 @Composable
