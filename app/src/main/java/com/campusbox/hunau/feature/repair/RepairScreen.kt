@@ -119,7 +119,7 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
                     .onSizeChanged { actionsHeight = with(density) { it.height.toDp() } }
                     .padding(horizontal = 8.dp, vertical = 8.dp),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (f.draft.isNotBlank() && f.draft != f.submit)
-                        OutlinedButton({ m.submit(true) },Modifier.weight(1f),enabled = !m.busy && !m.uncertain) { Text("保存草稿") }
+                        CampusOutlinedButton({ m.submit(true) },Modifier.weight(1f),enabled = !m.busy && !m.uncertain) { Text("保存草稿") }
                     CampusActionButton("提交报修", { m.submit(false) }, Modifier.weight(1f),
                         enabled = !m.busy && !m.uncertain && !m.dateBlocked && f.submit.isNotBlank())
                 }
@@ -171,7 +171,7 @@ private fun DetailPage(m: RepairModel,d: Detail) {
         item { RepairDetails(m,d) }
         if (d.incomplete) item { TextButton({ m.open(o) },enabled = !m.busy) { Text("部分详情加载失败，点击重试") } }
         items(d.actions) { action ->
-            OutlinedButton({ pending = action },Modifier.fillMaxWidth(),enabled = !m.busy && !m.uncertain) {
+            CampusOutlinedButton({ pending = action },Modifier.fillMaxWidth(),enabled = !m.busy && !m.uncertain) {
                 Text(action.first("display_name","name"))
             }
         }
@@ -209,7 +209,7 @@ private fun Input(m: RepairModel,f: Field) {
                 val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
                     if (uri != null) m.upload(f,context.contentResolver,uri)
                 }
-                if (!f.readonly) OutlinedButton({ picker.launch("image/*") },enabled = enabled) { Text("添加图片") }
+                if (!f.readonly) CampusOutlinedButton({ picker.launch("image/*") },enabled = enabled) { Text("添加图片") }
             }
             f.key == "yyrq" && m.week.isNotEmpty() -> {
                 Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
@@ -236,8 +236,7 @@ private fun Input(m: RepairModel,f: Field) {
                             available -> "可预约"
                             else -> "重试"
                         }
-                        Column(Modifier.campusGlass(16.dp)
-                            .clickable(interactionSource = null, indication = null, enabled = enabled && !pending && !full) { m.pickDay(f,day) }
+                        Column(Modifier.campusGlassChoice(enabled && !pending && !full) { m.pickDay(f,day) }
                             .padding(horizontal = 16.dp,vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(dateText(day.toString(),true).takeLast(5),color = color)
@@ -272,7 +271,7 @@ private fun Input(m: RepairModel,f: Field) {
                 }
             }
             f.choice || f.date -> {
-                Column(Modifier.fillMaxWidth().campusGlass(16.dp).clickable(interactionSource = null, indication = null, enabled = enabled) {
+                Column(Modifier.fillMaxWidth().campusGlassChoice(enabled) {
                     if (f.choice) selecting = true else pickingDate = true
                 }.padding(16.dp)) {
                     Caption(label)

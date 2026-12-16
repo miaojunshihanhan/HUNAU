@@ -70,7 +70,9 @@ internal fun ConfirmPayment(close: () -> Unit, pay: () -> Unit, amount: String) 
 ## 新页面开发约束
 
 - 优先复用公共组件，禁止复制按钮和弹窗样式。新增公共组件时同步更新本文和示例。
-- HUNAUTheme 默认关闭 Material 3 涟漪。仅 CampusGlassButton 在组件内部恢复涟漪，门禁码刷新和所有复用该组件的按钮均生效。自定义 clickable 显式指定 interactionSource = null 和 indication = null。禁止业务层自行添加涟漪。
+- HUNAUTheme 默认关闭 Material 3 涟漪。仅 CampusGlassButton 在组件内部恢复涟漪。自定义 clickable 使用 indication = null，仅需监听按压时传入共享的 interactionSource。禁止业务层自行添加涟漪。
+- 凡有独立外形的按钮（实色、玻璃、描边及筛选按钮）共用 campusButtonPress。按下缩至 96% 并加深内阴影，松手轻微超调回弹，取消时平滑复位。
+- 充值、开关水等主操作使用 `CampusActionButton("充值", confirm)`，自定义配色使用 `CampusFilledButton(onClick = select, colors = colors) { Text("微信支付") }`。描边按钮使用 `CampusOutlinedButton(onClick = save) { Text("保存草稿") }`，玻璃选择项使用 `Modifier.campusGlassChoice(enabled, onClick)`。
 - 禁止随意硬编码字号、颜色和透明度。使用主题样式，特殊图像识别区和状态配色单独验证对比度。
 
 ## 验收清单
@@ -87,3 +89,4 @@ internal fun ConfirmPayment(close: () -> Unit, pay: () -> Unit, amount: String) 
 - 微信支付选中使用 `#1AAD19`，支付宝使用 `#1677FF`。两者均使用明确的选中标识和 48dp 点击目标。
 - 通过 `readRequest` 处理可重复的只读请求。瞬时失败在 400ms、1200ms 后重试。充值、缴费、开关水和提交请求不使用此入口。
 - 持久化通过 `CampusLocalStore`。首次启动在 IO 线程迁移旧偏好，登录会话继续使用 Keystore 加密。课表、用水设备号和电表按账号存放。无归属的旧课表独立保留。
+- 自动发现新版本时，在液态底栏上方显示版本提示条。点击后打开更新说明弹窗，下滑提示条可收起。提示条复用导航的玻璃背景采样，并以弹性位移、轻微形变和低成本折射完成过渡。

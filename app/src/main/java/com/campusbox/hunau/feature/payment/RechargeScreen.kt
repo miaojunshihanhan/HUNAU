@@ -182,7 +182,7 @@ internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: 
             PayMethod.entries.forEach { option ->
                 val active = model.method == option
                 val brand = if (option == PayMethod.WeChat) Color(0xFF1AAD19) else Color(0xFF1677FF)
-                Button({ model.method = option }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = !model.busy,
+                CampusFilledButton({ model.method = option }, Modifier.weight(1f), enabled = !model.busy,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = if (active) brand else if (option == PayMethod.WeChat) Color(0xFFE9F7E9) else Color(0xFFEAF2FF),
                         contentColor = Color(0xFF06130F)),

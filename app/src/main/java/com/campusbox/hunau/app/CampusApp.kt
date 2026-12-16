@@ -35,7 +35,7 @@ internal fun CampusApp() {
     }
     val updates = viewModel<Updates>()
     LaunchedEffect(updates) { updates.check(false) }
-    updates.release?.let { release ->
+    updates.release?.takeIf { updates.showDialog }?.let { release ->
         UpdateDialog(release, dismiss = updates::dismiss, onDisableReminders = {
             updates.setEnabled(false)
             updates.dismiss()

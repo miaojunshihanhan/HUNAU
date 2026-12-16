@@ -55,8 +55,19 @@ internal class Updates(app: Application) : AndroidViewModel(app) {
         private set
     var release by mutableStateOf<Release?>(null)
         private set
+    var showDialog by mutableStateOf(false)
+        private set
+    var noticeDismissed by mutableStateOf(false)
+        private set
+    val showNotice get() = release != null && !showDialog && !noticeDismissed
 
-    fun dismiss() { release = null }
+    fun openRelease() { if (release != null) showDialog = true }
+    fun dismissNotice() { noticeDismissed = true }
+    fun dismiss() {
+        showDialog = false
+        release = null
+        noticeDismissed = false
+    }
     fun setEnabled(value: Boolean) {
         automatic = value
         local.setSetting("automatic", value.toString())
@@ -74,7 +85,11 @@ internal class Updates(app: Application) : AndroidViewModel(app) {
             try {
                 val latest = withContext(Dispatchers.IO) { latestRelease() }
                 if (latest != null && compareVersions(latest.tag, version) > 0) {
-                    if (manual || automatic) release = latest
+                    if (manual || automatic) {
+                        release = latest
+                        showDialog = false
+                        noticeDismissed = false
+                    }
                 } else if (manual) message = if (latest == null) "暂无稳定版本" else "已是最新版本"
             } catch (error: CancellationException) {
                 throw error

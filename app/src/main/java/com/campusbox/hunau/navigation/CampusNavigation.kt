@@ -224,6 +224,15 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
             CampusDock(route, dockItems, nav::selectTab, backdrop, Modifier.align(Alignment.BottomCenter)
                 .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)))
         }
+        if (showDock && updates.showNotice && feedback.current == null &&
+            WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) {
+            val release = updates.release
+            if (release != null) UpdateNotice(release, backdrop,
+                onDismiss = updates::dismissNotice, onOpen = updates::openRelease,
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)
+                        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)))
+        }
         CampusFeedbackHost(feedback, Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
             .padding(bottom = if (showDock && WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current) == 0) 96.dp else 0.dp))
     }

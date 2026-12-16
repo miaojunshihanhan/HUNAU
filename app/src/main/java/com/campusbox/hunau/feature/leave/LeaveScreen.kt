@@ -108,18 +108,18 @@ internal fun LeaveScreen(m: LeaveModel, showBack: Boolean, clearance: Dp, back: 
                     }
                 }
                 if (row.canEdit) item {
-                    OutlinedButton(m::edit, Modifier.fillMaxWidth(), enabled = !m.busy) { Text("修改申请") }
+                    CampusOutlinedButton(m::edit, Modifier.fillMaxWidth(), enabled = !m.busy) { Text("修改申请") }
                 }
                 if (row.canCancel) item {
                     CampusActionButton("撤销申请", { confirm = true }, Modifier.fillMaxWidth(),
                         enabled = !m.busy, destructive = true)
                 } else if (row.reportUrl != null) {
                     item {
-                        OutlinedButton({ m.download(context.applicationContext.contentResolver) },
+                        CampusOutlinedButton({ m.download(context.applicationContext.contentResolver) },
                             Modifier.fillMaxWidth(), enabled = !m.busy) { Text("下载PDF请假条") }
                     }
                     item {
-                        OutlinedButton({ m.saveImages(context.applicationContext) },
+                        CampusOutlinedButton({ m.saveImages(context.applicationContext) },
                             Modifier.fillMaxWidth(), enabled = !m.busy) { Text("保存请假条图片") }
                     }
                 }
@@ -166,8 +166,7 @@ private fun FormSection(title: String, content: @Composable ColumnScope.() -> Un
 private fun SelectionRow(label: String, value: String, enabled: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
-        Modifier.fillMaxWidth().campusGlass(16.dp)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+        Modifier.fillMaxWidth().campusGlassChoice(enabled, onClick)
             .heightIn(min = 52.dp).padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {

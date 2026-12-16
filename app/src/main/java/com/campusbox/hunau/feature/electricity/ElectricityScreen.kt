@@ -5,6 +5,7 @@ import com.campusbox.hunau.app.readRequest
 import com.campusbox.hunau.app.CampusLocalStore
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.rememberScrollState
@@ -242,8 +243,13 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
                 val variants = m.catalog.filter { campus(it) == campus(r.area) && usage(it) != null }.distinct()
                 if (variants.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     variants.forEach { target ->
-                        FilterChip(selected = target == r.area, enabled = !m.busy,
-                            onClick = { m.switchMeter(target) }, label = { Text(usage(target).orEmpty()) })
+                        val source = remember(target) { MutableInteractionSource() }
+                        CampusPressTarget {
+                            FilterChip(selected = target == r.area, enabled = !m.busy,
+                                interactionSource = source,
+                                modifier = Modifier.campusButtonPress(source, FilterChipDefaults.shape),
+                                onClick = { m.switchMeter(target) }, label = { Text(usage(target).orEmpty()) })
+                        }
                     }
                 } else usage(r.area)?.let { Text(it) }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
