@@ -187,6 +187,10 @@ internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: 
                         containerColor = if (active) brand else if (option == PayMethod.WeChat) Color(0xFFE9F7E9) else Color(0xFFEAF2FF),
                         contentColor = Color(0xFF06130F)),
                     contentPadding = PaddingValues(8.dp)) {
+                    val logo = if (option == PayMethod.WeChat) R.drawable.ic_recharge_wcpay else R.drawable.ic_recharge_alipay
+                    Icon(painterResource(logo), null, Modifier.size(20.dp),
+                        tint = if (active) Color.White else Color.Unspecified)
+                    Spacer(Modifier.width(6.dp))
                     Text(option.label, color = if (active) Color.White else Color(0xFF06130F),
                         style = MaterialTheme.typography.labelLarge)
                 }
