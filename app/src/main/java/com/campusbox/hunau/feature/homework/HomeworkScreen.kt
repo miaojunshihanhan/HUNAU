@@ -153,10 +153,13 @@ internal fun HomeworkScreen(account: CampusSession, lifecycle: Lifecycle, second
             if (row == null) {
                 if (!busy) Text("暂时找不到这项作业")
             } else HomeworkDetails(row,now) {
-                val intent = Intent(Intent.ACTION_VIEW,Uri.parse(row.url))
-                try { ctx.startActivity(Intent(intent).setPackage("com.chaoxing.mobile")) }
-                catch (_: ActivityNotFoundException) {
-                    runCatching { ctx.startActivity(intent) }.onFailure { message = "无法打开学习通链接" }
+                val pkg = "com.chaoxing.mobile"
+                val link = Intent(Intent.ACTION_VIEW, Uri.parse(row.url)).setPackage(pkg)
+                runCatching { ctx.startActivity(link) }.onFailure {
+                    val launch = ctx.packageManager.getLaunchIntentForPackage(pkg)
+                    if (launch == null || runCatching { ctx.startActivity(launch) }.isFailure) {
+                        message = "无法打开学习通，请检查是否已安装并启用"
+                    }
                 }
             }
         } else PullToRefreshBox(busy,::refresh,Modifier.fillMaxSize()) {

@@ -1,6 +1,9 @@
 package com.campusbox.hunau.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.material3.Icon
+import androidx.compose.ui.res.painterResource
+import com.campusbox.hunau.R
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -16,4 +19,11 @@ internal fun CampusIconAction(label: String, onClick: () -> Unit, enabled: Boole
     Box(Modifier.size(48.dp).alpha(if (enabled) 1f else 0.38f)
         .clickable(interactionSource = null, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label }, contentAlignment = Alignment.Center) { content() }
+}
+
+@Composable
+internal fun CampusRefreshAction(label: String, onClick: () -> Unit, enabled: Boolean = true) {
+    CampusIconAction(label, onClick, enabled) {
+        Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(22.dp))
+    }
 }

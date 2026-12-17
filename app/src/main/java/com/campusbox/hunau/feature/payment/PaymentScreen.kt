@@ -35,8 +35,8 @@ internal fun PaymentScreen(state: CardState, onRefresh: () -> Unit, bottomCleara
             }
         }
         if (error) Text("请检查网络后重试。", style = MaterialTheme.typography.bodyMedium)
-        CampusGlassButton(if (error) "重新加载" else "刷新门禁码", onRefresh,
-            Modifier.fillMaxWidth(), enabled = current != null || error)
+        if (error) CampusRefreshAction("刷新门禁码", onRefresh)
+        else CampusGlassButton("刷新门禁码", onRefresh, Modifier.fillMaxWidth(), enabled = current != null)
 
     }
 }

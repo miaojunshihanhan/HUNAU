@@ -83,7 +83,7 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
         if (m.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (m.error.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
             Text(m.error,Modifier.weight(1f).padding(vertical = 8.dp),color = MaterialTheme.colorScheme.error)
-            if (m.retryable) TextButton(m::retry) { Text("重试") }
+            if (m.child && m.retryable) CampusRefreshAction("刷新报修信息", m::retry, !m.busy)
         }
         when {
             !m.child -> LazyColumn(Modifier.weight(1f),state = homeState,
@@ -169,7 +169,10 @@ private fun DetailPage(m: RepairModel,d: Detail) {
     var pending by remember(d) { mutableStateOf<JSONObject?>(null) }
     LazyColumn(contentPadding = PaddingValues(vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { RepairDetails(m,d) }
-        if (d.incomplete) item { TextButton({ m.open(o) },enabled = !m.busy) { Text("部分详情加载失败，点击重试") } }
+        if (d.incomplete) item {
+            Text("部分详情加载失败")
+            CampusRefreshAction("刷新工单详情", { m.open(o) }, !m.busy)
+        }
         items(d.actions) { action ->
             CampusOutlinedButton({ pending = action },Modifier.fillMaxWidth(),enabled = !m.busy && !m.uncertain) {
                 Text(action.first("display_name","name"))
@@ -234,9 +237,9 @@ private fun Input(m: RepairModel,f: Field) {
                             pending -> "查询中"
                             full -> "已满"
                             available -> "可预约"
-                            else -> "重试"
+                            else -> "查询失败"
                         }
-                        Column(Modifier.campusGlassChoice(enabled && !pending && !full) { m.pickDay(f,day) }
+                        Column(Modifier.campusGlassChoice(enabled && !pending && available) { m.pickDay(f,day) }
                             .padding(horizontal = 16.dp,vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally) {
                             Text(dateText(day.toString(),true).takeLast(5),color = color)
@@ -341,7 +344,10 @@ private fun Choices(m: RepairModel,f: Field,close: () -> Unit) {
             if (!f.project && !f.slot && (query.isNotEmpty() || (choices?.size ?: 0) > 8 || f.building)) CampusTextField(query,{ query = it },"搜索")
             if (!f.required) TextButton({ m.change(f,""); close() }) { Text("清除选择") }
             when {
-                failure.isNotEmpty() -> TextButton({ attempt++ }) { Text("$failure，点击重试") }
+                failure.isNotEmpty() -> {
+                    Text(failure)
+                    CampusRefreshAction("刷新选项", { attempt++ })
+                }
                 choices == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 choices.isNullOrEmpty() -> Text(if (f.slot) "未获取到时段，请重新选择日期" else "没有找到匹配项",Modifier.padding(16.dp))
                 else -> LazyColumn(Modifier.heightIn(max = 360.dp)) {
@@ -385,7 +391,7 @@ private fun Attachment(m: RepairModel,file: JSONObject,field: Field?) {
         }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 bitmap?.let { Image(it,name,Modifier.fillMaxWidth().weight(1f,false)) }
-                    ?: TextButton({ attempt++ }) { Text("加载图片 · 点击重试") }
+                    ?: CampusRefreshAction("刷新图片", { attempt++ })
                 TextButton({ preview = false }) { Text("关闭") }
             }
     }

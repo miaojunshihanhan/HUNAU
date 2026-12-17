@@ -30,7 +30,10 @@ internal fun CampusApp() {
     if (session == null) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             if (loaded == null) CircularProgressIndicator()
-            else TextButton({ retry++ }) { Text("本地数据暂时无法读取，点击重试") }
+            else Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("本地数据暂时无法读取")
+                CampusRefreshAction("刷新本地数据", { retry++ })
+            }
         }
         return
     }

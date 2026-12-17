@@ -37,6 +37,11 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
     var examDetail by remember { mutableStateOf<LevelExam?>(null) }
     val owner = LocalLifecycleOwner.current
     val examTab by rememberUpdatedState(showExams)
+    val feedback = LocalFeedback.current
+    if (model.desktopWarning) LaunchedEffect(model) {
+        feedback.show("电脑端教务暂不可用，如需查询详细信息，请稍后重新进入应用查询", FeedbackKind.Failure)
+        model.dismissWarning()
+    }
     DisposableEffect(owner, model) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) model.resume(examTab)
@@ -62,9 +67,6 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
         model.source(showExams)?.let { source ->
             item { Text(source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        if (!showExams) model.fallback?.let { warning ->
-            item { Text(warning, style = MaterialTheme.typography.bodyMedium) }
-        }
         if (showExams) {
             val records = model.exams
             item {
@@ -78,8 +80,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
             }
             if (model.examBusy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             model.examError?.let { message ->
-                item { CampusStatusText(message, MaterialTheme.colorScheme.error) }
-                item { CampusGlassButton("重试", model::refreshExams) }
+                if (records.isNullOrEmpty()) item { CampusStatusText(message, MaterialTheme.colorScheme.error) }
             }
             if (records?.isEmpty() == true && model.examError == null && !model.examBusy) {
                 item { Text("暂无等级考试成绩", Modifier.fillMaxWidth().padding(vertical = 32.dp),
@@ -125,8 +126,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
             }
         }
         model.error?.let { message ->
-            item { CampusStatusText(message, MaterialTheme.colorScheme.error) }
-            item { CampusGlassButton("重试", model::refresh) }
+            if (model.transcript == null) item { CampusStatusText(message, MaterialTheme.colorScheme.error) }
         }
         if (!model.busy && model.error == null && grades.isNullOrEmpty()) {
             item {

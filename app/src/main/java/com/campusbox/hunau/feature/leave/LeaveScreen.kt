@@ -54,7 +54,7 @@ internal fun LeaveScreen(m: LeaveModel, showBack: Boolean, clearance: Dp, back: 
         if (m.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if (m.error.isNotBlank()) Row(Modifier.heightIn(max = 112.dp),verticalAlignment = Alignment.CenterVertically) {
             Text(m.error,Modifier.weight(1f).verticalScroll(rememberScrollState()),color = MaterialTheme.colorScheme.error)
-            m.retry?.let { TextButton(it) { Text("重试") } }
+            if (m.child) m.retry?.let { CampusRefreshAction("刷新请假信息", it, !m.busy) }
         }
         if (!m.child) {
             if (!m.hasLoadedList && m.busy) return@Column

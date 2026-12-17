@@ -110,8 +110,9 @@ internal class ScoreModel(
         private set
     var lastExam by mutableLongStateOf(0L)
         private set
-    var fallback by mutableStateOf<String?>(null)
+    var desktopWarning by mutableStateOf(false)
         private set
+    fun dismissWarning() { desktopWarning = false }
 
     fun source(exam: Boolean): String? {
         val time = if (exam) lastExam else lastDesktop
@@ -122,8 +123,8 @@ internal class ScoreModel(
 
     fun resume(exam: Boolean) {
         fun stale(time: Long) = time == 0L || now() - time !in 0L until 600_000L
-        if (!busy && stale(if (desktop == null) lastCourse else lastDesktop)) refresh()
-        if (exam && !examBusy && stale(lastExam)) refreshExams()
+        if (!busy && (error != null || stale(if (desktop == null) lastCourse else lastDesktop))) refresh()
+        if (exam && !examBusy && (examError != null || stale(lastExam))) refreshExams()
     }
 
     fun pause() {
@@ -139,12 +140,13 @@ internal class ScoreModel(
         examError = null
         examJob = viewModelScope.launch {
             try {
-                exams = withContext(io) { readRequest { requireNotNull(loadExams).invoke() } }
+                exams = withContext(io) { requireNotNull(loadExams).invoke() }
                 lastExam = now()
                 onAuthorized()
             } catch (e: Exception) {
                 ensureActive()
                 examError = e.reason()
+                desktopWarning = true
             } finally {
                 if (isActive) examBusy = false
             }
@@ -167,7 +169,7 @@ internal class ScoreModel(
     var error by mutableStateOf<String?>(null)
         private set
 
-
+    init { refresh() }
 
     fun select(term: Semester) {
         job?.cancel()
@@ -188,11 +190,11 @@ internal class ScoreModel(
             try {
                 if (tryDesktop && desktop != null) {
                     val result = try {
-                        withContext(io) { readRequest { desktop() } }
+                        withContext(io) { desktop() }
                     } catch (e: Exception) {
                         ensureActive()
+                        desktopWarning = true
                         if (transcript != null) throw e
-                        fallback = "电脑端暂不可用 · " + e.reason()
                         null
                     }
                     if (result != null) {
@@ -206,18 +208,17 @@ internal class ScoreModel(
                         selected = terms.firstOrNull { it.id == previous } ?: terms.first()
                         grades = cache[selected!!.id]
                         lastDesktop = now()
-                        fallback = null
                         transcript = result
                         onAuthorized()
                         return@launch
                     }
                 }
                 if (selected == null) {
-                    terms = withContext(io) { readRequest { api.semesters() } }
+                    terms = withContext(io) { api.semesters() }
                     selected = terms.firstOrNull { it.current } ?: terms.firstOrNull()
                 }
                 val term = selected ?: return@launch
-                val result = withContext(io) { readRequest { api.grades(term.id) } }
+                val result = withContext(io) { api.grades(term.id) }
                 cache[term.id] = result
                 grades = result
                 lastCourse = now()

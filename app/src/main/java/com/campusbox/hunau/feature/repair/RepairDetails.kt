@@ -276,7 +276,7 @@ private fun Picture(m: RepairModel,file: Media,full: Boolean) {
                 translationX = offset.x
                 translationY = offset.y
             },contentScale = if (full) ContentScale.Fit else ContentScale.Crop)
-        } else if (failed) TextButton({ attempt++ }) { Text("重试",color = if (full) Color.White else MaterialTheme.colorScheme.primary) }
+        } else if (failed) CampusRefreshAction("刷新图片", { attempt++ })
         else CircularProgressIndicator(Modifier.size(24.dp))
     }
 }

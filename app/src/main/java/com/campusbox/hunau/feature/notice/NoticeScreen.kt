@@ -43,6 +43,7 @@ internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean, 
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showBack) CampusBackButton(back)
             Text("学习通知", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            CampusRefreshAction("刷新学习通知", { if (model.error != null) model.retry() else model.load() }, !model.busy)
         }
         CampusRecordTabs(listOf("全部通知", "未读", "已读"), model.filter, true) {
             model.filter = it
@@ -58,7 +59,6 @@ internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean, 
                             model.busy -> if (!model.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
                             model.error != null -> {
                                 Text(model.error.orEmpty(), color = MaterialTheme.colorScheme.error)
-                                TextButton(model::retry) { Text("重试") }
                             }
                             else -> {
                                 if (visible.isEmpty()) Text(if (model.hasMore) "已加载的通知中没有匹配项" else "暂无符合条件的通知",
@@ -118,7 +118,7 @@ private fun NoticeDialog(model: NoticeModel, row: Notice) {
                     model.loadingDetail -> LinearProgressIndicator(Modifier.fillMaxWidth())
                     model.detailError != null -> {
                         Text(model.detailError.orEmpty(), color = colors.error)
-                        TextButton({ model.open(row) }) { Text("重新加载") }
+                        CampusRefreshAction("刷新通知详情", { model.open(row) })
                     }
                     else -> {
                         if (row.body.isNotBlank()) CampusSection("通知正文") {
@@ -127,7 +127,10 @@ private fun NoticeDialog(model: NoticeModel, row: Notice) {
                         if (row.resources.isNotEmpty()) CampusSection("相关附件与链接") {
                             row.resources.forEach { ResourceLink(it) }
                         } else if (row.body.isBlank()) Text("暂无正文")
-                        if (model.readError) TextButton(model::mark) { Text("已读同步失败，点击重试") }
+                        if (model.readError) {
+                            Text("已读同步失败", color = colors.error)
+                            CampusRefreshAction("同步已读状态", model::mark)
+                        }
                     }
                 }
                 TextButton(model::close, Modifier.fillMaxWidth()) { Text("关闭") }

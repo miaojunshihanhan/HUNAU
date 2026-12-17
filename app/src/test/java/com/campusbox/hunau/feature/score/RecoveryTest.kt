@@ -10,6 +10,31 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecoveryTest {
+    @Test fun retriesDesktopAfterMobileFallbackOnReentry() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            var attempts = 0
+            val api = org.mockito.Mockito.mock(ScoreApi::class.java)
+            org.mockito.Mockito.doReturn(listOf(Semester("1", "第一学期", true))).`when`(api).semesters()
+            val grade = Grade("数学", "90", null, null, null, null, null)
+            org.mockito.Mockito.doReturn(listOf(grade)).`when`(api).grades("1")
+            val detailed = Transcript(emptyList(), mapOf("所修门数" to "0"))
+            val model = ScoreModel(api, desktop = {
+                if (++attempts == 1) throw SessionExpired()
+                detailed
+            }, io = dispatcher)
+            advanceUntilIdle()
+            assertEquals("90", model.grades?.single()?.score)
+            assertNull(model.transcript)
+            model.pause()
+            model.resume(false)
+            advanceUntilIdle()
+            assertSame(detailed, model.transcript)
+            assertEquals(2, attempts)
+        } finally { Dispatchers.resetMain() }
+    }
+
     @Test fun retryOnlyTransientReads() = runTest {
         val calls = mutableListOf<Long>()
         val value = readRequest {
@@ -48,13 +73,13 @@ class RecoveryTest {
             offline = true
             model.resume(false)
             advanceUntilIdle()
-            assertEquals(4,calls)
+            assertEquals(2,calls)
             assertSame(original, model.transcript)
             assertNotNull(model.error)
             offline = false
             model.refresh()
             advanceUntilIdle()
-            assertEquals(5,calls)
+            assertEquals(3,calls)
             assertNull(model.error)
             assertEquals(currentTime + 1, model.lastDesktop)
             assertEquals(original, model.transcript)
