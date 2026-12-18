@@ -1,14 +1,22 @@
 # HUNAU
 
-当前源码版本为 **v1.4（构建号 5）**，共支持 10 项校园服务。
+当前源码版本为 **v1.5（构建号 6）**，共支持 10 项校园服务。
 
 HUNAU 是面向湖南农业大学学生的非官方 Android 校园工具。登录后可以出示门禁码、查课表、成绩和学习通知、提交请假申请，也能给校园卡充值、查消费记录、用热水、缴电费和报修。
 
-[下载最新稳定版](https://github.com/miaojunshihanhan/HUNAU/releases/latest) · [首次登录](#首次登录) · [查看许可证](LICENSE)
+[下载 HUNAU v1.5](index.html) · [首次登录](#首次登录) · [查看许可证](LICENSE)
 
 ## 安装
 
-支持 **Android 12 及以上版本**。打开[最新稳定版](https://github.com/miaojunshihanhan/HUNAU/releases/latest)，展开 **Assets**，下载 `.apk` 文件并在手机上打开安装。
+支持 **Android 12 及以上版本**。请打开[下载页面](index.html)，查看安装包大小、SHA-256 校验值和当前可用下载地址。下载 `.apk` 文件后在手机上打开，按系统提示完成安装。
+
+当前 v1.5 安装包信息如下。
+
+- 文件名：`HUNAU-release-ver1.5.apk`
+- 版本：v1.5（versionCode 6）
+- 大小：6,941,068 字节（约 6.62 MiB）
+- SHA-256：`4c811fac3d1f87168eb47d2a917b659febad0df3f6c39d184394e955964a24c0`
+- 下载地址：[Cloudflare R2 首选地址](https://pub-fa8bbfa567f84511852b04303cdd9540.r2.dev/HUNAU_releases/HUNAU-release-ver1.5.apk) · [GitHub 官方地址](https://github.com/miaojunshihanhan/HUNAU/releases/download/v1.5/HUNAU-release-ver1.5.apk)
 
 
 ## 首次登录
