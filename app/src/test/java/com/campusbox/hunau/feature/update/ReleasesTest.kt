@@ -11,11 +11,9 @@ class ReleasesTest {
         assertTrue(runCatching { compareVersions("preview", "1.0") }.isFailure)
     }
 
-    @Test fun buildsSixDistinctMirrorsAndKeepsOfficialAssetLast() {
-        val apk = "$REPO/releases/download/v1.0/app-release.apk"
+    @Test fun usesOnlyR2DownloadRoute() {
+        val apk = "https://download.example.com/HUNAU_releases/HUNAU-release-ver1.5.apk"
         val routes = downloadRoutes(apk)
-        assertEquals(7, routes.distinctBy { it.second }.size)
-        assertTrue(routes.dropLast(1).all { it.second.endsWith("/$apk") })
-        assertEquals(apk, routes.last().second)
+        assertEquals(listOf("Cloudflare R2" to apk), routes)
     }
 }

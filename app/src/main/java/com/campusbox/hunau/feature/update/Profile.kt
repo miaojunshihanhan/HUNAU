@@ -10,6 +10,12 @@ import androidx.compose.ui.unit.sp
 import com.campusbox.hunau.R
 import com.campusbox.hunau.feature.payment.CardHolder
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import androidx.core.content.FileProvider
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 import android.widget.TextView
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
@@ -68,6 +74,7 @@ internal class Updates(app: Application) : AndroidViewModel(app) {
         release = null
         noticeDismissed = false
     }
+    fun consumeMessage() { message = "" }
     fun setEnabled(value: Boolean) {
         automatic = value
         local.setSetting("automatic", value.toString())
@@ -87,7 +94,8 @@ internal class Updates(app: Application) : AndroidViewModel(app) {
                 if (latest != null && compareVersions(latest.tag, version) > 0) {
                     if (manual || automatic) {
                         release = latest
-                        showDialog = false
+                        // 手动检查直接打开更新详情，自动检查才显示底部提醒动画。
+                        showDialog = manual
                         noticeDismissed = false
                     }
                 } else if (manual) message = if (latest == null) "暂无稳定版本" else "已是最新版本"
@@ -113,6 +121,15 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
                      openRepair: () -> Unit, openLeave: () -> Unit, openScore: () -> Unit, openNotices: () -> Unit, openHomework: () -> Unit,
                      dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
     val handler = LocalUriHandler.current
+    val feedback = LocalFeedback.current
+    LaunchedEffect(model.message) {
+        val message = model.message
+        if (message.isNotEmpty()) {
+            val kind = if (message.contains("最新") || message.contains("暂无稳定版本")) FeedbackKind.Success else FeedbackKind.Failure
+            feedback.show(message, kind)
+            model.consumeMessage()
+        }
+    }
     var expanded by rememberSaveable { mutableStateOf(false) }
     var openError by remember { mutableStateOf(false) }
     val transition = updateTransition(expanded, label = "设置展开")
@@ -177,10 +194,6 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
                     SettingRow(R.drawable.ic_refresh, if (model.checking) "正在检查…" else "立即检查更新", { model.check(true) }) {
                         Text(model.version, style = MaterialTheme.typography.labelLarge)
                     }
-                    if (model.message.isNotEmpty()) {
-                        Text(model.message)
-                        TextButton(onClick = { openError = runCatching { handler.openUri("$REPO/releases") }.isFailure }) { Text("查看发布页") }
-                    }
                     SettingRow(R.drawable.ic_logout, "退出登录", logout)
                     SettingRow(R.drawable.ic_github, "GitHub 开源链接", {
                         openError = runCatching { handler.openUri(REPO) }.isFailure
@@ -226,21 +239,95 @@ private fun SettingRow(icon: Int, title: String, click: () -> Unit, accessory: @
 
 @Composable
 internal fun UpdateDialog(release: Release, dismiss: () -> Unit, onDisableReminders: () -> Unit) {
-    val routes = release.apk?.let(::downloadRoutes).orEmpty()
-    var expanded by rememberSaveable { mutableStateOf(false) }
+    val apkUrl = release.apk
     var status by remember { mutableStateOf("") }
-    var probing by remember { mutableStateOf(false) }
+    var downloading by remember { mutableStateOf(false) }
+    var downloadedApk by remember { mutableStateOf<File?>(null) }
+    var installReady by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableFloatStateOf(0f) }
     val scope = rememberCoroutineScope()
-    val handler = LocalUriHandler.current
-    fun open(url: String) {
-        status = if (runCatching { handler.openUri(url) }.isFailure) "无法打开浏览器" else ""
+    val context = LocalContext.current
+    val apkFile = remember(release.tag) {
+        File(context.cacheDir, "HUNAU-update-${release.tag.removePrefix("v").replace(Regex("[^A-Za-z0-9._-]"), "_")}.apk")
+    }
+    LaunchedEffect(apkFile) {
+        if (apkFile.isFile && apkFile.length() > 0L) {
+            downloadedApk = apkFile
+            downloadProgress = 1f
+            installReady = true
+            status = "安装包已下载，可以安装更新"
+        }
+    }
+    fun downloadAndInstall(url: String) {
+        if (downloading) return
+        downloading = true
+        installReady = false
+        downloadedApk = null
+        downloadProgress = 0f
+        status = "正在准备下载"
+        scope.launch {
+            try {
+                val apk = withContext(Dispatchers.IO) {
+                    val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 10_000
+                        readTimeout = 30_000
+                        requestMethod = "GET"
+                    }
+                    try {
+                        if (connection.responseCode !in 200..299) error("HTTP ${connection.responseCode}")
+                        val file = apkFile
+                        val total = connection.contentLengthLong
+                        connection.inputStream.use { input ->
+                            file.outputStream().use { output ->
+                                val buffer = ByteArray(32 * 1024)
+                                var downloaded = 0L
+                                while (true) {
+                                    val count = input.read(buffer)
+                                    if (count < 0) break
+                                    output.write(buffer, 0, count)
+                                    downloaded += count
+                                    if (total > 0) withContext(Dispatchers.Main) {
+                                        downloadProgress = downloaded.toFloat() / total
+                                        status = "正在下载 ${(downloadProgress * 100).toInt()}%"
+                                    }
+                                }
+                            }
+                        }
+                        file
+                    } finally { connection.disconnect() }
+                }
+                downloadedApk = apk
+                installReady = true
+                downloadProgress = 1f
+                status = "下载完成，请安装更新"
+            } catch (error: Exception) {
+                apkFile.delete()
+                downloadedApk = null
+                installReady = false
+                status = "下载失败：${error.message ?: "网络错误"}"
+            } finally { downloading = false }
+        }
+    }
+    fun installDownloadedApk() {
+        val apk = downloadedApk ?: return
+        val uri: Uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", apk)
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK
+        val installIntent = Intent(Intent.ACTION_INSTALL_PACKAGE).apply {
+            setDataAndType(uri, "application/vnd.android.package-archive")
+            addFlags(flags)
+            putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+        }
+        runCatching {
+            val resolver = context.packageManager
+            if (installIntent.resolveActivity(resolver) == null) error("系统没有可用的安装程序")
+            context.startActivity(installIntent)
+        }.onFailure { error -> status = "无法打开安装程序：${error.message ?: "请稍后重试"}" }
     }
     CampusGlassAlertDialog(onDismissRequest = dismiss, title = { Text("发现新版本 ${release.tag}") },
         text = { Column {
             if (release.notes.isBlank()) {
                 Text("此版本未提供更新说明。")
             } else {
-                val context = LocalContext.current
                 val renderer = remember(context) { Markwon.create(context) }
                 val markdown = remember(renderer, release.notes) { renderer.toMarkdown(release.notes) }
                 val textColor = MaterialTheme.colorScheme.onSurfaceVariant.toArgb()
@@ -258,36 +345,23 @@ internal fun UpdateDialog(release: Release, dismiss: () -> Unit, onDisableRemind
                     }
                 )
             }
-            if (routes.isEmpty()) Text("此版本暂无通用 APK")
+            if (apkUrl == null) Text("此版本暂无可用 APK")
             if (status.isNotEmpty()) Text(status)
-            if (routes.isNotEmpty()) TextButton(onClick = { expanded = !expanded }) { Text("备用下载") }
-            if (expanded) routes.forEach { (name, url) ->
-                TextButton(onClick = { open(url) }, enabled = !probing) { Text(name) }
+            if (downloading) {
+                LinearProgressIndicator(progress = { downloadProgress }, Modifier.fillMaxWidth())
+                Text("${(downloadProgress * 100).toInt()}%", style = MaterialTheme.typography.labelLarge)
             }
-            TextButton(onClick = { open("$REPO/releases/latest") }) { Text("查看发布页") }
         } },
         dismissButton = {
-            Row {
+            if (!downloading && !installReady) Row {
                 TextButton(onClick = onDisableReminders) { Text("不再提醒") }
                 TextButton(onClick = dismiss) { Text("关闭") }
             }
         },
         confirmButton = {
-            if (routes.isNotEmpty()) TextButton(enabled = !probing, onClick = {
-                probing = true
-                scope.launch {
-                    try {
-                        for ((name, url) in routes) {
-                            status = "正在连接 $name"
-                            if (withContext(Dispatchers.IO) { reachableApk(url) }) {
-                                open(url)
-                                return@launch
-                            }
-                        }
-                        expanded = true
-                        status = "线路暂不可用，可手动选择或前往发布页。"
-                    } finally { probing = false }
-                }
-            }) { Text(if (probing) "正在选择线路…" else "下载更新") }
+            when {
+                installReady -> TextButton(onClick = ::installDownloadedApk) { Text("安装更新") }
+                apkUrl != null && !downloading -> TextButton(onClick = { downloadAndInstall(apkUrl) }) { Text("下载更新") }
+            }
         })
 }
