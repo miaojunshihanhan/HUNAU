@@ -148,13 +148,26 @@ internal class RepairApi(private val session: CampusSession, private val holder:
         val local = m.opt("options").rows().ifEmpty { m.opt("items").rows() }
         val filter = obj("query" to query)
         val criteria = arr()
+        val filterParkLocally = field.parkBuilding && parent.isNotBlank() &&
+            m.first("parentAttribute") in listOf("", "quyu")
         if (field.facility) {
             val filters = facilityFilters(project, parent)
             if (filters.isEmpty()) return emptyList()
             filters.forEach { (key, value) -> criteria.put(condition(key,"eq",value)) }
-        } else if (!field.slot && parent.isNotBlank()) {
-            val attribute = if (field.building) "quyu" else m.first("parentAttribute").ifBlank { field.parent }
+        } else if (!field.slot && parent.isNotBlank() && !filterParkLocally) {
+            val attribute = m.first("parentAttribute").ifBlank { if (field.building) "quyu" else field.parent }
             criteria.put(condition(attribute,"eq",parent))
+        }
+        fun pages(fetch: (Int) -> List<JSONObject>): List<JSONObject> {
+            val rows = fetch(1).toMutableList()
+            if (!filterParkLocally || rows.size < 100) return rows
+            val seen = rows.mapTo(mutableSetOf()) { it.toString() }
+            var page = 2
+            while (true) {
+                val batch = fetch(page++)
+                if (!rows.addAll(batch.filter { seen.add(it.toString()) }) || batch.size < 100) break
+            }
+            return rows
         }
         val items = when {
             local.isNotEmpty() && !field.facility -> local.filter { field.building || field.slot || parent.isBlank() || it.first("parent","parentId") in listOf("",parent) }
@@ -168,27 +181,28 @@ internal class RepairApi(private val session: CampusSession, private val holder:
             type.isBlank() -> throw CampusException("平台未提供可选项")
             reference -> {
                 if (criteria.length() > 0) filter.put("attribute",obj("and" to criteria))
-                val params = arr(type,obj("pageSize" to 100,"pageIndex" to 1,"orders" to sort("display_name"),"filter" to filter))
-                try { rpc("/v2/cmdb/ci/page",params).rows() }
+                fun params(page: Int) = arr(type,obj("pageSize" to 100,"pageIndex" to page,"orders" to sort("display_name"),"filter" to filter))
+                try { pages { rpc("/v2/cmdb/ci/page",params(it)).rows() } }
                 catch (e: CampusException) {
                     if (e is SessionExpired) throw e
-                    rpc("/v2/cmdb/ci/list",params).rows()
+                    pages { rpc("/v2/cmdb/ci/list",params(it)).rows() }
                 }
             }
             else -> {
                 criteria.put(condition("lookup_type","eq",type))
                 m.optJSONArray("notInNames")?.let { criteria.put(condition("name","notin",it)) }
                 filter.put("attribute",obj("and" to criteria))
-                rpc("/v2/cmdb/meta/lookup/page",arr(obj("orders" to sort("index"),"filter" to filter,
-                    "pageSize" to 100,"pageIndex" to 1))).rows()
+                pages { page -> rpc("/v2/cmdb/meta/lookup/page",arr(obj("orders" to sort("index"),"filter" to filter,
+                    "pageSize" to 100,"pageIndex" to page))).rows() }
             }
         }
         return items.filter { row ->
             when {
-                field.building && parent.isNotBlank() && local.isNotEmpty() -> {
-                    if (row.ref("quyu").isNotBlank()) return@filter row.ref("quyu") == parent
-                    val keys = listOf(m.first("parentAttribute"),field.parent,"area","region","campus","qy","ssqy","parentId","parent")
-                    val links = keys.filter { it.isNotBlank() }.flatMap { listOf(row.ref(it),row.first(it)) }.filter { it.isNotBlank() }
+                field.building && parent.isNotBlank() && (local.isNotEmpty() || filterParkLocally) -> {
+                    val keys = listOf(m.first("parentAttribute"),field.parent,"quyu","yuanqu","szyq","ssyq","yq","area","region","campus","qy","ssqy","parentId","parent")
+                    val links = keys.filter { it.isNotBlank() }.flatMap {
+                        listOf(row.ref(it),row.first(it),row.optJSONObject(it)?.display().orEmpty(),row.optJSONObject(it)?.first("name","value").orEmpty())
+                    }.filter { it.isNotBlank() }
                     buildingMatches(parentLabel,parent,links,row.first("name_path") + row.display())
                 }
                 else -> true

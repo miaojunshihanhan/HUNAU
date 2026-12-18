@@ -66,6 +66,9 @@ internal class DesktopScores(
         if (session.loadForRequest(listUrl.toHttpUrl()).any { it.name == "wengine_vpn_ticketwebvpn_hunau_edu_cn" }) {
             try { return query() } catch (_: SessionExpired) { /* renew below */ }
         }
+        // 票据失效时必须清掉旧的 WebVPN/JWXT 会话。否则入口页可能继续复用
+        // 失效票据，跳转不会重新建立电脑端教务会话。
+        session.clearDesktopCookies()
         val entry = visit("$vpn/login").first
         if (entry.encodedPath.endsWith("/cas/login") || entry.encodedPath == "/login") {
             val portal = visit("$cas?service="+encode(vpnService)).first

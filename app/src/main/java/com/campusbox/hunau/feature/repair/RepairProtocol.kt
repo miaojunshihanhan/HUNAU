@@ -126,11 +126,13 @@ internal class Field(val meta: JSONObject) {
     val readonly = meta.optBoolean("readonly")
     val upload = editor in listOf("upload","image","file") || key in listOf("scwttp","uploadimage","zjsmj")
     val project = label.trim('：',':','*',' ') == "报修项目"
-    val area = "报修区域" in label
+    val area = "报修区域" in label || "所在园区" in label
     val facility = key == "bxd" || "报修设施" in label
     var projectKey = "bxxm"
     val building = "楼栋" in label || "所在楼宇" in label
-    val choice = key != "yyrq" && (key == "yywxsj" || project || editor in listOf("lookup","reference","radiogroup","priority","select"))
+    var parkBuilding = "所在楼栋" in label
+    val choice = key != "yyrq" && (key == "yywxsj" || project || "所在园区" in label || "所在楼栋" in label ||
+        editor in listOf("lookup","reference","radiogroup","priority","select"))
     val date = key == "yyrq" || !choice && (editor in listOf("date","datepicker","datetimepicker") ||
         meta.first("dataType") == "DATE" || "日期" in label || key.contains("date",true) || key == "yyrq")
     val booking = date && (key == "yyrq" || "预约" in label)
@@ -159,7 +161,10 @@ internal class Form(val catalog: Catalog, val initial: JSONObject, val node: Str
         val area = fields.find { it.area && !it.hidden }
         val date = fields.find { it.booking && !it.hidden }
         fields.forEach {
-            if (it.building && area != null) it.parent = area.key
+            if (it.building && area != null) {
+                it.parent = area.key
+                it.parkBuilding = "所在园区" in area.label || catalog != catalogs.first()
+            }
             if (it.facility) {
                 it.parent = area?.key ?: "bxqy"
                 it.projectKey = fields.find { field -> field.project && !field.hidden }?.key ?: "bxxm"
@@ -220,7 +225,7 @@ internal fun validRepairMobile(number: String) = mobilePattern.matches(number)
 internal fun areaCode(name: String, id: String) = name.ifBlank { id }
 
 internal fun buildingMatches(area: String, id: String, relations: List<String>, path: String): Boolean {
-    val short = area.removeSuffix("校区").removeSuffix("片区").removeSuffix("区域").removeSuffix("区")
+    val short = area.removeSuffix("园区").removeSuffix("校区").removeSuffix("片区").removeSuffix("区域").removeSuffix("区")
     if (relations.isNotEmpty()) return relations.any { it == id || it == area || it == short }
     return short.isNotBlank() && path.contains(short)
 }
@@ -251,6 +256,9 @@ internal fun availability(message: String, dictionary: List<Choice>, excluded: S
     }
     return Availability(prompt,all.sortedBy { it.value.substringBefore('_').toIntOrNull() ?: Int.MAX_VALUE },full)
 }
+
+internal fun isBookingWeekend(day: Long) =
+    java.time.Instant.ofEpochMilli(day).atZone(zone).dayOfWeek.value >= 6
 
 internal fun bookingWeek(today: LocalDate = LocalDate.now(zone)) =
     (0L..5L).map { today.plusDays(it).atStartOfDay(zone).toInstant().toEpochMilli() }

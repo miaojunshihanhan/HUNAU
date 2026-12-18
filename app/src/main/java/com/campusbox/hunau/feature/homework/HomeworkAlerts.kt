@@ -58,6 +58,7 @@ internal object HomeworkAlerts {
             val owner = current?.account
             val prefs = ctx.prefs(owner.orEmpty())
             val old = prefs.homework()
+            var added = emptyList<Homework>()
             val now = System.currentTimeMillis()
             val enabled = owner != null && prefs.getBoolean("hw",true)
             val last = prefs.getLong("hwSync",0)
@@ -67,6 +68,9 @@ internal object HomeworkAlerts {
                 else {
                     val previous = old.associateBy { it.id }
                     val fresh = fetchHomework(session ?: requireNotNull(current)).map { it.stabilize(previous[it.id]) }
+                    // Do not notify on the first ever sync. Subsequent syncs notify only newly seen IDs.
+                    added = if (old.isEmpty() && prefs.getLong("hwSync", 0) == 0L) emptyList()
+                        else fresh.filter { it.id !in previous }
                     val data = JSONArray()
                     fresh.forEach { row ->
                         data.put(JSONArray().put(row.id).put(row.course).put(row.title).put(row.state.name)
@@ -82,7 +86,23 @@ internal object HomeworkAlerts {
             val nextSync = if (needsSync && sync) now + HOUR else
                 (prefs.getLong("hwSync",0) + HOUR).coerceIn(now + 1000,now + HOUR)
             reconcile(ctx,prefs,if (enabled) rows else emptyList(),if (enabled) nextSync else null)
+            if (enabled && added.isNotEmpty()) notifyNew(ctx, added)
             result.getOrThrow()
+        }
+    }
+
+    private fun notifyNew(ctx: Context, rows: List<Homework>) {
+        val manager = ctx.getSystemService(NotificationManager::class.java)
+        CampusNotifications.ensure(ctx)
+        if (!manager.areNotificationsEnabled() || manager.getNotificationChannel(CampusNotifications.NEW_HOMEWORK)?.importance == NotificationManager.IMPORTANCE_NONE) return
+        rows.take(5).forEach { row ->
+            val intent = Intent(ctx, MainActivity::class.java).setAction(HOMEWORK).putExtra("homework", row.id)
+            val tap = PendingIntent.getActivity(ctx, row.id.hashCode(), intent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            manager.notify("new/${row.id}", 2, Notification.Builder(ctx, CampusNotifications.NEW_HOMEWORK)
+                .setSmallIcon(R.drawable.ic_service_book).setContentIntent(tap).setAutoCancel(true)
+                .setContentTitle("新作业").setContentText(row.course + " " + row.title)
+                .setCategory(Notification.CATEGORY_EVENT).build())
         }
     }
 

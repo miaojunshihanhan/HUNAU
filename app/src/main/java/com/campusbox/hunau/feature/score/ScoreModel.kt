@@ -205,7 +205,10 @@ internal class ScoreModel(
                         cache.putAll(groups)
                         terms = listOf(Semester("", "全部学期", false)) +
                             groups.keys.sortedDescending().map { Semester(it, it, false) }
-                        selected = terms.firstOrNull { it.id == previous } ?: terms.first()
+                        // 电脑端成绩默认显示最新学期，用户已经选择过的学期保持不变。
+                        selected = terms.firstOrNull { it.id == previous }
+                            ?: terms.firstOrNull { it.id.isNotEmpty() }
+                            ?: terms.first()
                         grades = cache[selected!!.id]
                         lastDesktop = now()
                         transcript = result
@@ -224,7 +227,8 @@ internal class ScoreModel(
                 lastCourse = now()
             } catch (e: Exception) {
                 ensureActive()
-                error = e.reason()
+                // 保留最近一次电脑端成功结果，认证或网络短暂失败时仍展示历史成绩。
+                error = if (transcript == null) e.reason() else null
             } finally {
                 if (isActive) busy = false
             }

@@ -46,7 +46,7 @@ internal class RepairModel(val api: RepairApi) : ViewModel() {
         if (only != null) days.remove(only)
         loadingWeek = viewModelScope.launch {
             for (day in listOfNotNull(only) + week.filter { it != only }) {
-                if (days.containsKey(day)) continue
+                if (isBookingWeekend(day) || days.containsKey(day)) continue
                 val result = try {
                     withContext(Dispatchers.IO) {
                         readRequest { api.read { schedule(current,snapshot + ("yyrq" to day),slot) } }
@@ -73,6 +73,7 @@ internal class RepairModel(val api: RepairApi) : ViewModel() {
     }
 
     fun pickDay(field: Field, day: Long) {
+        if (isBookingWeekend(day)) return
         val current = form ?: return
         val cached = days[day]
         if (cached == null || !cached.bookable || System.currentTimeMillis() - (fetched[day] ?: 0L) > 60000L) {
@@ -214,6 +215,7 @@ internal class RepairModel(val api: RepairApi) : ViewModel() {
         if (!draft && week.isNotEmpty()) {
             val snapshot = values.toMap()
             val day = timestamp(snapshot["yyrq"].display()) ?: return show("请选择预约日期")
+            if (isBookingWeekend(day)) return show("周末不可预约，请选择工作日")
             val selected = (snapshot["yywxsj"] as? JSONObject)?.first("id","name") ?: snapshot["yywxsj"].display()
             if (selected.isBlank()) return show("请选择预约时段")
             val slot = f.fields.first { it.key == "yywxsj" }

@@ -224,16 +224,18 @@ private fun Input(m: RepairModel,f: Field) {
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(m.week,key = { it }) { day ->
                         val result = m.days[day]
-                        val pending = !m.days.containsKey(day)
+                        val weekend = isBookingWeekend(day)
+                        val pending = !weekend && !m.days.containsKey(day)
                         val full = result?.soldOut == true
-                        val available = result?.bookable == true
+                        val available = !weekend && result?.bookable == true
                         val selected = timestamp(value) == day
                         val color = when {
                             available -> MaterialTheme.colorScheme.primary
-                            full || pending -> MaterialTheme.colorScheme.onSurfaceVariant
+                            weekend || full || pending -> MaterialTheme.colorScheme.onSurfaceVariant
                             else -> MaterialTheme.colorScheme.error
                         }
                         val status = when {
+                            weekend -> "周末"
                             pending -> "查询中"
                             full -> "已满"
                             available -> "可预约"
@@ -278,7 +280,12 @@ private fun Input(m: RepairModel,f: Field) {
                     if (f.choice) selecting = true else pickingDate = true
                 }.padding(16.dp)) {
                     Caption(label)
-                    Text(if (waiting) (if (f.building) "请先选择报修区域" else "请先选择预约日期") else if (value.isEmpty()) "请选择" else if (f.date) dateText(value,f.editor != "datetimepicker") else value,
+                    val prompt = when {
+                        !f.building -> "请先选择预约日期"
+                        "所在楼栋" in f.label -> "请先选择所在园区"
+                        else -> "请先选择报修区域"
+                    }
+                    Text(if (waiting) prompt else if (value.isEmpty()) "请选择" else if (f.date) dateText(value,f.editor != "datetimepicker") else value,
                         color = MaterialTheme.colorScheme.primary)
                 }
                 if (pickingDate) RepairDate(value, f.key != "yyrq" && f.editor == "datetimepicker", { pickingDate = false }) {

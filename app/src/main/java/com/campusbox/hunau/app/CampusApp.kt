@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.campusbox.hunau.feature.login.LoginScreen
 import com.campusbox.hunau.navigation.CampusNavigation
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun CampusApp() {
@@ -55,6 +56,12 @@ internal fun CampusApp() {
         val writeFailed by session.local.writeFailure.collectAsState()
         val account = session.current
         LaunchedEffect(account) {
+            CampusNotifications.ensure(context)
+            if (account != null) {
+                // Let the first screen settle before starting network and database work.
+                delay(2_000)
+                runBackgroundRefresh(context)
+            }
             CourseReminderScheduler.refresh(context)
             com.campusbox.hunau.feature.homework.HomeworkAlerts.run(context,true)
         }
