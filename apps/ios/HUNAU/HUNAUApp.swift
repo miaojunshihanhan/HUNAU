@@ -1,32 +1,18 @@
-//
-//  HUNAUApp.swift
-//  HUNAU
-//
-//  Created by Mac on 2026/12/19.
-//
-
 import SwiftUI
-import SwiftData
 
 @main
 struct HUNAUApp: App {
-    var sharedModelContainer: ModelContainer = {
-        let schema = Schema([
-            Item.self,
-        ])
-        let modelConfiguration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+    @StateObject private var environment: HUNAUEnvironment
 
-        do {
-            return try ModelContainer(for: schema, configurations: [modelConfiguration])
-        } catch {
-            fatalError("Could not create ModelContainer: \(error)")
-        }
-    }()
+    init() {
+        _environment = StateObject(wrappedValue: HUNAUEnvironment())
+    }
 
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            AppRootView()
+                .environmentObject(environment)
+                .hunauTheme()
         }
-        .modelContainer(sharedModelContainer)
     }
 }

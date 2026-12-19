@@ -53,3 +53,7 @@ Thumbs.db
 *.xcuserstate
 *.mobileprovision
 *.p12
+*.png
+*.jpg
+
+/docs/*
