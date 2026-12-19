@@ -151,7 +151,7 @@ internal class WaterModel(
 @Composable
 internal fun WaterScreen(session: CampusSession, store: SessionStore, showBack: Boolean, back: () -> Unit) {
     val model = viewModel<WaterModel> {
-        val http by lazy { appHttpClientBuilder().cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build() }
+         val http by lazy { appHttpClientBuilder(session).cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build() }
         WaterModel({ store.local.device(session.account) }, { store.local.saveDevice(session.account, it) }) { action, device ->
             val id = if (action == WaterAction.ListDevices || session.home == null)
                 requireNotNull(loadCardHome(session).first.queryParameter("openid"))

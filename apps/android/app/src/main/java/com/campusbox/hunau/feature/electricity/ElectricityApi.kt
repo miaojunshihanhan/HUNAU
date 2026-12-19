@@ -50,7 +50,7 @@ private fun JSONObject.field(vararg keys: String) = keys.firstNotNullOfOrNull {
 }
 
 internal class CardPayClient(private val session: CampusSession) {
-    private val client = appHttpClientBuilder().cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build()
+     private val client = appHttpClientBuilder(session).cookieJar(session).retryOnConnectionFailure(false).followRedirects(false).build()
     val entry by lazy { loadCardHome(session) }
     val home get() = entry.first
     val openId get() = requireNotNull(home.queryParameter("openid"))

@@ -128,7 +128,7 @@ internal fun leaveBody(fields: Map<String,String>, file: Pair<String,RequestBody
     }.build()
 
 internal class LeaveApi(private val session: CampusSession) {
-    private val client = appHttpClientBuilder().cookieJar(session).followRedirects(false)
+    private val client = appHttpClientBuilder(session).cookieJar(session).followRedirects(false)
         .retryOnConnectionFailure(false).build()
 
     private fun login() {

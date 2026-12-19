@@ -18,7 +18,7 @@ private const val agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit
 
 internal class DesktopScores(
     private val session: CampusSession,
-    builder: OkHttpClient.Builder = OkHttpClient.Builder()
+    builder: OkHttpClient.Builder = appHttpClientBuilder(session)
 ) {
     private val client = builder.cookieJar(session).followRedirects(false)
         .callTimeout(30, TimeUnit.SECONDS).build()

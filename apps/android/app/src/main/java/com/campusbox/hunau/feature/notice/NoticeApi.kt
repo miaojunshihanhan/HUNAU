@@ -93,7 +93,7 @@ internal fun parsePage(json: JSONObject): NoticePage {
 }
 
 internal class NoticeApi(session: CampusSession) : Notices {
-    private val client = appHttpClientBuilder().cookieJar(session).followRedirects(false).build()
+    private val client = appHttpClientBuilder(session).cookieJar(session).followRedirects(false).build()
 
     private fun request(builder: Request.Builder): String =
         client.newCall(builder.build()).execute().use { response ->

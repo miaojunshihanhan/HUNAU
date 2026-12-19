@@ -21,6 +21,16 @@ internal fun encode(value: String) = URLEncoder.encode(value, "UTF-8").replace("
 
 internal class CampusSession(val account: String, initial: List<Cookie> = emptyList()) : CookieJar {
     private val jar = initial.toMutableList()
+    @Volatile private var reauthenticateHandler: (() -> Unit)? = null
+    internal fun attachReauthentication(handler: () -> Unit) { reauthenticateHandler = handler }
+    internal fun reauthenticate() {
+        reauthenticateHandler?.invoke() ?: throw SessionExpired()
+    }
+    @Synchronized internal fun replaceFrom(other: CampusSession) {
+        jar.clear()
+        jar.addAll(other.snapshot())
+        home = other.home
+    }
     @Synchronized fun clearRepairCookies() { jar.removeAll { it.domain == "bxpt.hunau.edu.cn" } }
     @Synchronized fun clearDesktopCookies() {
         // WebVPN may persist cookies either as a host cookie or as a parent-domain
@@ -45,6 +55,25 @@ internal class CampusSession(val account: String, initial: List<Cookie> = emptyL
     val cardEntry = java.util.concurrent.atomic.AtomicReference<java.util.concurrent.FutureTask<Pair<HttpUrl, String>>?>()
     @Volatile var home: HttpUrl? = null
     fun page(start: HttpUrl, fields: List<Pair<String,String>>? = null, referer: HttpUrl? = null, ajax: Boolean = false): Pair<HttpUrl,String> {
+        var renewed = false
+        while (true) {
+            try {
+                val result = pageOnce(start, fields, referer, ajax)
+                if (!renewed && reauthenticateHandler != null && fields == null && looksLikeSsoLoginPage(result)) {
+                    renewed = true
+                    reauthenticate()
+                    continue
+                }
+                return result
+            } catch (e: SessionExpired) {
+                if (renewed || reauthenticateHandler == null || fields != null) throw e
+                renewed = true
+                reauthenticate()
+            }
+        }
+    }
+
+    private fun pageOnce(start: HttpUrl, fields: List<Pair<String,String>>?, referer: HttpUrl?, ajax: Boolean): Pair<HttpUrl,String> {
         var url = start
         var form = fields
         repeat(14) {
@@ -72,6 +101,14 @@ internal class CampusSession(val account: String, initial: List<Cookie> = emptyL
             }
         }
         throw LoginProblem("认证跳转次数过多，请重新登录")
+    }
+
+    private fun looksLikeSsoLoginPage(page: Pair<HttpUrl, String>): Boolean {
+        if (page.first.host != SSO) return false
+        val body = page.second
+        return body.contains("CIMS.init", ignoreCase = true) ||
+            body.contains("id=\"casLoginForm\"", ignoreCase = true) ||
+            body.contains("name=\"execution\"", ignoreCase = true)
     }
     fun login(password: String) {
         val service = "https://$PORTAL/login"

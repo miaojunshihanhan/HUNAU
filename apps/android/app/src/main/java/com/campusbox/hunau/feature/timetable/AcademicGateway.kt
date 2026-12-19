@@ -14,7 +14,7 @@ private val authHosts = setOf(host, SSO, "portal.hunau.edu.cn", "auth.chaoxing.c
 private val tokenPattern = Regex("""["']?token["']?\s*[:=,]\s*["']([A-Za-z0-9._-]{16,})["']""", RegexOption.IGNORE_CASE)
 
 internal class AcademicGateway(private val session: CampusSession) {
-    private val client = OkHttpClient.Builder().cookieJar(session).followRedirects(false).build()
+    private val client = appHttpClientBuilder(session).cookieJar(session).followRedirects(false).build()
     private val agent = "Mozilla/5.0 (Linux; Android 16; MEIZU 20 Build/BQ2A.251110.001-BP2A.250605.031.A3; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/147.0.7727.55 Mobile Safari/537.36 (device:MEIZU 20) Language/zh_CN com.chaoxing.mobile.hunannongyedaxue/ChaoXingStudy_1000257_5.3_android_phone_53_234 (Kalimdor)"
 
     fun token(): String {

@@ -18,7 +18,7 @@ internal data class Detail(val order: Order, val actions: List<JSONObject>, val 
 internal data class Choice(val value: String, val label: String)
 
 internal class RepairApi(private val session: CampusSession, private val holder: String, private val number: String = session.account) {
-    private val http = appHttpClientBuilder().cookieJar(session).followRedirects(false)
+    private val http = appHttpClientBuilder(session).cookieJar(session).followRedirects(false)
         .retryOnConnectionFailure(false).readTimeout(25,TimeUnit.SECONDS).build()
     private var uid = ""
     private var name = holder
@@ -58,13 +58,30 @@ internal class RepairApi(private val session: CampusSession, private val holder:
         return uid.isNotBlank()
     }
 
-    @Synchronized private fun authenticate(force: Boolean) {
-        if (!force && (uid.isNotEmpty() || runCatching { identify() }.getOrDefault(false))) return
+    private fun exchangeRepairSession(): Boolean {
         uid = ""
         session.clearRepairCookies()
         val service = encode("http://bxpt.hunau.edu.cn/relax/sso/cas/login")
-        session.page("https://$SSO/cas/login?service=$service".toHttpUrl())
-        if (!identify()) throw SessionExpired()
+        try {
+            session.page("https://$SSO/cas/login?service=$service".toHttpUrl())
+        } catch (_: SessionExpired) {
+            return false
+        }
+        return try {
+            identify()
+        } catch (_: SessionExpired) {
+            false
+        }
+    }
+
+    @Synchronized private fun authenticate(force: Boolean) {
+        if (!force && (uid.isNotEmpty() || runCatching { identify() }.getOrDefault(false))) return
+        if (exchangeRepairSession()) return
+        // The subsystem ticket failed. Refresh the global SSO session, then
+        // exchange a fresh ticket exactly once, matching chilleast_core's
+        // RepairGateway reauthentication path.
+        session.reauthenticate()
+        if (!exchangeRepairSession()) throw SessionExpired()
     }
 
     // Retry only read operations after CAS exchange.

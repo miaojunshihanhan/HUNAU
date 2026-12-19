@@ -66,7 +66,9 @@ internal fun CampusApp() {
             com.campusbox.hunau.feature.homework.HomeworkAlerts.run(context,true)
         }
         if (account == null) {
-            Box(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) { LoginScreen(session::bind) }
+            Box(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
+                LoginScreen { value, password -> session.bind(value, password) }
+            }
         } else {
             CompositionLocalProvider(LocalOwner provides account.account) {
                 key(account) { CampusNavigation(account, updates, session) { session.bind(null) } }

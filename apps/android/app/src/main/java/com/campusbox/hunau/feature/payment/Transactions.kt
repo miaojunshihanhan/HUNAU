@@ -42,7 +42,7 @@ private fun query(session: CampusSession, begin: String, end: String): List<Trad
     val client = CardPayClient(session)
     val page = client.url("/selftrade/openQueryCardSelfTrade")
         .addQueryParameter("displayflag", "1").addQueryParameter("id", "4").build()
-    appHttpClientBuilder().cookieJar(session).build().newCall(Request.Builder().url(page).build())
+    appHttpClientBuilder(session).cookieJar(session).build().newCall(Request.Builder().url(page).build())
         .execute().close()
     val fields = JSONObject().put("beginDate", begin).put("endDate", end)
         .put("tradeType", "-1").put("openid", client.openId)

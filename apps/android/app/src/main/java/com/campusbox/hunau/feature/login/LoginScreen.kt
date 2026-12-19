@@ -25,7 +25,7 @@ import androidx.compose.ui.text.style.TextAlign
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-internal fun LoginScreen(onEnter: (CampusSession) -> Unit) {
+internal fun LoginScreen(onEnter: (CampusSession, String) -> Unit) {
     var input by rememberSaveable { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var passwordVisible by remember { mutableStateOf(false) }
@@ -60,7 +60,7 @@ internal fun LoginScreen(onEnter: (CampusSession) -> Unit) {
                             val session = CampusSession(input.trim())
                             val secret = password
                             withContext(Dispatchers.IO) { session.login(secret) }
-                            onEnter(session)
+                            onEnter(session, secret)
                         } catch (e: CancellationException) { throw e }
                         catch (e: CampusException) { message = e.reason + (e.code?.let { "（$it）" } ?: "") }
                         catch (e: java.net.SocketTimeoutException) { message = "连接学校认证服务超时，请稍后重试" }

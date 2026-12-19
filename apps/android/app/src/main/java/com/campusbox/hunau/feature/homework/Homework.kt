@@ -80,7 +80,7 @@ internal fun parseHomework(html: String, now: Long): List<Homework> {
 }
 
 internal fun fetchHomework(session: CampusSession): List<Homework> {
-    val client = appHttpClientBuilder().cookieJar(session).followRedirects(false).callTimeout(7,TimeUnit.SECONDS).build()
+    val client = appHttpClientBuilder(session).cookieJar(session).followRedirects(false).callTimeout(7,TimeUnit.SECONDS).build()
     return client.newCall(Request.Builder().url(base + "stu-work").build()).execute().use {
         if (it.code == 401 || it.isRedirect) throw SessionExpired()
         if (!it.isSuccessful) throw ServiceHttpError(it.code)
