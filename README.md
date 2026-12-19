@@ -15,7 +15,7 @@ HUNAU 是面向湖南农业大学学生的非官方 Android 校园工具。登�
 - 文件名：`HUNAU-release-ver1.5.apk`
 - 版本：v1.5（versionCode 6）
 - 大小：6,941,068 字节（约 6.62 MiB）
-- SHA-256：`19b208422a839d40a0cf955ee442d425a77d7386838d1b04dc4a76131b200d5a`
+- SHA-256：`13a28e35576a95cd9c94367598ec29412981a52969ede9cce3db8de554fdae8c`
 - 下载地址：[Cloudflare R2 首选地址](https://pub-fa8bbfa567f84511852b04303cdd9540.r2.dev/HUNAU_releases/HUNAU-release-ver1.5.apk) · [GitHub 官方地址](https://github.com/miaojunshihanhan/HUNAU/releases/download/v1.5/HUNAU-release-ver1.5.apk)
 
 
