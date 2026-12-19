@@ -4,6 +4,12 @@
 
 HUNAU 是面向湖南农业大学学生的非官方 Android 校园工具。登录后可以出示门禁码、查课表、成绩和学习通知、提交请假申请，也能给校园卡充值、查消费记录、用热水、缴电费和报修。
 
+## 双平台工程
+
+仓库同时包含 Android 和 iOS 工程。Android 工程位于 `apps/android/`，在该目录中使用 Android Studio 打开，或执行 `./gradlew assembleDebug` 构建。iOS 工程位于 `apps/ios/HUNAU.xcodeproj`，使用 Xcode 打开。
+
+当前 iOS 工程是 SwiftUI + SwiftData 的初始项目，后续将在 `apps/ios/` 中逐步实现与 Android 版本对应的校园服务。
+
 [下载 HUNAU v1.5](index.html) · [首次登录](#首次登录) · [查看许可证](LICENSE)
 
 ## 安装
