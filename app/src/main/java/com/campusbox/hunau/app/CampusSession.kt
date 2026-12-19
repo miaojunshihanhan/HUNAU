@@ -23,7 +23,15 @@ internal class CampusSession(val account: String, initial: List<Cookie> = emptyL
     private val jar = initial.toMutableList()
     @Synchronized fun clearRepairCookies() { jar.removeAll { it.domain == "bxpt.hunau.edu.cn" } }
     @Synchronized fun clearDesktopCookies() {
-        jar.removeAll { it.domain == "webvpn.hunau.edu.cn" || it.domain == "jwxt.hunau.edu.cn" }
+        // WebVPN may persist cookies either as a host cookie or as a parent-domain
+        // cookie.  Match both forms so an expired ticket cannot poison the next
+        // desktop-auth attempt.
+        jar.removeAll { cookie ->
+            cookie.domain == "webvpn.hunau.edu.cn" ||
+                cookie.domain.endsWith(".webvpn.hunau.edu.cn") ||
+                cookie.domain == "jwxt.hunau.edu.cn" ||
+                cookie.domain.endsWith(".jwxt.hunau.edu.cn")
+        }
     }
     @Synchronized fun snapshot() = jar.filter { it.expiresAt > System.currentTimeMillis() }
     @Synchronized override fun loadForRequest(url: HttpUrl) = snapshot().filter { it.matches(url) }

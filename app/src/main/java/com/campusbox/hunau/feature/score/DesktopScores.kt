@@ -78,7 +78,19 @@ internal class DesktopScores(
         val target = "?service="+encode(service)
         fun home(url: HttpUrl) = url.toString().substringBefore('?').startsWith("$campus/framework/xsMain")
         // A fresh proxy session may not share the portal's CAS cookies.
-        if (!home(visit(proxyCas+target).first) && !home(visit(cas+target).first)) throw SessionExpired()
+        val proxyAuthorized = try {
+            home(visit(proxyCas+target).first)
+        } catch (_: SessionExpired) {
+            false
+        }
+        if (!proxyAuthorized) {
+            val directAuthorized = try {
+                home(visit(cas+target).first)
+            } catch (_: SessionExpired) {
+                false
+            }
+            if (!directAuthorized) throw SessionExpired()
+        }
         return query()
     }
 }
