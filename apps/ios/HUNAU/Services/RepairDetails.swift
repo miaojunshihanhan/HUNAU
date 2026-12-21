@@ -23,7 +23,8 @@ struct RepairImagePicker: View {
                         model.errorText = "当前设备无法使用相机"
                         return
                     }
-                    if await AVCaptureDevice.requestAccess(for:.video) { camera = true }
+                    let status = await CampusSystemPermissions.shared.request(.camera)
+                    if status == .authorized { camera = true }
                     else { model.errorText = "请在系统设置中允许相机访问，或从相册选择图片" }
                 }
             }

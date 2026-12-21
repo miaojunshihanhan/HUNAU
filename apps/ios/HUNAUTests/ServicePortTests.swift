@@ -4,6 +4,24 @@ import Testing
 
 @MainActor
 struct ServicePortTests {
+    @Test func releaseDiagnosticsRequireProductionMetadata() {
+        let info: [String: Any] = [
+            "CFBundleShortVersionString": "1.2.3",
+            "CFBundleVersion": "42",
+            "BGTaskSchedulerPermittedIdentifiers": [StudyCenter.refreshID],
+            "UIBackgroundModes": ["fetch"],
+            "NSAppTransportSecurity": ["NSAllowsArbitraryLoads": false]
+        ]
+        let diagnostics = CampusReleaseDiagnostics.run(info: info)
+        #expect(diagnostics.allSatisfy(\.passed))
+        #expect(CampusPermission.allCases.count == 3)
+    }
+
+    @Test func releaseDiagnosticsRejectMissingMetadata() {
+        let diagnostics = CampusReleaseDiagnostics.run(info: [:])
+        #expect(diagnostics.contains { !$0.passed })
+    }
+
     @Test func leaveDynamicFieldsAndEditEncoding() throws {
         let spec = try LeaveSpec.parse("""
         <form><textarea name="qjsy"></textarea><input type="hidden" name="token" value="x">

@@ -15,15 +15,15 @@ enum HUNAUColors {
 }
 
 enum HUNAUTypography {
-    static let titleLarge = Font.system(size: 22, weight: .semibold)
-    static let titleMedium = Font.system(size: 16, weight: .bold)
-    static let bodyLarge = Font.system(size: 16)
-    static let bodyMedium = Font.system(size: 14)
-    static let bodySmall = Font.system(size: 13)
-    static let labelLarge = Font.system(size: 14, weight: .medium)
-    static let labelMedium = Font.system(size: 12, weight: .medium)
-    static let labelSmall = Font.system(size: 12)
-    static let headlineMedium = Font.system(size: 28, weight: .bold)
+    static let titleLarge = Font.system(.title2, design: .rounded, weight: .semibold)
+    static let titleMedium = Font.system(.headline, design: .rounded, weight: .bold)
+    static let bodyLarge = Font.system(.body, design: .rounded)
+    static let bodyMedium = Font.system(.subheadline, design: .rounded)
+    static let bodySmall = Font.system(.footnote, design: .rounded)
+    static let labelLarge = Font.system(.subheadline, design: .rounded, weight: .medium)
+    static let labelMedium = Font.system(.caption, design: .rounded, weight: .medium)
+    static let labelSmall = Font.system(.caption2, design: .rounded)
+    static let headlineMedium = Font.system(.largeTitle, design: .rounded, weight: .bold)
 }
 
 struct HUNAUThemeModifier: ViewModifier {
@@ -32,7 +32,6 @@ struct HUNAUThemeModifier: ViewModifier {
             .tint(HUNAUColors.primary)
             .font(HUNAUTypography.bodyLarge)
             .foregroundStyle(HUNAUColors.onSurface)
-            .preferredColorScheme(.light)
     }
 }
 
@@ -110,13 +109,14 @@ struct CampusGlassModifier: ViewModifier {
 
 struct CampusPressStyle: ButtonStyle {
     var radius: CGFloat = 14
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         configuration.label
             .scaleEffect(configuration.isPressed ? 0.985 : 1)
             .overlay(shape.stroke(.black.opacity(configuration.isPressed ? 0.16 : 0), lineWidth: 1))
-            .animation(.spring(response: 0.22, dampingFraction: 0.82), value: configuration.isPressed)
+            .animation(reduceMotion ? nil : .spring(response: 0.22, dampingFraction: 0.82), value: configuration.isPressed)
     }
 }
 

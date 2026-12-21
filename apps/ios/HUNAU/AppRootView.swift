@@ -25,6 +25,7 @@ struct AppRootView: View {
         }
         .modifier(UpdatePresentation())
         .hunauBackground()
+        .accessibilityIdentifier("app.root")
         .alert(item: $environment.presentedError) { error in
             Alert(
                 title: Text("HUNAU"),

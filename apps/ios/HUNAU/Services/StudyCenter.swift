@@ -114,11 +114,11 @@ private struct HomeworkCache: Codable {
 
     func permission(request: Bool) async {
         if request {
-            do { _ = try await center.requestAuthorization(options: [.alert, .sound, .badge]) }
-            catch { alertError = error.localizedDescription }
+            let status = await CampusSystemPermissions.shared.request(.notifications)
+            allowed = status == .authorized
+        } else {
+            allowed = await CampusSystemPermissions.shared.status(for: .notifications) == .authorized
         }
-        let status = await center.notificationSettings().authorizationStatus
-        allowed = [.authorized, .provisional, .ephemeral].contains(status)
     }
 
     func update(_ draft: StudyPreferences, request: Bool) async {
