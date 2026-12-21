@@ -27,8 +27,8 @@ public actor CampusRequestClient {
         }
         let method = (original.httpMethod ?? "GET").uppercased()
         var request = original
-        request.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
 
+        request.setValue(CampusHTTPDefaults.userAgent, forHTTPHeaderField: "User-Agent")
         for attempt in 0...1 {
             if request.value(forHTTPHeaderField: "Cookie") == nil,
                let cookie = await session.cookieHeader(for: url) {

@@ -17,11 +17,13 @@ final class HUNAUEnvironment: ObservableObject {
     @Published private(set) var session: CampusSession?
     @Published var presentedError: HUNAUAppError?
 
+    let study = StudyCenter()
     let sessionCoordinator: CampusSessionCoordinator
     let localStore: CampusLocalStoreProtocol
     let transport: CampusHTTPTransport
 
     private var hasRestoredSession = false
+    private var restoration: Task<Void, Never>?
 
     init(
         sessionCoordinator: CampusSessionCoordinator = CampusSessionCoordinator(),
@@ -36,12 +38,24 @@ final class HUNAUEnvironment: ObservableObject {
     /// Restores the Keychain session once per app lifetime. A missing session
     /// is a normal signed-out state and does not produce an error alert.
     func restoreSession() async {
+        if let restoration {
+            await restoration.value
+            return
+        }
         guard !hasRestoredSession else { return }
         hasRestoredSession = true
         launchState = .loading
 
+        let task = Task { await performRestore() }
+        restoration = task
+        await task.value
+        restoration = nil
+    }
+
+    private func performRestore() async {
         do {
             session = try await sessionCoordinator.restore()
+            study.activate(session.map { services($0) }, store: localStore)
             launchState = session == nil ? .signedOut : .signedIn
         } catch {
             session = nil
@@ -59,6 +73,7 @@ final class HUNAUEnvironment: ObservableObject {
         do {
             try await sessionCoordinator.bind(session, password: password)
             self.session = session
+            study.activate(self.session.map { services($0) }, store: localStore)
             launchState = session == nil ? .signedOut : .signedIn
             presentedError = nil
         } catch {
@@ -74,6 +89,7 @@ final class HUNAUEnvironment: ObservableObject {
         do {
             let session = try await sessionCoordinator.login(account: account, password: password)
             self.session = session
+            study.activate(self.session.map { services($0) }, store: localStore)
             launchState = .signedIn
             presentedError = nil
         } catch {

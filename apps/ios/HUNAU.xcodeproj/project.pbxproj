@@ -6,6 +6,25 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		A18000000000000000000001 /* SwiftSoup in Frameworks */ = {isa = PBXBuildFile; productRef = A18000000000000000000002 /* SwiftSoup */; };
+		A18000000000000000000003 /* CourseWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = A18000000000000000000004 /* CourseWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		A18000000000000000000005 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A18000000000000000000003 /* CourseWidgets.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXContainerItemProxy section */
 		04BBD35630D65F30009BA095 /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
@@ -21,12 +40,20 @@
 			remoteGlobalIDString = 04BBD34530D65F2D009BA095;
 			remoteInfo = HUNAU;
 		};
+		A18000000000000000000006 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 04BBD33E30D65F2D009BA095;
+			proxyType = 1;
+			remoteGlobalIDString = A18000000000000000000007;
+			remoteInfo = CourseWidgets;
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
 		04BBD34630D65F2D009BA095 /* HUNAU.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HUNAU.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		04BBD35530D65F30009BA095 /* HUNAUTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HUNAUTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		04BBD35F30D65F30009BA095 /* HUNAUUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = HUNAUUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		A18000000000000000000004 /* CourseWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CourseWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
@@ -45,6 +72,8 @@
 			path = HUNAUUITests;
 			sourceTree = "<group>";
 		};
+		A18000000000000000000008 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
+		A18000000000000000000009 /* CourseWidgets */ = {isa = PBXFileSystemSynchronizedRootGroup; path = CourseWidgets; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -52,6 +81,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A18000000000000000000001 /* SwiftSoup in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -69,12 +99,15 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1800000000000000000000C /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		04BBD33D30D65F2D009BA095 = {
 			isa = PBXGroup;
 			children = (
+				A18000000000000000000008 /* Shared */,
+				A18000000000000000000009 /* CourseWidgets */,
 				04BBD34830D65F2D009BA095 /* HUNAU */,
 				04BBD35830D65F30009BA095 /* HUNAUTests */,
 				04BBD36230D65F30009BA095 /* HUNAUUITests */,
@@ -85,6 +118,7 @@
 		04BBD34730D65F2D009BA095 /* Products */ = {
 			isa = PBXGroup;
 			children = (
+				A18000000000000000000004 /* CourseWidgets.appex */,
 				04BBD34630D65F2D009BA095 /* HUNAU.app */,
 				04BBD35530D65F30009BA095 /* HUNAUTests.xctest */,
 				04BBD35F30D65F30009BA095 /* HUNAUUITests.xctest */,
@@ -102,16 +136,20 @@
 				04BBD34230D65F2D009BA095 /* Sources */,
 				04BBD34330D65F2D009BA095 /* Frameworks */,
 				04BBD34430D65F2D009BA095 /* Resources */,
+				A18000000000000000000005 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				A1800000000000000000000D /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
+				A18000000000000000000008 /* Shared */,
 				04BBD34830D65F2D009BA095 /* HUNAU */,
 			);
 			name = HUNAU;
 			packageProductDependencies = (
+				A18000000000000000000002 /* SwiftSoup */,
 			);
 			productName = HUNAU;
 			productReference = 04BBD34630D65F2D009BA095 /* HUNAU.app */;
@@ -163,6 +201,25 @@
 			productReference = 04BBD35F30D65F30009BA095 /* HUNAUUITests.xctest */;
 			productType = "com.apple.product-type.bundle.ui-testing";
 		};
+		A18000000000000000000007 /* CourseWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = A1800000000000000000000E;
+			buildPhases = (
+				A1800000000000000000000A /* Sources */,
+				A1800000000000000000000C /* Frameworks */,
+				A1800000000000000000000B /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			fileSystemSynchronizedGroups = (
+				A18000000000000000000008 /* Shared */,
+				A18000000000000000000009 /* CourseWidgets */,
+			);
+			name = CourseWidgets;
+			productName = CourseWidgets;
+			productReference = A18000000000000000000004 /* CourseWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -195,11 +252,15 @@
 			);
 			mainGroup = 04BBD33D30D65F2D009BA095;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				A1800000000000000000000F /* XCLocalSwiftPackageReference "Vendor/SwiftSoup" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 04BBD34730D65F2D009BA095 /* Products */;
 			projectDirPath = "";
 			projectRoot = "";
 			targets = (
+				A18000000000000000000007 /* CourseWidgets */,
 				04BBD34530D65F2D009BA095 /* HUNAU */,
 				04BBD35430D65F30009BA095 /* HUNAUTests */,
 				04BBD35E30D65F30009BA095 /* HUNAUUITests */,
@@ -229,6 +290,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1800000000000000000000B /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -253,6 +315,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		A1800000000000000000000A /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
@@ -266,6 +329,7 @@
 			target = 04BBD34530D65F2D009BA095 /* HUNAU */;
 			targetProxy = 04BBD36030D65F30009BA095 /* PBXContainerItemProxy */;
 		};
+		A1800000000000000000000D /* PBXTargetDependency */ = {isa = PBXTargetDependency; target = A18000000000000000000007; targetProxy = A18000000000000000000006; };
 /* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
@@ -395,6 +459,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HUNAU-Info.plist;
+				CODE_SIGN_ENTITLEMENTS = HUNAU.entitlements;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -436,6 +501,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = HUNAU-Info.plist;
+				CODE_SIGN_ENTITLEMENTS = HUNAU.entitlements;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -555,6 +621,50 @@
 			};
 			name = Release;
 		};
+		A18000000000000000000010 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = CourseWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CourseWidgets-Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.campusbox.HUNAU.CourseWidgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		A18000000000000000000011 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = CourseWidgets.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CourseWidgets-Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.campusbox.HUNAU.CourseWidgets;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -594,7 +704,28 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		A1800000000000000000000E = {
+			isa = XCConfigurationList;
+			buildConfigurations = (A18000000000000000000010, A18000000000000000000011, );
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
 /* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		A1800000000000000000000F /* XCLocalSwiftPackageReference "Vendor/SwiftSoup" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Vendor/SwiftSoup;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A18000000000000000000002 /* SwiftSoup */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = A1800000000000000000000F /* XCLocalSwiftPackageReference "Vendor/SwiftSoup" */;
+			productName = SwiftSoup;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 04BBD33E30D65F2D009BA095 /* Project object */;
 }

@@ -25,6 +25,12 @@ public actor CampusSession {
         return values.isEmpty ? nil : values.joined(separator: "; ")
     }
 
+    func mergeCookies(from response: HTTPURLResponse, for url: URL, generation expected: UInt64) -> Bool {
+        guard generation == expected else { return false }
+        mergeCookies(from: response, for: url)
+        return true
+    }
+
     public func mergeCookies(from response: HTTPURLResponse, for url: URL) {
         let headers = response.allHeaderFields.reduce(into: [String: String]()) { result, item in
             guard let key = item.key as? String, let value = item.value as? String else { return }

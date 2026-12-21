@@ -192,7 +192,9 @@ public actor CampusSessionCoordinator {
 
     public func saveSession() async throws {
         guard let current else { return }
-        try persistence.save(await current.snapshot())
+        let snapshot = await current.snapshot()
+        guard self.current === current else { return }
+        try persistence.save(snapshot)
     }
 
     public func login(account: String, password: String) async throws -> CampusSession {

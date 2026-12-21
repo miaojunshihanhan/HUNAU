@@ -1,0 +1,231 @@
+import SwiftUI
+import Combine
+
+@MainActor final class ScoreModel: ObservableObject {
+    @Published var terms = [Semester]()
+    @Published var selected = ""
+    @Published var grades = [Grade]()
+    @Published var exams = [LevelExam]()
+    @Published var transcript: Transcript?
+    @Published var lastDesktop: Date?
+    @Published var lastExam: Date?
+    @Published var busy = false
+    @Published var error: String?
+    @Published var warning = false
+    private var cache = [String: [Grade]]()
+
+    func load(_ client: ServiceClient, exam: Bool, force: Bool = false, term: String? = nil) async {
+        guard !busy else { return }
+        if let term {
+            selected = term
+            grades = cache[term] ?? []
+            error = nil
+            if cache[term] != nil { return }
+        } else if !force, error == nil, let stamp = exam ? lastExam : lastDesktop,
+                  (0..<600).contains(Date().timeIntervalSince(stamp)) { return }
+        busy = true
+        defer { busy = false }
+        error = nil
+        let desktop = DesktopScores(client: client)
+        let mobile = AcademicGateway(client: client)
+        do {
+            if exam {
+                let rows = try await desktop.exams()
+                try Task.checkCancellation()
+                exams = rows
+                lastExam = Date()
+            } else if term == nil {
+                do {
+                    let result = try await desktop.courses()
+                    try Task.checkCancellation()
+                    apply(result)
+                } catch {
+                    try Task.checkCancellation()
+                    warning = true
+                    if transcript != nil { throw error }
+                    let choices = try await mobile.semesters()
+                    try Task.checkCancellation()
+                    terms = choices
+                    if !terms.contains(where: { $0.id == selected }) {
+                        selected = terms.first(where: \.current)?.id ?? terms.first?.id ?? ""
+                    }
+                    grades = cache[selected] ?? []
+                }
+            }
+            if !exam && transcript == nil && !selected.isEmpty {
+                let rows = try await mobile.grades(selected)
+                try Task.checkCancellation()
+                cache[selected] = rows
+                grades = rows
+            }
+            try? await client.coordinator.saveSession()
+        } catch {
+            guard !Task.isCancelled else { return }
+            if exam { warning = true }
+            self.error = error.localizedDescription
+        }
+    }
+
+    func apply(_ result: Transcript) {
+        var groups = Dictionary(grouping: result.grades, by: \.term)
+        terms = [Semester(id: "", name: "全部学期")] + groups.keys.sorted(by: >).map { Semester(id: $0, name: $0) }
+        if (transcript == nil && selected.isEmpty) || !terms.contains(where: { $0.id == selected }) {
+            selected = terms.dropFirst().first?.id ?? ""
+        }
+        groups[""] = result.grades
+        cache = groups
+        grades = groups[selected] ?? []
+        transcript = result
+        lastDesktop = Date()
+    }
+}
+
+struct ScoreView: View {
+    let client: ServiceClient
+    @ObservedObject var model: ScoreModel
+    @Environment(\.scenePhase) private var phase
+    @State private var tab = 0
+    @State private var sort = 0
+    @State private var detail: ScoreDetail?
+
+    private var sorted: [Grade] {
+        switch sort {
+        case 1: return model.grades.sorted { (Double($0.score) ?? -1) > (Double($1.score) ?? -1) }
+        case 2: return model.grades.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        default: return model.grades
+        }
+    }
+    private var metrics: [(String, String)] {
+        let summary = model.selected.isEmpty ? model.transcript?.summary ?? [:] : [:]
+        var values = [("课程数量", summary["所修门数"] ?? String(model.grades.count)),
+                      ("总学分", summary["所修总学分"] ?? Grade.credits(model.grades))]
+        for key in ["平均学分绩点", "平均成绩"] {
+            if let value = summary[key] { values.append((key, value)) }
+        }
+        return values
+    }
+
+    var body: some View {
+        VStack(spacing: 12) {
+            CampusRecordTabs(folders: ["课程成绩", "等级考试成绩"], selected: $tab, enabled: !model.busy)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 16) {
+                    if let date = tab == 0 ? model.lastDesktop : model.lastExam {
+                        Text("电脑端教务 · 更新于 \(CampusClock.format(date, "MM-dd HH:mm"))").font(.caption)
+                    } else if tab == 0 && !model.terms.isEmpty { Text("移动端教务").font(.caption) }
+                    HStack {
+                        if tab == 0 {
+                            Menu(model.terms.first { $0.id == model.selected }?.name ?? "学期") {
+                                ForEach(model.terms) { term in
+                                    Button(term.name) { Task { await model.load(client, exam: false, term: term.id) } }
+                                }
+                            }
+                            Image(systemName: "chevron.down").font(.caption)
+                            Spacer()
+                            Picker("排序", selection: $sort) {
+                                Text("默认顺序").tag(0)
+                                Text("成绩降序").tag(1)
+                                Text("课程名称").tag(2)
+                            }.pickerStyle(.menu)
+                        } else {
+                            Text("考试记录（\(model.exams.count)）").font(HUNAUTypography.titleMedium)
+                            Spacer()
+                        }
+                        Button { Task { await refresh() } } label: {
+                            Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+                        }.accessibilityLabel("刷新成绩")
+                    }.disabled(model.busy)
+                    if model.busy { ProgressView() }
+                    if let error = model.error { Text(error).foregroundStyle(HUNAUColors.failure) }
+                    if tab == 0 { courseList } else { examList }
+                }.padding(.vertical, 12)
+            }.refreshable { await refresh() }
+        }
+        .padding(.horizontal, 16)
+        .task(id: tab) { await model.load(client, exam: tab == 1) }
+        .onChange(of: phase) { state in
+            if state == .active { Task { await model.load(client, exam: tab == 1) } }
+        }
+        .sheet(item: $detail) { $0 }
+        .alert("电脑端教务暂不可用", isPresented: $model.warning) {
+            Button("知道了", role: .cancel) {}
+        } message: { Text("电脑端提供完整成绩和等级考试记录。课程成绩优先保留已有记录，首次查询会尝试移动端教务。") }
+    }
+
+    private func refresh() async { await model.load(client, exam: tab == 1, force: true) }
+
+    @ViewBuilder private var courseList: some View {
+        if !model.terms.isEmpty { ScoreGrid(values: metrics).padding().campusGlass() }
+        if !model.busy && model.error == nil && model.grades.isEmpty {
+            Text(model.terms.isEmpty ? "暂无可查询的学期" : "该学期暂无成绩")
+        }
+        ForEach(sorted) { row in
+            Button { detail = ScoreDetail(title: "成绩详情", fields: row.fields) } label: {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack {
+                        Text(row.name).font(HUNAUTypography.titleMedium)
+                        Spacer()
+                        if row.failed { Text("未通过").foregroundStyle(HUNAUColors.failure) }
+                    }
+                    Text(["开课学期","课程性质","学分"].compactMap { key -> String? in
+                        guard let value = row.fields[key] else { return nil }
+                        return key == "学分" ? value + " 学分" : value
+                    }.joined(separator: " · ")).font(.caption)
+                    ScoreGrid(values: [("总成绩", row.score), ("平时成绩", row.usual ?? "—"),
+                                       ("期末成绩", row.final ?? "—"), ("绩点", row.points ?? "—")])
+                }.padding().campusGlass()
+            }.buttonStyle(CampusPressStyle())
+        }
+    }
+
+    @ViewBuilder private var examList: some View {
+        if !model.busy && model.error == nil && model.exams.isEmpty { Text("暂无等级考试成绩") }
+        ForEach(model.exams) { exam in
+            Button {
+                detail = ScoreDetail(title: exam.name, fields: exam.details.merging(["考级时间": exam.date]) { a, _ in a })
+            } label: {
+                VStack(spacing: 12) {
+                    HStack {
+                        Text(exam.name).font(HUNAUTypography.titleMedium)
+                        Spacer()
+                        if let passed = exam.passed {
+                            Text(passed ? "通过" : "未通过").foregroundStyle(passed ? HUNAUColors.success : HUNAUColors.failure)
+                        }
+                    }
+                    HStack {
+                        Text(exam.date).font(.caption)
+                        Spacer()
+                        Text(exam.details["总分"] ?? exam.details["总评等级"] ?? "暂无").font(HUNAUTypography.titleLarge)
+                    }
+                }.padding().campusGlass()
+            }.buttonStyle(CampusPressStyle())
+        }
+    }
+}
+
+private struct ScoreGrid: View {
+    let values: [(String, String)]
+    var body: some View {
+        HStack {
+            ForEach(values, id: \.0) { value in
+                VStack(spacing: 6) {
+                    Text(value.0).font(.caption).lineLimit(1).minimumScaleFactor(0.7)
+                    Text(value.1).font(HUNAUTypography.titleLarge).minimumScaleFactor(0.65)
+                }.frame(maxWidth: .infinity)
+            }
+        }
+    }
+}
+
+private struct ScoreDetail: View, Identifiable {
+    let id = UUID()
+    let title: String
+    let fields: [String: String]
+    var body: some View {
+        CampusDetailSheet(title: title) {
+            List(fields.keys.sorted(), id: \.self) { key in
+                LabeledContent(key, value: fields[key] ?? "—")
+            }
+        }
+    }
+}

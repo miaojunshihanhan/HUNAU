@@ -14,7 +14,7 @@ struct AppRootView: View {
                 CampusLoginView()
             case .signedIn:
                 if let session = environment.session {
-                    SignedInNavigationView(session: session, signOut: signOut)
+                    SignedInNavigationView(session: session, signOut: signOut).id(ObjectIdentifier(session))
                 } else {
                     StartupFailureView(retry: retry)
                 }
@@ -23,6 +23,7 @@ struct AppRootView: View {
         .task {
             await environment.restoreSession()
         }
+        .modifier(UpdatePresentation())
         .hunauBackground()
         .alert(item: $environment.presentedError) { error in
             Alert(

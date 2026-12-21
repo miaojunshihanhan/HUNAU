@@ -13,6 +13,7 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
     case score
     case homework
     case notices
+    case library
     case profile
 
     var id: String { rawValue }
@@ -30,6 +31,7 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
         case .score: return "成绩查询"
         case .homework: return "课程作业"
         case .notices: return "学习通知"
+        case .library: return "图书馆预约"
         case .profile: return "更多"
         }
     }
@@ -47,6 +49,7 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
         case .score: return "medal"
         case .homework: return "book"
         case .notices: return "bell"
+        case .library: return "books.vertical"
         case .profile: return "ellipsis"
         }
     }
@@ -64,80 +67,127 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
         case .score: return "service_medal"
         case .homework: return "service_book"
         case .notices: return "service_bell"
+        case .library: return "service_book"
         case .profile: return nil
         }
     }
 }
 
+extension CampusDestination {
+    static let groups: [(String, [CampusDestination])] = [
+        ("校园卡服务", [.card, .recharge, .transactions]),
+        ("生活服务", [.water, .electricity, .repair]),
+        ("教务服务", [.timetable, .score, .notices, .homework]),
+        ("学工服务", [.library, .leave])
+    ]
+    static let available = groups.flatMap { $0.1 }.filter { $0 != .library }
+
+    static func dock(_ value: String?) -> [Self] {
+        guard let value else { return [.card, .timetable] }
+        var result = [Self]()
+        for key in value.split(separator: ",") {
+            let label = ["考试安排", "学习通通知"].contains(String(key)) ? "学习通知" : String(key)
+            if let item = available.first(where: { $0.title == label }), !result.contains(item) {
+                result.append(item)
+                if result.count == 3 { break }
+            }
+        }
+        return result
+    }
+}
+
 struct CampusNavigationView: View {
     @EnvironmentObject private var environment: HUNAUEnvironment
+    @EnvironmentObject private var study: StudyCenter
     let session: CampusSession
     let onSignOut: () -> Void
 
-    @State private var selectedDock: CampusDestination = .card
-    @State private var navigationPath = NavigationPath()
-    @State private var account = ""
+    @State private var selectedDock: CampusDestination?
+    @State private var navigationPath = [CampusDestination]()
+    @State private var shortcuts = [CampusDestination]()
     @State private var holder = CampusCardHolder()
-
-    private let allServices = CampusDestination.allCases.filter { $0 != .profile }
-
-    private var dockItems: [CampusDestination] {
-        let stored = environment.localStore.setting("dock_order")?
-            .split(separator: ",")
-            .compactMap { key in
-                allServices.first { $0.title == String(key) || ($0 == .notices && String(key) == "学习通通知") }
-            }
-            .reduce(into: [CampusDestination]()) { result, item in
-                if !result.contains(item) { result.append(item) }
-            } ?? []
-        let selected = Array(stored.prefix(3))
-        let defaults = [CampusDestination.card, .timetable]
-        let items = selected.isEmpty ? defaults : selected
-        return (items + [.profile]).prefix(4).map { $0 }
-    }
+    @StateObject private var card = DoorCardModel()
+    @StateObject private var water = WaterModel()
+    @StateObject private var recharge = RechargeModel()
+    @StateObject private var scores = ScoreModel()
+    private var dockItems: [CampusDestination] { shortcuts + [.profile] }
 
     var body: some View {
         NavigationStack(path: $navigationPath) {
-            rootPage
-                .navigationDestination(for: CampusDestination.self) { destination in
-                    CampusDestinationPlaceholderView(destination: destination, account: account)
+            Group {
+                if let selectedDock {
+                    page(selectedDock).toolbar(.hidden, for: .navigationBar)
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if navigationPath.isEmpty {
-                        CampusDock(items: dockItems, selected: $selectedDock)
-                    }
+            }
+            .navigationDestination(for: CampusDestination.self) { destination in
+                page(destination)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+                    .hunauBackground()
+            }
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if navigationPath.isEmpty, selectedDock != nil {
+                    CampusDock(items: dockItems, selected: Binding(
+                        get: { selectedDock ?? .profile }, set: { selectedDock = $0 }
+                    ))
                 }
+            }
+            .hunauBackground()
         }
         .animation(.easeInOut(duration: 0.24), value: selectedDock)
         .task {
-            account = session.account
+            shortcuts = CampusDestination.dock(environment.localStore.setting("dock_order"))
+            selectedDock = dockItems.first
             holder = await session.holder
-            if !dockItems.contains(selectedDock) {
-                selectedDock = dockItems.first ?? .card
-            }
+            routeLink()
         }
-        .onChange(of: selectedDock) { _ in
-            if !navigationPath.isEmpty { navigationPath = NavigationPath() }
-        }
-        .toolbar {
-            if navigationPath.isEmpty {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button("退出登录", action: onSignOut)
-                        .font(HUNAUTypography.labelMedium)
-                }
-            }
-        }
-        .hunauBackground()
+        .onChange(of: study.link) { _ in routeLink() }
     }
 
-    @ViewBuilder
-    private var rootPage: some View {
-        if selectedDock == .profile {
-            CampusMoreView(account: account, name: holder.name, services: allServices) { destination in
-                navigationPath.append(destination)
-            }
-        } else {
-            CampusDestinationPlaceholderView(destination: selectedDock, account: account, holder: holder)
+    private func routeLink() {
+        guard selectedDock != nil, let link = study.link else { return }
+        let target: CampusDestination = link.host == "course" ? .timetable : .homework
+        if navigationPath.last == target { return }
+        navigationPath = []
+        open(target)
+    }
+
+    private func open(_ destination: CampusDestination) {
+        if dockItems.contains(destination) { selectedDock = destination }
+        else { navigationPath.append(destination) }
+    }
+
+    @ViewBuilder private func page(_ destination: CampusDestination) -> some View {
+        let client = environment.services(session)
+        switch destination {
+        case .profile:
+            CampusMoreView(account: holder.studentNumber ?? session.account, name: holder.name, shortcuts: $shortcuts, open: open, logout: onSignOut)
+                .task { holder = await session.holder }
+                .refreshable { holder = await session.holder }
+        case .card:
+            DoorCardView(client: client, model: card)
+        case .timetable:
+            TimetableView(client: client)
+        case .score:
+            ScoreView(client: client, model: scores)
+        case .notices:
+            NoticeView(client: client)
+        case .homework:
+            HomeworkView()
+        case .leave:
+            LeaveView(client: client)
+        case .water:
+            WaterView(client: client, model: water)
+        case .electricity:
+            ElectricityView(client: client)
+        case .recharge:
+            RechargeView(client: client, model: recharge)
+        case .transactions:
+            TransactionsView(client: client)
+        case .repair:
+            RepairView(client: client)
+        case .library:
+            CampusDestinationPlaceholderView(destination: destination, account: session.account, holder: holder)
         }
     }
 }
@@ -215,6 +265,7 @@ private struct CampusDock: View {
                 .padding(4)
 
                 CampusDockSelectionSurface(isPressed: isPressed)
+                    .allowsHitTesting(false)
                     .frame(width: tabWidth, height: indicatorHeight)
                     .offset(x: indicatorX)
                     .scaleEffect(indicatorScale)
@@ -321,66 +372,96 @@ private struct CampusDockButtonStyle: ButtonStyle {
 }
 
 private struct CampusMoreView: View {
+    @EnvironmentObject private var environment: HUNAUEnvironment
     let account: String
     let name: String?
-    let services: [CampusDestination]
+    @Binding var shortcuts: [CampusDestination]
     let open: (CampusDestination) -> Void
+    let logout: () -> Void
+    @State private var editing = false
+    @State private var expanded = false
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 CampusProfileCard(account: account, name: name)
-                ForEach(groupedServices) { group in
+                ForEach(CampusDestination.groups, id: \.0) { group in
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(group.title)
-                            .font(.system(size: 22, weight: .bold))
-                            .padding(.horizontal, 16)
-                            .padding(.top, 8)
-                        LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible()), GridItem(.flexible())], spacing: 4) {
-                            ForEach(group.services) { service in
+                        Text(group.0).font(HUNAUTypography.titleMedium)
+                        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 4) {
+                            ForEach(group.1) { service in
                                 Button { open(service) } label: {
                                     VStack(spacing: 6) {
-                                        CampusServiceIcon(destination: service, size: 28)
-                                        Text(service.title)
-                                            .font(HUNAUTypography.labelLarge)
-                                            .foregroundStyle(HUNAUColors.onSurface)
-                                            .lineLimit(2)
+                                        CampusServiceIcon(destination: service, size: 24)
+                                        Text(service.title).font(HUNAUTypography.labelLarge)
                                             .multilineTextAlignment(.center)
                                     }
-                                    .frame(maxWidth: .infinity, minHeight: 104)
+                                    .frame(maxWidth: .infinity, minHeight: 88)
+                                    .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(CampusPressStyle())
+                                .disabled(service == .library)
+                                .opacity(service == .library ? 0.45 : 1)
                             }
                         }
-                        .padding(8)
-                        .campusGlass()
+                    }
+                    .padding(12).campusGlass()
+                }
+                DisclosureGroup(isExpanded: $expanded) {
+                    Button { editing = true } label: {
+                        Label("编辑底部导航", systemImage: "slider.horizontal.3")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    UpdateSettings()
+                    Button(role: .destructive, action: logout) {
+                        Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
+                            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+                    }
+                    Link("GitHub 开源链接", destination: URL(string: UpdateCenter.repository)!).frame(minHeight: 48)
+                } label: {
+                    Label("设置", systemImage: "gearshape").frame(minHeight: 56)
+                }
+                .padding(.horizontal, 16).campusGlass()
+                .animation(.easeInOut(duration: 0.24), value: expanded)
+            }
+            .padding(.horizontal, 16).padding(.vertical, 24)
+        }
+        .sheet(isPresented: $editing) {
+            DockEditor(draft: shortcuts) { values in
+                shortcuts = values
+                environment.localStore.setSetting("dock_order", value: values.map(\.title).joined(separator: ","))
+            }
+        }
+    }
+}
+
+private struct DockEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var draft: [CampusDestination]
+    let save: ([CampusDestination]) -> Void
+
+    var body: some View {
+        CampusDetailSheet(title: "编辑底部导航", closeTitle: "取消", onConfirm: {
+            save(draft)
+            dismiss()
+        }) {
+            List {
+                Section {
+                    Text((draft + [.profile]).map(\.title).joined(separator: "  ·  "))
+                    ForEach(draft) { item in
+                        Toggle(item.title, isOn: Binding(get: { true }, set: { _ in draft.removeAll { $0 == item } }))
+                    }
+                    .onMove { draft.move(fromOffsets: $0, toOffset: $1) }
+                } header: { Text("已启用 \(draft.count) / 3") }
+                Section {
+                    ForEach(CampusDestination.available.filter { !draft.contains($0) }) { item in
+                        Toggle(item.title, isOn: Binding(get: { false }, set: { _ in draft.append(item) }))
+                            .disabled(draft.count >= 3)
                     }
                 }
-                VStack(alignment: .leading, spacing: 0) {
-                    Label("设置", systemImage: "gearshape")
-                        .font(HUNAUTypography.titleMedium)
-                        .padding(16)
-                    Text("导航编辑和账户设置将在后续模块接入")
-                        .font(HUNAUTypography.bodyMedium)
-                        .foregroundStyle(HUNAUColors.onSurfaceVariant)
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 16)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .campusGlass()
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 24)
+            .environment(\.editMode, .constant(.active))
         }
-        .toolbar(.hidden, for: .navigationBar)
-    }
-
-    private var groupedServices: [CampusServiceGroup] {
-        let groups = [
-            CampusServiceGroup(title: "教务服务", services: services.filter { [.timetable, .score, .homework, .notices].contains($0) }),
-            CampusServiceGroup(title: "校园服务", services: services.filter { ![.timetable, .score, .homework, .notices].contains($0) })
-        ]
-        return groups.filter { !$0.services.isEmpty }
     }
 }
 
@@ -396,10 +477,10 @@ private struct CampusProfileCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(displayName)
-                .font(.system(size: 32, weight: .bold))
+                .font(HUNAUTypography.titleLarge)
                 .foregroundStyle(.black)
             Text(account.isEmpty ? "" : account)
-                .font(.system(size: 20, weight: .medium))
+                .font(HUNAUTypography.labelLarge)
                 .foregroundStyle(HUNAUColors.primary)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -407,12 +488,6 @@ private struct CampusProfileCard: View {
         .padding(.vertical, 28)
         .campusGlass(radius: 28)
     }
-}
-
-private struct CampusServiceGroup: Identifiable {
-    let title: String
-    let services: [CampusDestination]
-    var id: String { title }
 }
 
 private struct CampusServiceIcon: View {

@@ -310,8 +310,7 @@ struct CampusDialogCard<Content: View>: View {
     }
 }
 
-/// A themed date picker card. The calendar follows the Android screen's
-/// Shanghai timezone and defaults an unset time to 09:00.
+/// The calendar uses Shanghai time and defaults an unset time to 09:00.
 struct CampusDateTimePicker: View {
     @Binding var value: Date?
     let withTime: Bool
@@ -333,42 +332,27 @@ struct CampusDateTimePicker: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title)
-                .font(HUNAUTypography.titleLarge)
-            if phase == .date {
-                DatePicker(title, selection: selection, displayedComponents: [.date])
-                    .datePickerStyle(.graphical)
-                    .environment(\.calendar, Self.shanghaiCalendar)
-                    .labelsHidden()
-            } else {
-                DatePicker(title, selection: selection, displayedComponents: [.hourAndMinute])
-                    .datePickerStyle(.wheel)
-                    .environment(\.calendar, Self.shanghaiCalendar)
-                    .labelsHidden()
-                    .frame(maxWidth: .infinity)
-            }
-            HStack {
-                Spacer()
-                if phase == .time {
+        CampusDetailSheet(title: title, closeTitle: "取消", onClose: onCancel,
+                          confirmTitle: phase == .date && withTime ? "下一步" : "确定",
+                          onConfirm: {
+            if phase == .date && withTime { phase = .time }
+            else { onSave(selection.wrappedValue) }
+        }) {
+            List {
+                if phase == .date {
+                    DatePicker(title, selection: selection, displayedComponents: [.date])
+                        .datePickerStyle(.graphical)
+                        .labelsHidden()
+                } else {
+                    DatePicker(title, selection: selection, displayedComponents: [.hourAndMinute])
+                        .datePickerStyle(.wheel)
+                        .labelsHidden()
+                        .frame(maxWidth: .infinity)
                     Button("上一步") { phase = .date }
-                        .buttonStyle(.borderless)
                 }
-                Button("取消", action: onCancel)
-                    .buttonStyle(.borderless)
-                Button(phase == .date && withTime ? "下一步" : "确定") {
-                    if phase == .date && withTime {
-                        phase = .time
-                    } else {
-                        onSave(selection.wrappedValue)
-                    }
-                }
-                    .font(HUNAUTypography.labelLarge)
-                    .foregroundStyle(HUNAUColors.primary)
             }
+            .environment(\.calendar, Self.shanghaiCalendar)
         }
-        .padding(16)
-        .campusGlass(radius: 28, shadow: true)
     }
 
     private static var shanghaiCalendar: Calendar {
@@ -378,7 +362,50 @@ struct CampusDateTimePicker: View {
     }
 
     private static var defaultDate: Date {
-        shanghaiCalendar.date(from: DateComponents(hour: 9)) ?? Date()
+        shanghaiCalendar.date(bySettingHour: 9, minute: 0, second: 0, of: Date()) ?? Date()
+    }
+}
+
+/// Shared navigation and presentation for app-owned sheets, based on score details.
+struct CampusDetailSheet<Content: View>: View {
+    let title: String
+    var closeTitle = "关闭"
+    var onClose: (() -> Void)? = nil
+    var closeDisabled = false
+    var requiresCloseConfirmation = false
+    var confirmTitle = "保存"
+    var confirmDisabled = false
+    var onConfirm: (() -> Void)? = nil
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dismiss) private var dismiss
+
+    private var closeButton: some View {
+        Button(closeTitle) {
+            if let onClose { onClose() }
+            else { dismiss() }
+        }.disabled(closeDisabled)
+    }
+
+    var body: some View {
+        NavigationStack {
+            content()
+                .listStyle(.insetGrouped)
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    if let onConfirm {
+                        ToolbarItem(placement: .cancellationAction) { closeButton }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(confirmTitle, action: onConfirm).disabled(confirmDisabled)
+                        }
+                    } else {
+                        ToolbarItem(placement: .navigationBarTrailing) { closeButton }
+                    }
+                }
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .interactiveDismissDisabled(closeDisabled || requiresCloseConfirmation)
     }
 }
 
@@ -428,7 +455,7 @@ struct CampusFeedbackBanner: View {
     }
 }
 
-private extension Color {
+extension Color {
     init(hex: UInt32) {
         self.init(
             red: Double((hex >> 16) & 0xFF) / 255,
