@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.update
 
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -25,21 +27,28 @@ internal fun compareVersions(left: String, right: String): Int {
     return 0
 }
 
-internal fun parseRelease(data: JSONObject): Release {
+internal fun androidRelease(tag: String, notes: String, names: List<String>): Release? {
+    if (!tag.startsWith("v") || runCatching { compareVersions(tag, "0") }.isFailure) return null
+    val apks = names.filter { name ->
+        name.endsWith(".apk", true) && name.none { it == '/' || it == '\\' || it.isISOControl() }
+    }
+    val asset = apks.firstOrNull { it.matches(Regex("HUNAU-release-ver[0-9]+(?:\\.[0-9]+)*\\.apk", RegexOption.IGNORE_CASE)) }
+        ?: apks.firstOrNull { it.contains("universal", true) }
+        ?: apks.firstOrNull { it == "app-release.apk" }
+        ?: apks.singleOrNull()?.takeUnless { Regex("arm|x86|mips", RegexOption.IGNORE_CASE).containsMatchIn(it) }
+        ?: return null
+    val url = "$R2_PUBLIC_BASE_URL/$R2_OBJECT_PREFIX/".toHttpUrl().newBuilder().addPathSegment(asset).build()
+    return Release(tag, notes, url.toString())
+}
+
+private fun parseRelease(data: JSONObject): Release? {
+    if (data.getBoolean("draft") || data.getBoolean("prerelease")) return null
     val assets = data.getJSONArray("assets")
-    val apks = (0 until assets.length()).map { assets.getJSONObject(it) }
-        .filter { it.getString("name").endsWith(".apk", true) }
-    val asset = apks.firstOrNull { it.getString("name").matches(Regex("HUNAU-release-ver[0-9]+(?:\\.[0-9]+)*\\.apk", RegexOption.IGNORE_CASE)) }
-        ?: apks.firstOrNull { it.getString("name").contains("universal", true) }
-        ?: apks.firstOrNull { it.getString("name") == "app-release.apk" }
-        ?: apks.singleOrNull()?.takeUnless {
-            Regex("arm|x86|mips", RegexOption.IGNORE_CASE).containsMatchIn(it.getString("name"))
-        }
-    // GitHub supplies the asset name and release notes. The APK itself is downloaded from R2.
-    val url = asset?.optString("name")
-        ?.takeIf { it.endsWith(".apk", ignoreCase = true) }
-        ?.let { "$R2_PUBLIC_BASE_URL/$R2_OBJECT_PREFIX/$it" }
-    return Release(data.getString("tag_name"), data.optString("body"), url)
+    val names = (0 until assets.length()).mapNotNull { index ->
+        val asset = assets.getJSONObject(index)
+        asset.getString("name").takeIf { asset.optString("state") == "uploaded" && asset.optLong("size") > 0 }
+    }
+    return androidRelease(data.getString("tag_name"), if (data.isNull("body")) "" else data.getString("body"), names)
 }
 
 private fun connect(url: String) = (URL(url).openConnection() as HttpURLConnection).apply {
@@ -47,11 +56,28 @@ private fun connect(url: String) = (URL(url).openConnection() as HttpURLConnecti
     readTimeout = 4500
 }
 
-internal fun latestRelease(): Release? {
-    val connection = connect("https://api.github.com/repos/miaojunshihanhan/HUNAU/releases/latest")
+internal data class ReleasePage(val releases: List<Release>, val hasNext: Boolean)
+
+internal fun latestRelease(load: (Int) -> ReleasePage = ::loadPage): Release? {
+    var page = 1
+    var best: Release? = null
+    do {
+        val result = load(page++)
+        for (release in result.releases) {
+            if (best == null || compareVersions(release.tag, best.tag) > 0) best = release
+        }
+    } while (result.hasNext)
+    return best
+}
+
+private fun loadPage(page: Int): ReleasePage {
+    val connection = connect("https://api.github.com/repos/miaojunshihanhan/HUNAU/releases?per_page=100&page=$page")
     try {
-        if (connection.responseCode == 404) return null
-        return connection.inputStream.bufferedReader().use { parseRelease(JSONObject(it.readText())) }
+        connection.setRequestProperty("Accept", "application/vnd.github+json")
+        check(connection.responseCode == 200)
+        val rows = connection.inputStream.bufferedReader().use { JSONArray(it.readText()) }
+        val releases = (0 until rows.length()).mapNotNull { parseRelease(rows.getJSONObject(it)) }
+        return ReleasePage(releases, connection.getHeaderField("Link").orEmpty().contains("rel=\"next\""))
     } finally {
         connection.disconnect()
     }

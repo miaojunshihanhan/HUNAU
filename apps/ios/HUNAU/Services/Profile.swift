@@ -3,7 +3,7 @@ import SwiftUI
 import Combine
 
 nonisolated struct ReleaseInfo: Identifiable, Sendable {
-    let id = UUID(); let tag, notes: String; let url: URL?
+    let id = UUID(); let tag, notes: String; let url: URL
 }
 nonisolated func compareVersions(_ left: String, _ right: String) throws -> ComparisonResult {
     func parts(_ value: String) throws -> [Int] {
@@ -18,6 +18,53 @@ nonisolated func compareVersions(_ left: String, _ right: String) throws -> Comp
         if leftPart > rightPart { return .orderedDescending }
     }
     return .orderedSame
+}
+
+nonisolated enum IOSReleases {
+    private struct Asset: Decodable {
+        let name, state: String
+        let size: Int64
+    }
+    private struct Entry: Decodable {
+        let tag_name: String
+        let body: String?
+        let draft, prerelease: Bool
+        let assets: [Asset]
+    }
+
+    static func latest(load: @Sendable (Int) async throws -> (Data, Bool)) async throws -> ReleaseInfo? {
+        var best: ReleaseInfo?
+        var page = 1
+        while true {
+            let (data, hasNext) = try await load(page)
+            for entry in try JSONDecoder().decode([Entry].self, from: data) {
+                let tag = entry.tag_name
+                guard !entry.draft, !entry.prerelease, tag.hasPrefix("v"),
+                      (try? compareVersions(tag, best?.tag ?? "0")) == .orderedDescending else { continue }
+                let names = entry.assets.filter {
+                    $0.state == "uploaded" && $0.size > 0 && $0.name.lowercased().hasSuffix(".ipa") &&
+                    $0.name.rangeOfCharacter(from: .controlCharacters.union(CharacterSet(charactersIn: "/\\"))) == nil
+                }.map(\.name)
+                let expected = "HUNAU-release-ver\(tag.dropFirst()).ipa"
+                guard let name = names.first(where: { $0.caseInsensitiveCompare(expected) == .orderedSame }) ?? names.first,
+                      let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed.subtracting(CharacterSet(charactersIn: "%?#"))),
+                      let url = URL(string: "https://pub-fa8bbfa567f84511852b04303cdd9540.r2.dev/HUNAU_releases/" + encoded)
+                else { continue }
+                best = ReleaseInfo(tag: tag, notes: entry.body ?? "", url: url)
+            }
+            if !hasNext { return best }
+            page += 1
+        }
+    }
+
+    static func fetch(_ page: Int) async throws -> (Data, Bool) {
+        let url = URL(string: "https://api.github.com/repos/miaojunshihanhan/HUNAU/releases?per_page=100&page=\(page)")!
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4.5)
+        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw CampusError.invalidResponse }
+        return (data, http.value(forHTTPHeaderField: "Link")?.contains("rel=\"next\"") == true)
+    }
 }
 
 @MainActor final class UpdateCenter: ObservableObject {
@@ -47,21 +94,11 @@ nonisolated func compareVersions(_ left: String, _ right: String) throws -> Comp
         message = ""
         defer { checking = false }
         do {
-            let url = URL(string: "https://api.github.com/repos/miaojunshihanhan/HUNAU/releases/latest")!
-            var req = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 4.5)
-            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-            let (data, response) = try await URLSession.shared.data(for: req)
-            let code = (response as? HTTPURLResponse)?.statusCode
-            if code == 404 {
-                if manual { message = "暂无稳定版本" }
+            guard let release = try await IOSReleases.latest(load: IOSReleases.fetch) else {
+                if manual { message = "暂无 iOS 正式版本" }
                 return
             }
-            guard code == 200, let json = try JSONSerialization.jsonObject(with: data) as? CampusJSON else {
-                throw CampusError.invalidResponse
-            }
-            let tag = json.field("tag_name")
-            if try compareVersions(tag, version) == .orderedDescending {
-                let release = ReleaseInfo(tag: tag, notes: json.field("body"), url: URL(string: Self.repository + "/releases/tag/" + tag.queryValue))
+            if try compareVersions(release.tag, version) == .orderedDescending {
                 notice = nil
                 if manual { detail = release }
                 else if automatic { notice = release }
@@ -101,8 +138,9 @@ struct UpdatePresentation: ViewModifier {
                             Text((try? AttributedString(markdown: release.notes, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(release.notes))
                         }
                         Section {
-                            Text("请在发布页查看 iOS 分发链接。安卓 APK 无法在 iOS 上安装。").font(.footnote)
-                            if let url = release.url { Link("打开发布页面", destination: url) }
+                            Link("下载 IPA 安装包", destination: release.url)
+                            ShareLink(item: release.url) { Label("分享下载链接", systemImage: "square.and.arrow.up") }
+                            Text("下载后需使用支持 IPA 的签名工具安装，无法直接在浏览器中安装。").font(.footnote)
                             Button("关闭启动提醒") {
                                 updates.enable(false, store: environment.localStore)
                                 updates.detail = nil

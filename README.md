@@ -8,7 +8,7 @@ HUNAU 是面向湖南农业大学学生的非官方 Android 校园工具。登�
 
 仓库同时包含 Android 和 iOS 工程。Android 工程位于 `apps/android/`，在该目录中使用 Android Studio 打开，或执行 `./gradlew assembleDebug` 构建。iOS 工程位于 `apps/ios/HUNAU.xcodeproj`，使用 Xcode 打开。
 
-当前 iOS 工程是 SwiftUI + SwiftData 的初始项目，后续将在 `apps/ios/` 中逐步实现与 Android 版本对应的校园服务。
+两端共用 [apps/Version.xcconfig](apps/Version.xcconfig) 中的版本号。单独复制工程时，请保留此文件与 `android/`、`ios/` 的相对位置。
 
 [下载 HUNAU v1.5](index.html) · [首次登录](#首次登录) · [查看许可证](LICENSE)
 
@@ -48,9 +48,13 @@ HUNAU 是面向湖南农业大学学生的非官方 Android 校园工具。登�
 
 ## 检查更新
 
-打开 **更多 → 设置 → 立即检查更新**。发现稳定新版后，可先阅读发布说明，再点击「下载更新」。应用会依次检测首选加速线路、五条备用加速线路和 GitHub 官方直链，然后用浏览器打开可用地址。
+打开 **更多 → 设置 → 立即检查更新**。启动检查默认开启，每 24 小时最多自动检查一次。两端从 GitHub 正式发布中读取版本号和发布说明，Android 只提示带可用 APK 的版本，iOS 只提示带 IPA 的版本。安装包均从 Cloudflare R2 下载。iOS 下载后还需通过兼容的签名工具安装。
 
-如果浏览器下载中断，返回更新弹窗，点「备用下载」自行选择其他线路或 GitHub 官方直链。下载完成后，在手机上打开 APK 安装。自动检查默认开启，每 24 小时最多在启动时检查一次，可在「更多 → 设置」中关闭。
+### 发布新版本
+
+1. 将 `apps/Version.xcconfig` 中的 `MARKETING_VERSION` 改为新版本号，例如 `1.6`。按发布平台分别递增 Android 的 `versionCode` 和 iOS 的 `CURRENT_PROJECT_VERSION`，并构建安装包。
+2. 先将 `HUNAU-release-ver1.6.apk` 和 `HUNAU-release-ver1.6.ipa` 上传到 R2 的 `HUNAU_releases/` 目录，确认可下载。
+3. 在 GitHub 创建 `v1.6` 正式 Release，附上同名安装包并填写发布说明。两个平台共用一个标签。只发安卓时，两处都只上传 APK，iOS 会继续查找上一个带 IPA 的正式版。
 
 ## 许可证
 

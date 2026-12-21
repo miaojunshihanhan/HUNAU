@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
@@ -14,7 +16,11 @@ android {
         minSdk = 31
         targetSdk = 37
         versionCode = 6
-        versionName = "1.5"
+        val versions = Properties().apply {
+            rootProject.file("../Version.xcconfig").inputStream().use { load(it) }
+        }
+        versionName = versions.getProperty("MARKETING_VERSION")
+            .also { require(it != null && it.matches(Regex("[0-9]+(\\.[0-9]+)*"))) }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

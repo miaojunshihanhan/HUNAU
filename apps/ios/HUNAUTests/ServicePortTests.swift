@@ -35,6 +35,41 @@ struct ServicePortTests {
         #expect(String(decoding:multi.data,as:UTF8.self).contains("1_1"))
     }
 
+    @Test func iosReleaseSkipsAndroidOnlyPages() async throws {
+        let release = try await IOSReleases.latest { page in
+            let rows = page == 1 ? """
+            [{"tag_name":"v2","draft":false,"prerelease":false,"assets":[{"name":"a.apk","state":"uploaded","size":10}]}]
+            """ : """
+            [
+              {"tag_name":"v1.10","body":"iOS notes","draft":false,"prerelease":false,"assets":[
+                {"name":"a.apk","state":"uploaded","size":10},{"name":"a #%.IPA","state":"uploaded","size":10}]},
+              {"tag_name":"v1.9","draft":false,"prerelease":false,"assets":[{"name":"b.ipa","state":"uploaded","size":10}]}
+            ]
+            """
+            return (Data(rows.utf8), page == 1)
+        }
+        #expect(release?.tag == "v1.10")
+        #expect(release?.notes == "iOS notes")
+        #expect(release?.url.absoluteString == "https://pub-fa8bbfa567f84511852b04303cdd9540.r2.dev/HUNAU_releases/a%20%23%25.IPA")
+    }
+
+    @Test func iosReleaseRequiresStableTagAndUploadedIPA() async throws {
+        let release = try await IOSReleases.latest { _ in
+            let rows = """
+            [
+              {"tag_name":"v4","draft":true,"prerelease":false,"assets":[{"name":"a.ipa","state":"uploaded","size":10}]},
+              {"tag_name":"v3","draft":false,"prerelease":true,"assets":[{"name":"a.ipa","state":"uploaded","size":10}]},
+              {"tag_name":"v2-beta","draft":false,"prerelease":false,"assets":[{"name":"a.ipa","state":"uploaded","size":10}]},
+              {"tag_name":"v1","draft":false,"prerelease":false,"assets":[
+                {"name":"a.ipa","state":"starter","size":10},{"name":"b.ipa","state":"uploaded","size":0},
+                {"name":"../c.ipa","state":"uploaded","size":10}]}
+            ]
+            """
+            return (Data(rows.utf8), false)
+        }
+        #expect(release == nil)
+    }
+
     @Test func leaveRegionAndMobile() throws {
         let city = LeaveChoice(id:"c",label:"市")
         let region = LeaveChoice(id:"p",label:"省",children:[city])
