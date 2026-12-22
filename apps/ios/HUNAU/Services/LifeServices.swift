@@ -220,14 +220,20 @@ struct WaterView: View {
         ScrollView {
             VStack(spacing: 16) {
                 CampusHeader(title: "用水服务")
-                ServiceSection(title: "绑定设备") {
-                    Button("刷新绑定设备") { run(.devices) }
+                ServiceSection(title: "") {
+                    HStack {
+                        Text("绑定设备").font(HUNAUTypography.titleMedium)
+                        Spacer()
+                        CampusIconAction(label: "刷新绑定设备", action: { run(.devices) }) {
+                            Image("refresh").resizable().frame(width: 22, height: 22)
+                        }
+                    }
                     ForEach(model.devices, id: \.0) { code, name in
-                        Button(name.or(code)) { model.select(code) }.disabled(model.running)
+                        Button(name.or(code)) { model.select(code) }
+                            .disabled(model.running).frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
-                CampusTextField(text: Binding(get: { model.selected }, set: model.select), label: "设备号（6位）",
-                                enabled: !model.running).keyboardType(.numberPad)
+                WaterDeviceCodeInput(text: Binding(get: { model.selected }, set: model.select), enabled: !model.running)
                 CampusActionButton(label: model.running ? "结束用水" : "开始用水", action: {
                     run(model.running ? .end : .start)
                 }, enabled: WaterAction.valid(model.selected), destructive: model.running)
@@ -239,5 +245,33 @@ struct WaterView: View {
     }
     private func run(_ action: WaterAction) {
         Task { await model.run(action, client: client, store: environment.localStore) }
+    }
+}
+
+private struct WaterDeviceCodeInput: View {
+    @Binding var text: String
+    let enabled: Bool
+    @FocusState private var focused: Bool
+    private var characters: [Character] { Array(text) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("六位设备编号")
+            ZStack {
+                TextField("", text: $text)
+                    .keyboardType(.numberPad).focused($focused).opacity(0.01)
+                    .disabled(!enabled).onChange(of: text) { value in
+                        let digits = String(value.filter { $0.isNumber }.prefix(6))
+                        if digits != value { text = digits }
+                    }
+                HStack(spacing: 4) {
+                    ForEach(0..<6, id: \.self) { index in
+                        Text(characters.indices.contains(index) ? String(characters[index]) : "·")
+                            .font(.title3).frame(maxWidth: .infinity, minHeight: 50)
+                            .overlay(RoundedRectangle(cornerRadius: 8).stroke(index == text.count && focused ? HUNAUColors.primary : HUNAUColors.onSurfaceVariant.opacity(0.25)))
+                    }
+                }.contentShape(Rectangle()).onTapGesture { if enabled { focused = true } }
+            }
+        }
     }
 }

@@ -232,11 +232,6 @@ struct RepairView: View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 CampusHeader(title: "后勤报修")
-                HStack {
-                    Button("新建报修") { creating = true }
-                    Spacer()
-                    Button("刷新工单") { model.refresh(model.folder) }
-                }
                 CampusRecordTabs(folders: RepairFolder.allCases.map(\.rawValue), selected: Binding(get: {
                     RepairFolder.allCases.firstIndex(of: model.folder) ?? 0
                 }, set: { model.refresh(RepairFolder.allCases[$0]) }))
@@ -253,6 +248,12 @@ struct RepairView: View {
                 }
                 if model.more { Button("加载更多") { model.refresh(model.folder, append:true) } }
             }.padding(16).disabled(model.busy)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ServiceTopBar {
+                RecordActions(refreshLabel: "刷新工单", refresh: { model.refresh(model.folder) },
+                              createLabel: "新建报修", create: { creating = true }, busy: model.busy)
+            }.padding(.horizontal, 16)
         }
         .onAppear { if !model.loaded { model.refresh(model.folder) } }
         .confirmationDialog("选择报修类型", isPresented:$creating, titleVisibility:.visible) {

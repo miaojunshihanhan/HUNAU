@@ -31,11 +31,6 @@ struct LeaveView: View {
         ScrollView {
             LazyVStack(spacing: 14) {
                 CampusHeader(title: "请假申请")
-                HStack {
-                    Button("新建申请") { edit(nil) }
-                    Spacer()
-                    Button("刷新请假记录") { refresh() }
-                }
                 CampusRecordTabs(folders: ["全部","待处理","已审核"], selected: $folder)
                 ServiceFeedback(action: action)
                 if visible.isEmpty && loaded {
@@ -58,6 +53,12 @@ struct LeaveView: View {
                     }.buttonStyle(.plain)
                 }
             }.padding(16).disabled(action.busy)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            ServiceTopBar {
+                RecordActions(refreshLabel: "刷新请假记录", refresh: { refresh() },
+                              createLabel: "新建申请", create: { edit(nil) }, busy: action.busy)
+            }.padding(.horizontal, 16)
         }
         .task { if !loaded { refresh() } }
         .sheet(isPresented: $showing, onDismiss: { draft = nil; selected = nil }) {

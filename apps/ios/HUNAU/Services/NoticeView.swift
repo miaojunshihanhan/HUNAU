@@ -34,8 +34,7 @@ private struct NoticeImage: View {
 
 struct NoticeView: View {
     let client: ServiceClient
-    private let current = CampusClock.calendar.component(.year, from: Date())
-    @State private var year = CampusClock.calendar.component(.year, from: Date())
+    private let year = CampusClock.calendar.component(.year, from: Date())
     @State private var tab = 0
     @State private var feed = NoticeFeed()
     @State private var selected: Notice?
@@ -47,16 +46,11 @@ struct NoticeView: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            HStack {
-                Text("学习通知").font(HUNAUTypography.titleLarge)
-                Spacer()
-                Picker("年份", selection: $year) {
-                    ForEach((2000...current).reversed(), id: \.self) { value in Text(String(value)).tag(value) }
-                }
+            ServiceTopBar(title: "学习通知") {
                 Button { Task { await load(more: error != nil && retryMore) } } label: {
                     Image(systemName: "arrow.clockwise").frame(width: 44, height: 48)
-                }.accessibilityLabel("刷新学习通知")
-            }.disabled(busy)
+                }.disabled(busy).accessibilityLabel("刷新学习通知")
+            }
             CampusRecordTabs(folders: ["全部通知","未读","已读"], selected: $tab)
             ScrollView {
                 LazyVStack(spacing: 16) {

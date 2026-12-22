@@ -16,6 +16,8 @@
 	<string>HUNAU</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
+	<key>UIUserInterfaceStyle</key>
+	<string>Light</string>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.campusbox.HUNAU.study</string>

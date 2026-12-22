@@ -121,6 +121,7 @@ struct CampusNavigationView: View {
             }
             .navigationDestination(for: CampusDestination.self) { destination in
                 page(destination)
+                    .environment(\.isPushedService, true)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar(.visible, for: .navigationBar)
                     .hunauBackground()

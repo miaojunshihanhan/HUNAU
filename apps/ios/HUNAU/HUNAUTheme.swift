@@ -174,6 +174,57 @@ struct CampusActionButton: View {
     }
 }
 
+private struct PushedServiceKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    var isPushedService: Bool {
+        get { self[PushedServiceKey.self] }
+        set { self[PushedServiceKey.self] = newValue }
+    }
+}
+
+struct ServiceTopBar<Actions: View>: View {
+    @Environment(\.isPushedService) private var pushed
+    var title: String? = nil
+    @ViewBuilder let actions: () -> Actions
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if let title { CampusHeader(title: title) }
+            if pushed {
+                Color.clear.frame(height: 0).toolbar {
+                    ToolbarItem(placement: .navigationBarTrailing) {
+                        HStack(spacing: 0) { actions() }
+                    }
+                }
+            } else {
+                HStack {
+                    Spacer(minLength: 0)
+                    actions()
+                }
+            }
+        }
+    }
+}
+
+struct RecordActions: View {
+    let refreshLabel: String
+    let refresh: () -> Void
+    let createLabel: String
+    let create: () -> Void
+    let busy: Bool
+
+    var body: some View {
+        CampusIconAction(label: refreshLabel, action: refresh, enabled: !busy) {
+            Image("refresh").resizable().frame(width: 22, height: 22)
+        }
+        CampusGlassButton(label: createLabel, action: create, enabled: !busy, compact: true)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+}
+
 struct CampusIconAction<Label: View>: View {
     let label: String
     let action: () -> Void

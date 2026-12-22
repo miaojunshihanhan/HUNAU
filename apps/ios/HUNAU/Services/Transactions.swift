@@ -170,14 +170,56 @@ struct TransactionsView: View {
     private func summary(_ stats: TradeStats) -> some View {
         ServiceSection(title: "本期支出") {
             DisclosureGroup(isExpanded: $expanded) {
-                if let key = stats.winner { Text(TradeStats.awards[key] ?? "").font(.footnote) }
+                if let key = stats.winner {
+                    HStack(spacing: 12) {
+                        Image(key == "food" ? "meal" : key == "water" ? "service_water" : "service_bolt")
+                            .resizable().renderingMode(.template).scaledToFit().frame(width: 40, height: 40)
+                            .foregroundStyle(awardColor(key))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("本期称号").font(.caption2).foregroundStyle(HUNAUColors.onSurfaceVariant)
+                            Text(awardTitle(key)).font(HUNAUTypography.titleMedium).foregroundStyle(awardColor(key))
+                            Text(TradeStats.awards[key] ?? "").font(.footnote)
+                        }
+                    }.padding(.vertical, 8)
+                }
                 ForEach(["food","water","power","other"], id: \.self) { key in
                     Button { type = type == key ? "-1" : key } label: {
-                        LabeledContent(TradeStats.labels[key] ?? "", value: money(stats.sum(key))).frame(minHeight: 44)
+                        let total = stats.sum("1")
+                        let amount = stats.sum(key)
+                        let ratio = total == 0 ? 0 : min(1, max(0, (amount as NSDecimalNumber).doubleValue / (total as NSDecimalNumber).doubleValue))
+                        HStack(spacing: 12) {
+                            Text(TradeStats.labels[key] ?? "").foregroundStyle(type == key ? awardColor(key) : HUNAUColors.onSurface)
+                            Capsule().fill(awardColor(key).opacity(0.14)).frame(height: 7)
+                                .overlay(alignment: .leading) {
+                                    GeometryReader { proxy in
+                                        Capsule().fill(awardColor(key)).frame(width: proxy.size.width * ratio)
+                                    }
+                                }
+                            Text(money(amount)).font(HUNAUTypography.labelLarge).frame(minWidth: 72, alignment: .trailing)
+                        }.frame(minHeight: 44)
                     }
                 }
-            } label: { Text("\(money(stats.sum("1"))) · \(stats.records("-1").count) 笔").font(.title3) }
+            } label: {
+                HStack {
+                    Text(money(stats.sum("1"))).font(.title3)
+                    Spacer()
+                    if expanded { Text("\(stats.records("-1").count) 笔").font(HUNAUTypography.labelLarge) }
+                }
+            }
             Text("日均支出 \(money(stats.daily))    充值 \(money(stats.sum("2")))").font(.footnote)
+        }
+    }
+
+    private func awardTitle(_ key: String) -> String {
+        TradeStats.awards[key]?.components(separatedBy: " · ").first ?? ""
+    }
+
+    private func awardColor(_ key: String) -> Color {
+        switch key {
+        case "food": return Color(hex: 0xA23D06)
+        case "water": return Color(hex: 0x006486)
+        case "power": return Color(hex: 0x855800)
+        default: return HUNAUColors.onSurfaceVariant
         }
     }
 }

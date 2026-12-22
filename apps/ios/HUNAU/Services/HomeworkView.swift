@@ -13,9 +13,7 @@ struct HomeworkView: View {
 
     var body: some View {
         VStack(spacing: 12) {
-            HStack {
-                Text("课程作业").font(HUNAUTypography.titleLarge)
-                Spacer()
+            ServiceTopBar(title: "课程作业") {
                 Button { settings = true } label: { Image(systemName: "bell").frame(width: 44, height: 48) }
                     .accessibilityLabel("作业截止提醒")
                 Button { Task { await study.refresh(force: true) } } label: {

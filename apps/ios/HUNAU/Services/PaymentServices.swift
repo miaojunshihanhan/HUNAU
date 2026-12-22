@@ -259,10 +259,22 @@ struct RechargeView: View {
                 }
                 HStack {
                     ForEach(PayMethod.allCases, id: \.self) { option in
-                        Button { model.method = option } label: { Text(option.title).frame(maxWidth: .infinity, minHeight: 40) }
-                            .buttonStyle(.borderedProminent)
-                            .tint(model.method == option ? (option == .wechat ? Color.green : Color.blue) : Color.gray)
-                            .foregroundStyle(model.method == option ? Color.white : HUNAUColors.onSurface)
+                        let active = model.method == option
+                        let brand = option == .wechat ? Color.green : Color.blue
+                        Button { model.method = option } label: {
+                            HStack(spacing: 6) {
+                                Image(option == .wechat ? "wechat_pay" : "alipay")
+                                    .renderingMode(active ? .template : .original)
+                                    .resizable().scaledToFit().frame(width: 20, height: 20)
+                                    .accessibilityHidden(true)
+                                Text(option.title).font(HUNAUTypography.labelLarge)
+                            }
+                            .foregroundStyle(active ? Color.white : HUNAUColors.onSurface)
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .tint(active ? brand : Color.gray)
+                        .accessibilityAddTraits(active ? .isSelected : [])
                     }
                 }
                 RechargeControls(amount: $model.amount, account: model.card?.label ?? "", source: model.method.title,

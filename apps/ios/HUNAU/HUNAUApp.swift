@@ -16,6 +16,7 @@ struct HUNAUApp: App {
                 .environmentObject(environment)
                 .environmentObject(environment.study)
                 .hunauTheme()
+                .preferredColorScheme(.light)
                 .onOpenURL { environment.study.open($0) }
                 .onChange(of: phase) { newPhase in
                     if newPhase == .active && environment.session != nil {
