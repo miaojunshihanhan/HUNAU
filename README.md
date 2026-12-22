@@ -2,7 +2,7 @@
 
 当前源码版本为 **v1.5（构建号 6）**，共支持 10 项校园服务。
 
-HUNAU 是面向湖南农业大学学生的非官方 Android 校园工具。登录后可以出示门禁码、查课表、成绩和学习通知、提交请假申请，也能给校园卡充值、查消费记录、用热水、缴电费和报修。
+HUNAU 是面向湖南农业大学学生的非官方校园工具，同时提供 Android 和 iOS 客户端。登录后可以出示门禁码、查课表、成绩和学习通知、提交请假申请，也能给校园卡充值、查消费记录、用热水、缴电费和报修。
 
 ## 双平台工程
 
@@ -23,6 +23,15 @@ HUNAU 是面向湖南农业大学学生的非官方 Android 校园工具。登�
 - 大小：6,941,068 字节（约 6.62 MiB）
 - SHA-256：`13a28e35576a95cd9c94367598ec29412981a52969ede9cce3db8de554fdae8c`
 - 下载地址：[Cloudflare R2 首选地址](https://pub-fa8bbfa567f84511852b04303cdd9540.r2.dev/HUNAU_releases/HUNAU-release-ver1.5.apk) · [GitHub 官方地址](https://github.com/miaojunshihanhan/HUNAU/releases/download/v1.5/HUNAU-release-ver1.5.apk)
+
+### iOS 安装包
+
+iOS 安装包为 IPA，需要使用 SideStore 或 Sideloadly 签名后安装。IPA 与 APK 位于同一个 Cloudflare R2 目录。
+
+- 文件名：`HUNAU-release-ver1.5.ipa`
+- 版本：v1.5
+- SHA-256：`1adb6a4ea6a160525552edd16e6118ebdecbba0480f629ef4ed0f813eb0ff25e`
+- 下载地址：[Cloudflare R2](https://pub-fa8bbfa567f84511852b04303cdd9540.r2.dev/HUNAU_releases/HUNAU-release-ver1.5.ipa)
 
 
 ## 首次登录
@@ -58,7 +67,7 @@ HUNAU 是面向湖南农业大学学生的非官方 Android 校园工具。登�
 
 ## 许可证
 
-本项目代码采用 [GNU GPL v3.0](LICENSE)，允许商业使用。分发修改后的程序时，须保留适用的版权与许可声明、注明修改，并按 GPLv3 的要求提供对应源代码。
+本项目代码采用 [GNU GPL v3.0](LICENSE)，许可证允许商业使用，但作者禁止商用。分发修改后的程序时，须保留适用的版权与许可声明、注明修改，并按 GPLv3 的要求提供对应源代码。
 
 ## 致谢
 本项目的校园相关核心能力实现，大量参考与依赖了开源项目 [chilleast_core](https://github.com/SoilZhu/chilleast_core)，感谢其提供的完整校园服务协议封装、统一会话管理以及教务、图书馆、校园生活等场景的成熟SDK实现，为项目开发节省了大量底层对接成本。
