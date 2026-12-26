@@ -51,7 +51,7 @@ internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean, 
         }
         PullToRefreshBox(model.refreshing, { model.load() }, Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 6.dp, bottom = clearance + 16.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                verticalArrangement = recordSpacing(visible.isEmpty() && !model.busy && model.error == null, 16.dp)) {
                 items(visible, key = { it.uuid }) { row -> NoticeCard(row) { model.open(row) } }
                 item {
                     Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -61,9 +61,8 @@ internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean, 
                                 Text(model.error.orEmpty(), color = MaterialTheme.colorScheme.error)
                             }
                             else -> {
-                                if (visible.isEmpty()) Text(if (model.hasMore) "已加载的通知中没有匹配项" else "暂无符合条件的通知",
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (model.hasMore) CampusGlassButton("加载更多", { model.load(true) })
+                                if (visible.isEmpty()) RecordEmpty(R.drawable.ic_service_bell, "暂无通知")
+                                if (visible.isNotEmpty() && model.hasMore) CampusGlassButton("加载更多", { model.load(true) })
                             }
                         }
                     }

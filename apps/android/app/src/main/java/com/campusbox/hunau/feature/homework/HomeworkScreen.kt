@@ -164,11 +164,11 @@ internal fun HomeworkScreen(account: CampusSession, lifecycle: Lifecycle, second
             }
         } else PullToRefreshBox(busy,::refresh,Modifier.fillMaxSize()) {
             val visible = rows.filter { it.status(now).ordinal == tab }.sortedBy { it.due ?: Long.MAX_VALUE }
-            LazyColumn(Modifier.fillMaxSize(),verticalArrangement = Arrangement.spacedBy(16.dp),
+            LazyColumn(Modifier.fillMaxSize(),verticalArrangement = recordSpacing(visible.isEmpty() && !busy && message.isBlank(), 16.dp),
                 contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
                 item { CampusHeader("课程作业") }
                 item { CampusRecordTabs(Submission.entries.map { it.label },tab,!busy) { tab = it } }
-                if (visible.isEmpty() && !busy && message.isBlank()) item { Text("暂无${Submission.entries[tab].label}作业") }
+                if (visible.isEmpty() && !busy && message.isBlank()) item { RecordEmpty(R.drawable.ic_service_book, "暂无作业") }
                 items(visible,key = { it.id }) { row ->
                     Column(Modifier.fillMaxWidth().campusGlass().clickable { select(row.id) }.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)) {

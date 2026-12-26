@@ -33,10 +33,6 @@ struct LeaveView: View {
                 CampusHeader(title: "请假申请")
                 CampusRecordTabs(folders: ["全部","待处理","已审核"], selected: $folder)
                 ServiceFeedback(action: action)
-                if visible.isEmpty && loaded {
-                    Text(["暂无请假记录","暂无待处理的申请","暂无已审核的申请"][folder])
-                        .foregroundStyle(HUNAUColors.onSurfaceVariant).padding(28)
-                }
                 ForEach(Array(visible.enumerated()), id: \.offset) { _, row in
                     Button {
                         action.run {
@@ -54,6 +50,7 @@ struct LeaveView: View {
                 }
             }.padding(16).disabled(action.busy)
         }
+        .recordEmpty(loaded && visible.isEmpty && !action.busy && action.failure.isEmpty, "doc.text", "暂无申请")
         .safeAreaInset(edge: .top, spacing: 0) {
             ServiceTopBar {
                 RecordActions(refreshLabel: "刷新请假记录", refresh: { refresh() },

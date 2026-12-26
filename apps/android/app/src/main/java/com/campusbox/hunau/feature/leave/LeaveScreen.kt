@@ -70,14 +70,11 @@ internal fun LeaveScreen(m: LeaveModel, showBack: Boolean, clearance: Dp, back: 
             }
             LaunchedEffect(selected) { if (list.firstVisibleItemIndex > 0) list.scrollToItem(0) }
             LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                verticalArrangement = recordSpacing(visible.isEmpty() && m.hasLoadedList && m.error.isBlank(), 12.dp)) {
                 item { CampusHeader("请假申请") }
                 item { CampusRecordTabs(listOf("全部","待处理","已审核"), selected, !m.busy) { selected = it } }
                 if (visible.isEmpty() && m.hasLoadedList && m.error.isBlank()) item {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
-                        Text(listOf("暂无请假记录","暂无待处理的申请","暂无已审核的申请")[selected],
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    RecordEmpty(R.drawable.ic_service_leave, "暂无申请")
                 }
                 items(visible) { r ->
                     CampusRecordSummary(r.type, r.status, r.reason.ifBlank { "请假申请" }, r.length,

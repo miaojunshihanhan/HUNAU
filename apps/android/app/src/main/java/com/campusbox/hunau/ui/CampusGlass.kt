@@ -132,8 +132,11 @@ internal fun CampusActionButton(
     CampusFilledButton(
         onClick = onClick, enabled = enabled, modifier = modifier,
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (destructive) scheme.error else Color(0xFF2E7D32),
+            containerColor = if (destructive) scheme.error else CampusActionGreen,
             contentColor = if (destructive) scheme.onError else Color.White
         )
     ) { Text(label, style = MaterialTheme.typography.titleMedium) }
 }
+
+
+internal val CampusActionGreen = Color(0xFF2E7D32)

@@ -214,7 +214,7 @@ struct ElectricityView: View {
                                 let selected = Meter.sameVariant(meter.area, target)
                                 Button(Meter.usage(target)) { switchMeter(meter, target) }
                                     .buttonStyle(.borderedProminent)
-                                    .tint(selected ? Color.green : HUNAUColors.glassTint)
+                                    .tint(selected ? HUNAUColors.action : HUNAUColors.glassTint)
                                     .foregroundStyle(selected ? Color.white : HUNAUColors.onSurface)
                                     .disabled(action.busy)
                             }

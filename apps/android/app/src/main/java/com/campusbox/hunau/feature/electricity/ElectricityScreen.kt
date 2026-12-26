@@ -246,6 +246,7 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
                         val source = remember(target) { MutableInteractionSource() }
                         CampusPressTarget {
                             FilterChip(selected = target == r.area, enabled = !m.busy,
+                                colors = campusChoiceColors(),
                                 interactionSource = source,
                                 modifier = Modifier.campusButtonPress(source, FilterChipDefaults.shape),
                                 onClick = { m.switchMeter(target) }, label = { Text(usage(target).orEmpty()) })

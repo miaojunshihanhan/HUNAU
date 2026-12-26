@@ -261,6 +261,9 @@ struct RechargeView: View {
                     ForEach(PayMethod.allCases, id: \.self) { option in
                         let active = model.method == option
                         let brand = option == .wechat ? Color.green : Color.blue
+                        let inactive = option == .wechat
+                            ? Color(hex: 0xE9F7E9)
+                            : Color(hex: 0xEAF2FF)
                         Button { model.method = option } label: {
                             HStack(spacing: 6) {
                                 Image(option == .wechat ? "wechat_pay" : "alipay")
@@ -273,7 +276,7 @@ struct RechargeView: View {
                             .frame(maxWidth: .infinity, minHeight: 40)
                         }
                         .buttonStyle(.borderedProminent)
-                        .tint(active ? brand : Color.gray)
+                        .tint(active ? brand : inactive)
                         .accessibilityAddTraits(active ? .isSelected : [])
                     }
                 }

@@ -54,6 +54,8 @@ private fun query(session: CampusSession, begin: String, end: String): List<Trad
     return parseTrades(response.opt("resultData"))
 }
 
+private data class TradeFilter(val from: String, val until: String, val kind: String = "-1")
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clearance: Dp, back: () -> Unit) {
@@ -62,7 +64,6 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
     var end by rememberSaveable { mutableStateOf(today.toString()) }
     var type by rememberSaveable { mutableStateOf("-1") }
     var refresh by remember { mutableIntStateOf(0) }
-    var pickingStart by remember { mutableStateOf<Boolean?>(null) }
     var expanded by rememberSaveable { mutableStateOf(false) }
     val result by key(session, begin, end, refresh) {
         produceState<Result<TradeStats>?>(null) {
@@ -79,31 +80,27 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
     val stats = result?.getOrNull()
     val rows = stats?.records(type)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, clearance + 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        verticalArrangement = recordSpacing(rows?.isEmpty() == true)) {
         if (showBack) item { CampusBackButton { back() } }
         item { CampusHeader("消费记录") }
         item {
-            Column(Modifier.fillMaxWidth().campusGlass().padding(horizontal = 12.dp, vertical = 8.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    TextButton({ pickingStart = true }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Text(begin) }
-                    Text("至")
-                    TextButton({ pickingStart = false }, Modifier.weight(1f), contentPadding = PaddingValues(0.dp)) { Text(end) }
-                    CampusIconAction("刷新记录", { refresh++ }, result != null) {
-                        Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(24.dp))
-                    }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(labelFor(type), style = MaterialTheme.typography.titleMedium)
+                    Text("$begin 至 $end", style = MaterialTheme.typography.bodyMedium)
                 }
-                remember { types.entries.chunked(4) }.forEach { options ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        options.forEach { (id, name) ->
-                            com.campusbox.hunau.ui.CampusGlassButton(name, { type = id }, Modifier.weight(1f),
-                                compact = true, checked = type == id)
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
+                RecordFilter("筛选消费", TradeFilter(begin, end, type),
+                    TradeFilter(today.minusDays(6).toString(), today.toString()), {
+                        begin = it.from
+                        end = it.until
+                        type = it.kind
+                    }) { draft, update ->
+                    TradeFields(today, draft, update)
                 }
+                CampusRefreshAction("刷新记录", { refresh++ }, result != null)
             }
         }
-        if (stats != null) item {
+        if (stats != null && !rows.isNullOrEmpty()) item {
             TradeSummary(stats, type, expanded, { expanded = !expanded }) { type = it }
         }
         item {
@@ -113,7 +110,7 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
                     Text((result?.exceptionOrNull() as? CampusException)?.message ?: "查询失败，请检查网络或重新登录")
                     TextButton({ refresh++ }) { Text("重新查询") }
                 }
-                rows.isEmpty() -> Text("所选日期内暂无相关记录")
+                rows.isEmpty() -> RecordEmpty(R.drawable.ic_service_receipt, "暂无交易")
                 else -> Text("${labelFor(type)} · ${rows.size} 笔", style = MaterialTheme.typography.labelLarge)
             }
         }
@@ -131,6 +128,35 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
             }
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TradeFields(today: LocalDate, draft: TradeFilter, update: (TradeFilter) -> Unit) {
+    var pickingStart by remember { mutableStateOf<Boolean?>(null) }
+    val (begin, end, type) = draft
+    FilterOptions("日期范围", linkedMapOf("0" to "今天", "6" to "近7天", "month" to "本月"),
+        when {
+            end != today.toString() -> ""
+            begin == end -> "0"
+            begin == today.minusDays(6).toString() -> "6"
+            begin == today.withDayOfMonth(1).toString() -> "month"
+            else -> ""
+        }) {
+        val first = if (it == "month") today.withDayOfMonth(1) else today.minusDays(it.toLong())
+        update(draft.copy(from = first.toString(), until = today.toString()))
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        listOf(true, false).forEach { start ->
+            OutlinedButton({ pickingStart = start }, Modifier.weight(1f), contentPadding = PaddingValues(8.dp)) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(if (start) "开始日期" else "结束日期")
+                    Text(if (start) begin else end, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+        }
+    }
+    FilterOptions("交易类型", types + ("other" to "其他消费"), type) { update(draft.copy(kind = it)) }
     pickingStart?.let { start ->
         val day = 86400000L
         val picker = rememberDatePickerState(initialSelectedDateMillis = LocalDate.parse(if (start) begin else end).toEpochDay() * day)
@@ -139,21 +165,12 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
         CampusGlassDatePickerDialog(onDismissRequest = { pickingStart = null }, confirmButton = {
             TextButton(enabled = date != null && date <= today, onClick = {
                 val selected = date.toString()
-                if (start || selected < begin) begin = selected
-                if (!start || selected > end) end = selected
+                update(if (start) draft.copy(from = selected, until = maxOf(selected, end))
+                    else draft.copy(from = minOf(selected, begin), until = selected))
                 pickingStart = null
             }) { Text("确定") }
         }, dismissButton = { TextButton({ pickingStart = null }) { Text("取消") } }) {
             Column {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                    listOf("今天" to today, "近7天" to today.minusDays(6), "本月" to today.withDayOfMonth(1)).forEach { (label, first) ->
-                        TextButton({
-                            begin = first.toString()
-                            end = today.toString()
-                            pickingStart = null
-                        }) { Text(label) }
-                    }
-                }
                 DatePicker(
                     state = picker,
                     showModeToggle = false,

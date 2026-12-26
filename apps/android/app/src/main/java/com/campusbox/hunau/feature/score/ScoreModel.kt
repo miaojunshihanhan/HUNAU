@@ -83,6 +83,14 @@ internal class ScoreApi(
     }
 }
 
+internal data class CourseFilter(val query: String = "", val nature: String = "", val exam: String = "") {
+    fun matches(grade: Grade): Boolean {
+        val key = query.trim()
+        return (grade.name.contains(key, true) || grade.code?.contains(key, true) == true) &&
+            (nature.isEmpty() || nature == grade.nature) && (exam.isEmpty() || exam == grade.exam)
+    }
+}
+
 private fun Exception.reason() = when (this) {
     is SessionExpired -> "教务认证已失效，请重新登录"
     is ServiceHttpError -> "教务服务暂不可用（HTTP $status）"

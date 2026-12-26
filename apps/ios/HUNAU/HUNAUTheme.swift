@@ -220,7 +220,7 @@ struct RecordActions: View {
         CampusIconAction(label: refreshLabel, action: refresh, enabled: !busy) {
             Image("refresh").resizable().frame(width: 22, height: 22)
         }
-        CampusGlassButton(label: createLabel, action: create, enabled: !busy, compact: true)
+        Button(createLabel, action: create).buttonStyle(.plain).foregroundStyle(HUNAUColors.primary).frame(minHeight: 44).disabled(busy)
             .fixedSize(horizontal: true, vertical: false)
     }
 }

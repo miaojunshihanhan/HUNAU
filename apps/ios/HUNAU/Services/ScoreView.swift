@@ -80,6 +80,21 @@ import Combine
     }
 }
 
+private struct CourseFilter: Equatable {
+    var term = ""
+    var query = ""
+    var nature = ""
+    var exam = ""
+
+    func matches(_ grade: Grade) -> Bool {
+        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return (key.isEmpty || grade.name.localizedCaseInsensitiveContains(key) ||
+                grade.fields["课程编号"]?.localizedCaseInsensitiveContains(key) == true) &&
+            (nature.isEmpty || grade.fields["课程性质"] == nature) &&
+            (exam.isEmpty || grade.fields["考试性质"] == exam)
+    }
+}
+
 struct ScoreView: View {
     let client: ServiceClient
     @ObservedObject var model: ScoreModel
@@ -88,17 +103,21 @@ struct ScoreView: View {
     @State private var sort = 0
     @State private var detail: ScoreDetail?
 
+    @State private var filter = CourseFilter()
+
     private var sorted: [Grade] {
+        let rows = model.transcript == nil ? model.grades : model.grades.filter(filter.matches)
         switch sort {
-        case 1: return model.grades.sorted { (Double($0.score) ?? -1) > (Double($1.score) ?? -1) }
-        case 2: return model.grades.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        default: return model.grades
+        case 1: return rows.sorted { (Double($0.score) ?? -1) > (Double($1.score) ?? -1) }
+        case 2: return rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        default: return rows
         }
     }
-    private var metrics: [(String, String)] {
-        let summary = model.selected.isEmpty ? model.transcript?.summary ?? [:] : [:]
-        var values = [("课程数量", summary["所修门数"] ?? String(model.grades.count)),
-                      ("总学分", summary["所修总学分"] ?? Grade.credits(model.grades))]
+
+    private func metrics(_ rows: [Grade]) -> [(String, String)] {
+        let summary = model.selected.isEmpty && filter == CourseFilter() ? model.transcript?.summary ?? [:] : [:]
+        var values = [("课程数量", summary["所修门数"] ?? String(rows.count)),
+                      ("总学分", summary["所修总学分"] ?? Grade.credits(rows))]
         for key in ["平均学分绩点", "平均成绩"] {
             if let value = summary[key] { values.append((key, value)) }
         }
@@ -122,6 +141,24 @@ struct ScoreView: View {
                             }
                             Image(systemName: "chevron.down").font(.caption)
                             Spacer()
+                            if let transcript = model.transcript {
+                                RecordFilter(title: "筛选成绩", current: CourseFilter(term: model.selected, query: filter.query,
+                                             nature: filter.nature, exam: filter.exam), defaults: CourseFilter(),
+                                             apply: { value in
+                                    filter = CourseFilter(query: value.query, nature: value.nature, exam: value.exam)
+                                    if value.term != model.selected {
+                                        Task { await model.load(client, exam: false, term: value.term) }
+                                    }
+                                }) { draft in
+                                    FilterOptions(title: "学期", keys: model.terms.map(\.id),
+                                                  labels: ["": "全部学期"], selection: draft.term)
+                                    Section("课程") { TextField("课程名称或编号", text: draft.query) }
+                                    FilterOptions(title: "课程性质", keys: [""] + Set(transcript.grades.compactMap { $0.fields["课程性质"] }).sorted(),
+                                                  labels: ["": "全部"], selection: draft.nature)
+                                    FilterOptions(title: "考试性质", keys: [""] + Set(transcript.grades.compactMap { $0.fields["考试性质"] }).sorted(),
+                                                  labels: ["": "全部"], selection: draft.exam)
+                                }
+                            }
                             Picker("排序", selection: $sort) {
                                 Text("默认顺序").tag(0)
                                 Text("成绩降序").tag(1)
@@ -139,7 +176,10 @@ struct ScoreView: View {
                     if let error = model.error { Text(error).foregroundStyle(HUNAUColors.failure) }
                     if tab == 0 { courseList } else { examList }
                 }.padding(.vertical, 12)
-            }.refreshable { await refresh() }
+            }
+            .recordEmpty(!model.busy && model.error == nil && (tab == 0 ? sorted.isEmpty : model.exams.isEmpty),
+                         tab == 0 ? "graduationcap" : "medal", tab == 0 ? "暂无成绩" : "暂无考试")
+            .refreshable { await refresh() }
         }
         .padding(.horizontal, 16)
         .task(id: tab) { await model.load(client, exam: tab == 1) }
@@ -155,11 +195,9 @@ struct ScoreView: View {
     private func refresh() async { await model.load(client, exam: tab == 1, force: true) }
 
     @ViewBuilder private var courseList: some View {
-        if !model.terms.isEmpty { ScoreGrid(values: metrics).padding().campusGlass() }
-        if !model.busy && model.error == nil && model.grades.isEmpty {
-            Text(model.terms.isEmpty ? "暂无可查询的学期" : "该学期暂无成绩")
-        }
-        ForEach(sorted) { row in
+        let rows = sorted
+        if !rows.isEmpty { ScoreGrid(values: metrics(rows)).padding().campusGlass() }
+        ForEach(rows) { row in
             Button { detail = ScoreDetail(title: "成绩详情", fields: row.fields) } label: {
                 VStack(alignment: .leading, spacing: 12) {
                     HStack {
@@ -179,7 +217,6 @@ struct ScoreView: View {
     }
 
     @ViewBuilder private var examList: some View {
-        if !model.busy && model.error == nil && model.exams.isEmpty { Text("暂无等级考试成绩") }
         ForEach(model.exams) { exam in
             Button {
                 detail = ScoreDetail(title: exam.name, fields: exam.details.merging(["考级时间": exam.date]) { a, _ in a })

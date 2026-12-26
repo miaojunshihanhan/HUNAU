@@ -50,7 +50,6 @@ struct HomeworkView: View {
             .sorted { ($0.due ?? .distantFuture) < ($1.due ?? .distantFuture) }
         return ScrollView {
             LazyVStack(spacing: 16) {
-                if rows.isEmpty && !study.busy && study.error == nil { Text("暂无\(tabs[tab].rawValue)作业") }
                 ForEach(rows) { item in
                     Button { selected = TaskSelection(id: item.id) } label: {
                         VStack(alignment: .leading, spacing: 10) {
@@ -66,7 +65,7 @@ struct HomeworkView: View {
                     }.buttonStyle(CampusPressStyle())
                 }
             }.padding(.vertical, 10)
-        }.id(tab).refreshable { await study.refresh(force: true) }
+        }.recordEmpty(rows.isEmpty && !study.busy && study.error == nil, "book", "暂无作业").id(tab).refreshable { await study.refresh(force: true) }
     }
 
     private func tint(_ window: Int?) -> Color {

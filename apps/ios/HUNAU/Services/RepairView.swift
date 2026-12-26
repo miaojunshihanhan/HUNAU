@@ -236,7 +236,6 @@ struct RepairView: View {
                     RepairFolder.allCases.firstIndex(of: model.folder) ?? 0
                 }, set: { model.refresh(RepairFolder.allCases[$0]) }))
                 feedback
-                if model.loaded && model.orders.isEmpty { Text("暂无工单").padding(24) }
                 ForEach(model.orders) { order in
                     Button { model.open(order) } label: {
                         ServiceSection(title: order.catalog?.title ?? order.raw.display("service_catalog")) {
@@ -249,6 +248,8 @@ struct RepairView: View {
                 if model.more { Button("加载更多") { model.refresh(model.folder, append:true) } }
             }.padding(16).disabled(model.busy)
         }
+        .recordEmpty(model.loaded && model.orders.isEmpty && !model.busy && model.errorText.isEmpty,
+                     "wrench.and.screwdriver", model.folder == .draft ? "暂无草稿" : "暂无工单")
         .safeAreaInset(edge: .top, spacing: 0) {
             ServiceTopBar {
                 RecordActions(refreshLabel: "刷新工单", refresh: { model.refresh(model.folder) },

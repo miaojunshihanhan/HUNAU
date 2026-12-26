@@ -30,7 +30,10 @@ import com.campusbox.hunau.ui.*
 internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, back: () -> Unit) {
     var picking by remember { mutableStateOf(false) }
     var detail by remember { mutableStateOf<Grade?>(null) }
-    val grades = model.grades
+    var filter by remember(model) { mutableStateOf(CourseFilter()) }
+    val desktop = model.transcript
+    val applied = if (desktop != null) filter else CourseFilter()
+    val grades = model.grades?.filter(applied::matches)
     var showExams by rememberSaveable { mutableStateOf(false) }
     val coursesState = rememberLazyListState()
     val examsState = rememberLazyListState()
@@ -50,11 +53,13 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer); model.pause() }
     }
+    val empty = if (showExams) model.exams?.isEmpty() == true && model.examError == null && !model.examBusy
+        else !model.busy && model.error == null && grades.isNullOrEmpty()
     LazyColumn(
         Modifier.fillMaxSize(),
         state = if (showExams) examsState else coursesState,
         contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, clearance + 16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = recordSpacing(empty)
     ) {
         if (showBack) item { CampusBackButton(back) }
         item { CampusHeader("成绩查询") }
@@ -83,8 +88,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                 if (records.isNullOrEmpty()) item { CampusStatusText(message, MaterialTheme.colorScheme.error) }
             }
             if (records?.isEmpty() == true && model.examError == null && !model.examBusy) {
-                item { Text("暂无等级考试成绩", Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                    textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { RecordEmpty(R.drawable.ic_service_medal, "暂无考试") }
             }
             items(records.orEmpty()) { exam ->
                 Column(Modifier.fillMaxWidth().campusGlass()
@@ -110,13 +114,33 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                         Text(model.selected?.name ?: "学期", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = picking)
                     }
+                    if (desktop != null) {
+                        RecordFilter("筛选成绩", model.selected?.id.orEmpty() to filter, "" to CourseFilter(), { (id, criteria) ->
+                            filter = criteria
+                            model.terms.firstOrNull { it.id == id && it != model.selected }?.let(model::select)
+                        }) { selection, change ->
+                            val (termId, draft) = selection
+                            fun update(value: CourseFilter) = change(termId to value)
+                            FilterOptions("学期", model.terms.associate { it.id to it.name }, termId) {
+                                change(it to draft)
+                            }
+                            OutlinedTextField(draft.query, { update(draft.copy(query = it)) },
+                                Modifier.fillMaxWidth(), singleLine = true, label = { Text("课程名称或编号") })
+                            val options = desktop.rows.mapNotNull { it.nature }.distinct().sorted()
+                            FilterOptions("课程性质", mapOf("" to "全部") + options.associateWith { it },
+                                draft.nature) { update(draft.copy(nature = it)) }
+                            FilterOptions("考试性质", mapOf("" to "全部") +
+                                desktop.rows.mapNotNull { it.exam }.distinct().sorted().associateWith { it },
+                                draft.exam) { update(draft.copy(exam = it)) }
+                        }
+                    }
                     CampusIconAction("刷新成绩", model::refresh, !model.busy) {
                         Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(24.dp))
                     }
                 }
                 if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (grades != null) {
-                    val summary = model.transcript?.summary.orEmpty().takeIf { model.selected?.id == "" }.orEmpty()
+                if (!grades.isNullOrEmpty()) {
+                    val summary = model.transcript?.summary.orEmpty().takeIf { model.selected?.id == "" && applied == CourseFilter() }.orEmpty()
                     val metrics = listOf("课程数量" to (summary["所修门数"] ?: grades.size.toString()),
                         "总学分" to (summary["所修总学分"] ?: grades.totalCredits())) +
                         listOf("平均学分绩点", "平均成绩").mapNotNull { key -> summary[key]?.let { key to it } }
@@ -129,11 +153,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
             if (model.transcript == null) item { CampusStatusText(message, MaterialTheme.colorScheme.error) }
         }
         if (!model.busy && model.error == null && grades.isNullOrEmpty()) {
-            item {
-                Text(if (model.terms.isEmpty()) "暂无可查询的学期" else "该学期暂无成绩",
-                    Modifier.fillMaxWidth().padding(vertical = 32.dp), textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+            item { RecordEmpty(R.drawable.ic_service_book, "暂无成绩") }
         }
         if (!grades.isNullOrEmpty()) {
             items(grades) { grade ->

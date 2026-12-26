@@ -76,13 +76,12 @@ struct NoticeView: View {
                         Text(error).foregroundStyle(HUNAUColors.failure)
                         Button("重试") { Task { await load(more: retryMore) } }
                     } else {
-                        if visible.isEmpty { Text(feed.cursor.isEmpty ? "暂无符合条件的通知" : "已加载的通知中没有匹配项") }
-                        if !feed.cursor.isEmpty {
+                        if !visible.isEmpty && !feed.cursor.isEmpty {
                             CampusGlassButton(label: "加载更多", action: { Task { await load(more: true) } })
                         }
                     }
                 }.padding(.vertical, 12)
-            }.id(tab).refreshable { await load() }
+            }.recordEmpty(visible.isEmpty && !busy && error == nil, "bell", "暂无通知").id(tab).refreshable { await load() }
         }
         .padding(.horizontal, 16)
         .task(id: year) {

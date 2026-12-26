@@ -87,6 +87,19 @@ nonisolated extension CardService {
     }
 }
 
+private struct TradeFilter: Equatable {
+    var begin = SchoolDate.calendar.startOfDay(for: Date().addingTimeInterval(-6 * 86400))
+    var end = SchoolDate.calendar.startOfDay(for: Date())
+    var type = "-1"
+
+    mutating func range(_ days: Int?) {
+        let c = SchoolDate.calendar
+        end = c.startOfDay(for: Date())
+        if let days { begin = c.date(byAdding: .day, value: days, to: end) ?? end }
+        else { begin = c.dateInterval(of: .month, for: end)?.start ?? end }
+    }
+}
+
 struct TransactionsView: View {
     let client: ServiceClient
     @State private var begin = SchoolDate.calendar.startOfDay(for: Date().addingTimeInterval(-6 * 86400))
@@ -101,34 +114,40 @@ struct TransactionsView: View {
         ScrollView {
             LazyVStack(spacing: 12) {
                 CampusHeader(title: "消费记录")
-                ServiceSection(title: "") {
-                    HStack {
-                        DatePicker("开始日期", selection: Binding(get: { begin }, set: {
-                            begin = $0; end = max(end, begin)
-                        }), in: ...Date(), displayedComponents: .date).labelsHidden()
-                        Text("至")
-                        DatePicker("结束日期", selection: Binding(get: { end }, set: {
-                            end = $0; begin = min(begin, end)
-                        }), in: ...Date(), displayedComponents: .date).labelsHidden()
-                        Button { refresh += 1 } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel("刷新记录")
+                HStack {
+                    VStack(alignment: .leading) {
+                        Text(TradeStats.labels[type] ?? "").font(.headline)
+                        Text("\(SchoolDate.text(begin, day:true)) 至 \(SchoolDate.text(end, day:true))").font(.subheadline)
                     }
-                    HStack {
-                        Button("今天") { range(0) }
-                        Button("近7天") { range(-6) }
-                        Button("本月") { range(nil) }
-                    }.buttonStyle(.bordered)
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 4)) {
-                        ForEach(TradeStats.filters, id: \.self) { key in
-                            Button(TradeStats.labels[key] ?? "") { type = key }
-                                .font(.footnote).frame(maxWidth: .infinity, minHeight: 44)
-                                .background(type == key ? HUNAUColors.primary.opacity(0.15) : Color.clear, in: Capsule())
+                    Spacer()
+                    RecordFilter(title: "筛选消费", current: TradeFilter(begin: begin, end: end, type: type),
+                                 defaults: TradeFilter(), apply: {
+                        begin = $0.begin
+                        end = $0.end
+                        type = $0.type
+                    }) { draft in
+                        Section("日期范围") {
+                            HStack {
+                                Button("今天") { draft.wrappedValue.range(0) }
+                                Button("近7天") { draft.wrappedValue.range(-6) }
+                                Button("本月") { draft.wrappedValue.range(nil) }
+                            }.buttonStyle(.bordered)
+                            DatePicker("开始日期", selection: draft.begin, in: ...draft.wrappedValue.end, displayedComponents: .date)
+                            DatePicker("结束日期", selection: draft.end, in: draft.wrappedValue.begin...Date(), displayedComponents: .date)
                         }
+                        FilterOptions(title: "交易类型", keys: TradeStats.filters + ["other"],
+                                      labels: TradeStats.labels, selection: draft.type)
                     }
+                    Button { refresh += 1 } label: {
+                        Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
+                    }.accessibilityLabel("刷新记录")
                 }
                 if let stats {
-                    summary(stats)
                     let rows = stats.records(type)
-                    Text(rows.isEmpty ? "所选日期内暂无相关记录" : "\(TradeStats.labels[type] ?? "") · \(rows.count) 笔")
+                    if !rows.isEmpty {
+                        summary(stats)
+                        Text("\(TradeStats.labels[type] ?? "") · \(rows.count) 笔")
+                    }
                     ForEach(rows) { row in
                         HStack {
                             VStack(alignment: .leading) {
@@ -145,6 +164,7 @@ struct TransactionsView: View {
                 } else { ProgressView() }
             }.padding(16)
         }
+        .recordEmpty(stats?.records(type).isEmpty == true, "receipt", "暂无交易")
         .environment(\.timeZone, SchoolDate.calendar.timeZone)
         .task(id: "\(begin)-\(end)-\(refresh)") {
             let first = begin, last = end
@@ -158,12 +178,6 @@ struct TransactionsView: View {
         }
     }
 
-    private func range(_ days: Int?) {
-        let c = SchoolDate.calendar
-        end = c.startOfDay(for: Date())
-        if let days { begin = c.date(byAdding: .day, value: days, to: end) ?? end }
-        else { begin = c.dateInterval(of: .month, for: end)?.start ?? end }
-    }
     private func money(_ amount: Decimal) -> String {
         "¥" + amount.formatted(.number.precision(.fractionLength(2)))
     }

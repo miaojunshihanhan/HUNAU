@@ -87,19 +87,13 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
         }
         when {
             !m.child -> LazyColumn(Modifier.weight(1f),state = homeState,
-                contentPadding = PaddingValues(vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                contentPadding = PaddingValues(vertical = 12.dp),verticalArrangement = recordSpacing(m.orders.isEmpty() && !m.busy && m.error.isBlank(), 12.dp)) {
                 item { CampusHeader("后勤报修") }
                 item {
                     RepairFolders(m.folder, enabled = !m.busy) { m.refresh(it) }
                 }
                 if (m.orders.isEmpty() && !m.busy && m.error.isBlank()) item {
-                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp),contentAlignment = Alignment.Center) {
-                        Text(when(m.folder) {
-                            Folder.Active -> "暂无进行中的工单"
-                            Folder.Finished -> "暂无已完成的工单"
-                            Folder.Draft -> "暂无草稿"
-                        }, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+                    RecordEmpty(R.drawable.ic_service_wrench, if (m.folder == Folder.Draft) "暂无草稿" else "暂无工单")
                 }
                 items(m.orders,key = { it.id }) { order ->
                     Summary(order,Modifier.clickable(interactionSource = null, indication = null, enabled = !m.busy) { m.open(order) })
