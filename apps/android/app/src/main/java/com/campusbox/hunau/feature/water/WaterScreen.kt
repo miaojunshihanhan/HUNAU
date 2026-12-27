@@ -163,7 +163,7 @@ internal fun WaterScreen(session: CampusSession, store: SessionStore, showBack: 
             }
         }
     }
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (showBack) CampusBackButton(back)
         CampusHeader("用水服务")

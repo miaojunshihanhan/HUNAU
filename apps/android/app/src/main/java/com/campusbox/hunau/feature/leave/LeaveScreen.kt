@@ -34,7 +34,7 @@ internal fun LeaveScreen(m: LeaveModel, showBack: Boolean, clearance: Dp, back: 
     val f = m.draft
     val row = m.detail
     var confirm by remember(f,row) { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp).padding(bottom = clearance)) {
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
         OperationResult(m.notice) { m.notice = "" }
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
             if (showBack || m.child) CampusBackButton { if (m.child) m.back() else back() }
@@ -69,7 +69,7 @@ internal fun LeaveScreen(m: LeaveModel, showBack: Boolean, clearance: Dp, back: 
                 }
             }
             LaunchedEffect(selected) { if (list.firstVisibleItemIndex > 0) list.scrollToItem(0) }
-            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(vertical = 12.dp),
+            LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp + clearance + WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()),
                 verticalArrangement = recordSpacing(visible.isEmpty() && m.hasLoadedList && m.error.isBlank(), 12.dp)) {
                 item { CampusHeader("请假申请") }
                 item { CampusRecordTabs(listOf("全部","待处理","已审核"), selected, !m.busy) { selected = it } }
@@ -84,7 +84,7 @@ internal fun LeaveScreen(m: LeaveModel, showBack: Boolean, clearance: Dp, back: 
                 }
             }
         } else if (row != null) {
-            LazyColumn(contentPadding = PaddingValues(vertical = 12.dp),
+            LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp + clearance + WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
                     CampusRecordDetails(row.type, row.status, row.reason.ifBlank { "请假申请" },
@@ -122,7 +122,7 @@ internal fun LeaveScreen(m: LeaveModel, showBack: Boolean, clearance: Dp, back: 
                 }
             }
         } else if (f != null) {
-            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 LeaveForm(m,f)
                 CampusActionButton(if (f.original == null) "提交申请" else "重新提交",

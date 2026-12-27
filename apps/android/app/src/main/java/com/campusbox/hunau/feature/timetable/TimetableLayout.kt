@@ -39,7 +39,7 @@ internal fun TimetableLayout(term: Term, week: Int, today: LocalDate, times: Map
                 }
             }
         }
-        Layout(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        Layout(modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding()
             .padding(top=6.dp, bottom=bottom+8.dp), content = {
             for (i in 1..count) Column(horizontalAlignment=Alignment.CenterHorizontally,
                 verticalArrangement=Arrangement.Center) {

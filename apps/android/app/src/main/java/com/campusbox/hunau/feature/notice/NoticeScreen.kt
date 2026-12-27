@@ -39,7 +39,7 @@ internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean, 
     val visible = remember(model.rows, model.filter) {
         model.rows.filter { model.filter == 0 || it.read == (model.filter == 2) }
     }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
             if (showBack) CampusBackButton(back)
             Text("学习通知", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -50,7 +50,7 @@ internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean, 
             scope.launch { state.scrollToItem(0) }
         }
         PullToRefreshBox(model.refreshing, { model.load() }, Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 6.dp, bottom = clearance + 16.dp),
+            LazyColumn(Modifier.fillMaxSize(), state, contentPadding = PaddingValues(top = 6.dp, bottom = clearance + 16.dp + WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding()),
                 verticalArrangement = recordSpacing(visible.isEmpty() && !model.busy && model.error == null, 16.dp)) {
                 items(visible, key = { it.uuid }) { row -> NoticeCard(row) { model.open(row) } }
                 item {

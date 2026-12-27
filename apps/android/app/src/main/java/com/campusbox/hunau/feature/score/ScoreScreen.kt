@@ -58,7 +58,8 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
     LazyColumn(
         Modifier.fillMaxSize(),
         state = if (showExams) examsState else coursesState,
-        contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, clearance + 16.dp),
+        contentPadding = PaddingValues(16.dp, WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + 16.dp,
+            16.dp, WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + clearance + 16.dp),
         verticalArrangement = recordSpacing(empty)
     ) {
         if (showBack) item { CampusBackButton(back) }

@@ -162,7 +162,7 @@ internal fun RechargeScreen(model: RechargeModel, showBack: Boolean, clearance: 
     LaunchedEffect(model) { model.refresh() }
     val card = model.card
     val account = listOfNotNull(card?.name, card?.serial).filter(String::isNotBlank).joinToString(" · ")
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showBack) CampusBackButton { if (!model.submitting) back() }
         CampusHeader("校园卡充值")

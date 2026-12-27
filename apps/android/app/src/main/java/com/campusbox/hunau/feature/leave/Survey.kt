@@ -109,7 +109,7 @@ internal fun SurveyScreen(account:CampusSession,secondary:Boolean,bottom:Dp,back
     val p=paper
     fun close(){ if(!busy){ if(p==null) back() else { paper=null; answers.clear(); message="" } } }
     BackHandler(p!=null || busy){ close() }
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal=16.dp).padding(bottom=bottom),verticalArrangement=Arrangement.spacedBy(10.dp)){
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal=16.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)),verticalArrangement=Arrangement.spacedBy(10.dp)){
         Row {
             if(secondary || p!=null) CampusBackButton { close() }
             Spacer(Modifier.weight(1f))
@@ -122,7 +122,7 @@ internal fun SurveyScreen(account:CampusSession,secondary:Boolean,bottom:Dp,back
             CampusRecordTabs(states,filter,!busy){filter=it}
             val shown=rows.orEmpty().filter { filter==0 || it.status==filter }
             val empty=rows!=null && shown.isEmpty() && !busy && message.isBlank()
-            LazyColumn(Modifier.fillMaxSize(),verticalArrangement=recordSpacing(empty)){
+            LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=bottom+WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()),verticalArrangement=recordSpacing(empty)){
                 if(empty) item { RecordEmpty(R.drawable.ic_service_survey,"暂无问卷") }
                 items(shown){ row ->
                     Column(Modifier.fillMaxWidth().campusGlass().clickable(enabled=!busy){
@@ -141,7 +141,7 @@ internal fun SurveyScreen(account:CampusSession,secondary:Boolean,bottom:Dp,back
             }
         } else {
             val edit=p.editable && !busy
-            LazyColumn(verticalArrangement=Arrangement.spacedBy(14.dp)){
+            LazyColumn(contentPadding=PaddingValues(bottom=bottom+WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()),verticalArrangement=Arrangement.spacedBy(14.dp)){
                 item { CampusHeader(p.row.title) }
                 items(p.fields){ q ->
                     val values=answers[q.id].orEmpty()

@@ -79,7 +79,8 @@ internal fun TransactionsScreen(session: CampusSession, showBack: Boolean, clear
     }
     val stats = result?.getOrNull()
     val rows = stats?.records(type)
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, clearance + 16.dp),
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp, WindowInsets.safeDrawing.asPaddingValues().calculateTopPadding() + 16.dp,
+            16.dp, WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding() + clearance + 16.dp),
         verticalArrangement = recordSpacing(rows?.isEmpty() == true)) {
         if (showBack) item { CampusBackButton { back() } }
         item { CampusHeader("消费记录") }

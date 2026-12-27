@@ -231,7 +231,7 @@ internal fun ElectricityScreen(session: CampusSession, showBack: Boolean, cleara
         ElectricityModel(ElectricityApi(session), RoomStore(CampusLocalStore.get(context), session.account))
     }
     PredictiveBackHandler(enabled = m.paying) { events -> events.collect {} }
-    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+    Column(Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (showBack) CampusBackButton { if (!m.paying) back() }
         CampusHeader("宿舍电费")

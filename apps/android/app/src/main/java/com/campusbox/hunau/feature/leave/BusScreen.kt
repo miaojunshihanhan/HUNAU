@@ -174,7 +174,7 @@ internal fun BusScreen(lifecycle:Lifecycle,secondary:Boolean,bottom:Dp,back:()->
                     }
                 }
             }
-            Row(Modifier.horizontalScroll(scroll).padding(bottom=bottom+16.dp)){
+            Row(Modifier.horizontalScroll(scroll).navigationBarsPadding().padding(bottom=bottom+16.dp)){
                 stations.forEachIndexed { index,i ->
                     val active=stop==i && terminal==(index==stations.lastIndex)
                     Column(Modifier.width(64.dp).clickable { terminal=index==stations.lastIndex;stop=i;manual=true },horizontalAlignment=Alignment.CenterHorizontally){

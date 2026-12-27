@@ -122,7 +122,9 @@ struct CampusNavigationView: View {
         NavigationStack(path: $navigationPath) {
             Group {
                 if let selectedDock {
-                    page(selectedDock).toolbar(.hidden, for: .navigationBar)
+                    page(selectedDock)
+                        .toolbar(.hidden, for: .navigationBar)
+                        .toolbarBackground(.hidden, for: .navigationBar)
                 }
             }
             .navigationDestination(for: CampusDestination.self) { destination in
@@ -130,6 +132,7 @@ struct CampusNavigationView: View {
                     .environment(\.isPushedService, true)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar(destination == .bus ? .hidden : .visible, for: .navigationBar)
+                    .toolbarBackground(.hidden, for: .navigationBar)
                     .hunauBackground()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {

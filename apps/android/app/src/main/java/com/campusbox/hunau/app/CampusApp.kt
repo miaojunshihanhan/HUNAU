@@ -48,7 +48,11 @@ internal fun CampusApp() {
     }
     val colors = MaterialTheme.colorScheme
     val background = androidx.compose.ui.graphics.Brush.verticalGradient(
-        listOf(colors.surface, androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.06f))
+        listOf(
+            androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.035f),
+            colors.surface,
+            androidx.compose.ui.graphics.lerp(colors.surface, colors.primary, 0.06f)
+        )
     )
     val feedback = remember { FeedbackState() }
     CompositionLocalProvider(LocalFeedback provides feedback) {
@@ -66,7 +70,7 @@ internal fun CampusApp() {
             com.campusbox.hunau.feature.homework.HomeworkAlerts.run(context,true)
         }
         if (account == null) {
-            Box(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
+            Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 16.dp)) {
                 LoginScreen { value, password -> session.bind(value, password) }
             }
         } else {

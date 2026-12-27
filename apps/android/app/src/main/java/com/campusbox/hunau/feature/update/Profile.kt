@@ -151,7 +151,7 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
         ServiceItem("请假申请", "学工服务", R.drawable.ic_service_leave, true, openLeave),
         ServiceItem("假期去向问卷", "学工服务", R.drawable.ic_service_survey, true, openSurvey)
     )
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))
         .padding(top = 24.dp, bottom = 24.dp + clearance), verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Column(Modifier.fillMaxWidth().campusGlass().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(holder.name ?: "校园账号", style = MaterialTheme.typography.titleLarge)

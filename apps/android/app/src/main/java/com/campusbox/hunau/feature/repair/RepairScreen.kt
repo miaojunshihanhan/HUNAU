@@ -66,7 +66,7 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
     var creating by remember { mutableStateOf(false) }
     val f = m.form
     val homeState = rememberLazyListState()
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp).padding(bottom = clearance)) {
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
         OperationResult(m.notice) { m.notice = "" }
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
             if (showBack || m.child) CampusBackButton { if (m.child) m.back() else back() }
@@ -87,7 +87,7 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
         }
         when {
             !m.child -> LazyColumn(Modifier.weight(1f),state = homeState,
-                contentPadding = PaddingValues(vertical = 12.dp),verticalArrangement = recordSpacing(m.orders.isEmpty() && !m.busy && m.error.isBlank(), 12.dp)) {
+                contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp + clearance + WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()),verticalArrangement = recordSpacing(m.orders.isEmpty() && !m.busy && m.error.isBlank(), 12.dp)) {
                 item { CampusHeader("后勤报修") }
                 item {
                     RepairFolders(m.folder, enabled = !m.busy) { m.refresh(it) }
@@ -111,6 +111,7 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
                 }
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .onSizeChanged { actionsHeight = with(density) { it.height.toDp() } }
+                    .navigationBarsPadding()
                     .padding(horizontal = 8.dp, vertical = 8.dp),horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     if (f.draft.isNotBlank() && f.draft != f.submit)
                         CampusOutlinedButton({ m.submit(true) },Modifier.weight(1f),enabled = !m.busy && !m.uncertain) { Text("保存草稿") }
@@ -118,7 +119,7 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
                         enabled = !m.busy && !m.uncertain && !m.dateBlocked && f.submit.isNotBlank())
                 }
             }
-            else -> m.detail?.let { DetailPage(m,it) }
+            else -> m.detail?.let { DetailPage(m,it,clearance) }
         }
     }
     if (creating) CampusGlassDialog({ creating = false }) {
@@ -158,10 +159,10 @@ private fun Summary(o: Order, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DetailPage(m: RepairModel,d: Detail) {
+private fun DetailPage(m: RepairModel,d: Detail, clearance: Dp) {
     val o = d.order
     var pending by remember(d) { mutableStateOf<JSONObject?>(null) }
-    LazyColumn(contentPadding = PaddingValues(vertical = 12.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    LazyColumn(contentPadding = PaddingValues(top = 12.dp, bottom = 12.dp + clearance + WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()),verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { RepairDetails(m,d) }
         if (d.incomplete) item {
             Text("部分详情加载失败")

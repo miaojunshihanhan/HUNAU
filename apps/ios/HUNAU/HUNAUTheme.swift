@@ -41,16 +41,19 @@ extension View {
         modifier(HUNAUThemeModifier())
     }
 
-    /// Fills a screen with the campus surface and its subtle primary tint.
+    /// 背景铺满系统栏，前景保留安全区。原生滚动视图自行管理首尾内容和键盘避让。
     func hunauBackground() -> some View {
-        background {
-            LinearGradient(
-                colors: [HUNAUColors.surface, HUNAUColors.primary.opacity(0.06)],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
-        }
+        frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background {
+                HUNAUColors.surface
+                    .overlay {
+                        LinearGradient(
+                            colors: [HUNAUColors.primary.opacity(0.035), .clear, HUNAUColors.primary.opacity(0.06)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                    }
+                    .ignoresSafeArea(.container)
+            }
     }
 
     /// Reusable translucent card surface. Material supplies the iOS equivalent
@@ -455,6 +458,9 @@ struct CampusDetailSheet<Content: View>: View {
         NavigationStack {
             content()
                 .listStyle(.insetGrouped)
+                .scrollContentBackground(.hidden)
+                .hunauBackground()
+                .toolbarBackground(.hidden, for: .navigationBar)
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

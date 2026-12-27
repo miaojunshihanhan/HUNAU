@@ -21,7 +21,7 @@ internal fun PaymentScreen(state: CardState, onRefresh: () -> Unit, bottomCleara
     val card = state.card
     val current = card?.bitmap
     val error = state.failed
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(top = 24.dp, bottom = 24.dp + bottomClearance),
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical)).padding(top = 24.dp, bottom = 24.dp + bottomClearance),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         if (showBack) Row(Modifier.fillMaxWidth()) { CampusBackButton(back) }
         CampusHeader("门禁码", card?.holder?.name, card?.holder?.studentNumber)

@@ -98,10 +98,8 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
     val startRoute = androidx.compose.runtime.saveable.rememberSaveable { dockItems.first().destination.route }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            // 巴士地图延伸到状态栏，交互控件由页面单独避让顶部安全区。
-            val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
-            val busPage = (route ?: startRoute).substringAfterLast("/") == Destination.Bus.route
-            val pageInsets = if (busPage) insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else insets
+            // 纵向安全距离由页面放入滚动内容，导航切换时不再改变整个视口的高度。
+            val pageInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
             NavHost(nav, startDestination = startRoute, modifier = Modifier.windowInsetsPadding(pageInsets), route = CampusGraph,
                 enterTransition = {
                     if (targetState.destination.route?.startsWith("more/") == true)
@@ -254,7 +252,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             session.bind(null)
                         }
                     } }
-                    Column(Modifier.fillMaxWidth()) { TimetableScreen(model, bottomClearance, showBack = secondary) { nav.popBackStack() } }
+                    Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) { TimetableScreen(model, bottomClearance, showBack = secondary) { nav.popBackStack() } }
                 }
                 }
             }

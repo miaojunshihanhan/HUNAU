@@ -135,7 +135,7 @@ internal fun HomeworkScreen(account: CampusSession, lifecycle: Lifecycle, second
         onDispose { lifecycle.removeObserver(observer) }
     }
     if (settings) HomeworkSettings(prefs) { settings = false }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = clearance)) {
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) {
         Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
             if (detail != null || secondary) CampusBackButton { if (detail != null) select(null) else back() }
             if (detail != null) Text("作业详情",style = MaterialTheme.typography.titleLarge)
@@ -162,7 +162,7 @@ internal fun HomeworkScreen(account: CampusSession, lifecycle: Lifecycle, second
         } else PullToRefreshBox(busy,::refresh,Modifier.fillMaxSize()) {
             val visible = rows.filter { it.status(now).ordinal == tab }.sortedBy { it.due ?: Long.MAX_VALUE }
             LazyColumn(Modifier.fillMaxSize(),verticalArrangement = recordSpacing(visible.isEmpty() && !busy && message.isBlank(), 16.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 16.dp)) {
+                contentPadding = PaddingValues(top = 8.dp, bottom = clearance + 16.dp + WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding())) {
                 item { CampusHeader("课程作业") }
                 item { CampusRecordTabs(Submission.entries.map { it.label },tab,!busy) { tab = it } }
                 if (visible.isEmpty() && !busy && message.isBlank()) item { RecordEmpty(R.drawable.ic_service_book, "暂无作业") }
@@ -182,7 +182,7 @@ internal fun HomeworkScreen(account: CampusSession, lifecycle: Lifecycle, second
 
 @Composable
 internal fun HomeworkDetails(row: Homework, now: Long, open: () -> Unit) {
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(row.title,style = MaterialTheme.typography.titleLarge)
         CampusStatusText(row.status(now).label,row.tint(now))

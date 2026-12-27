@@ -172,3 +172,23 @@ CampusRefreshAction(label: "刷新校车位置", enabled: !refreshing) {
     refresh += 1
 }
 ```
+
+## 6. 系统栏与滚动内容
+
+Android 的 [CampusApp](../apps/android/app/src/main/java/com/campusbox/hunau/app/CampusApp.kt) 绘制全屏背景，[CampusNavigation](../apps/android/app/src/main/java/com/campusbox/hunau/navigation/CampusNavigation.kt) 统一处理左右安全区。iOS 的 [View.hunauBackground](../apps/ios/HUNAU/HUNAUTheme.swift) 只让背景延伸至屏幕边缘。固定控件应留在安全区内。
+
+```kotlin
+// 在滚动修饰符之后添加安全距离，让首屏标题和末尾操作可见。
+Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
+    CampusHeader("用水服务")
+}
+```
+
+```swift
+// 保留 ScrollView 自动调整的内容边距，固定底栏使用 safeAreaInset。
+ScrollView {
+    CampusHeader(title: "用水服务").padding(16)
+}
+.hunauBackground()
+```

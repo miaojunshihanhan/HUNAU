@@ -32,8 +32,8 @@ internal fun LoginScreen(onEnter: (CampusSession, String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize().padding(vertical = 16.dp)) {
-        Column(Modifier.weight(1f).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(top = 16.dp),
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top)).padding(top = 32.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
             CampusHeader("校园账号登录")
             Spacer(Modifier.height(4.dp))
@@ -76,7 +76,7 @@ internal fun LoginScreen(onEnter: (CampusSession, String) -> Unit) {
                 modifier = Modifier.fillMaxWidth())
         }
         if (!WindowInsets.isImeVisible) {
-            Text("使用学校统一身份认证", modifier = Modifier.align(Alignment.CenterHorizontally),
+            Text("使用学校统一身份认证", modifier = Modifier.align(Alignment.CenterHorizontally).navigationBarsPadding().padding(bottom = 16.dp),
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

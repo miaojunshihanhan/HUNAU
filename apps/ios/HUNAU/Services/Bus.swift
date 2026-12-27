@@ -167,10 +167,11 @@ struct BusView: View {
             ScrollView {
                 TimelineView(.periodic(from: .now, by: 1)) { tick in
                     arrivals(tick.date, top: viewport.safeAreaInsets.top, width: viewport.size.width)
+                        .padding(.bottom, viewport.safeAreaInsets.bottom)
                 }
             }
             // 仅滚动内容延伸到状态栏，外层返回按钮和刷新提示仍在安全区内。
-            .ignoresSafeArea(.container, edges: .top)
+            .ignoresSafeArea(.container, edges: .vertical)
         }
         .background(Color(uiColor: .systemBackground))
         .overlay(alignment: .top) {
