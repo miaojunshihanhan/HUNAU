@@ -16,9 +16,9 @@ struct HomeworkView: View {
             ServiceTopBar(title: "课程作业") {
                 Button { settings = true } label: { Image(systemName: "bell").frame(width: 44, height: 48) }
                     .accessibilityLabel("作业截止提醒")
-                Button { Task { await study.refresh(force: true) } } label: {
-                    Image(systemName: "arrow.clockwise").frame(width: 44, height: 48)
-                }.disabled(study.busy).accessibilityLabel("刷新作业")
+                CampusRefreshAction(label: "刷新作业", enabled: !study.busy) {
+                    Task { await study.refresh(force: true) }
+                }
             }
             CampusRecordTabs(folders: tabs.map(\.rawValue), selected: $tab)
             if let error = study.error { Text(error).foregroundStyle(HUNAUColors.failure).font(.footnote) }

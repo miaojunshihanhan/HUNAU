@@ -244,6 +244,20 @@ struct CampusIconAction<Label: View>: View {
     }
 }
 
+struct CampusRefreshAction: View {
+    let label: String
+    var enabled = true
+    let action: () -> Void
+
+    var body: some View {
+        CampusIconAction(label: label, action: action, enabled: enabled) {
+            Image(systemName: "arrow.clockwise")
+                .font(.system(size: 21, weight: .medium))
+                .frame(width: 24, height: 24, alignment: .center)
+        }
+    }
+}
+
 struct CampusTextField: View {
     @Binding var text: String
     let label: String

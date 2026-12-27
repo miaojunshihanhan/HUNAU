@@ -136,15 +136,18 @@ internal class LeaveApi(private val session: CampusSession) {
         if (url.host != HOST) throw SessionExpired()
     }
 
-    private fun request(path: String, params: Map<String,String> = emptyMap(), body: RequestBody? = null): String {
+    internal fun request(path: String, params: Map<String,String> = emptyMap(), body: RequestBody? = null, referer: String = PAGE, singleWrite: Boolean = false): String {
+        // 问卷写入不能经全局登录拦截器重放，超时后由页面查列表核对。
+        val transport = if (singleWrite) appHttpClientBuilder().cookieJar(session)
+            .followRedirects(false).retryOnConnectionFailure(false).build() else client
         val url = (ROOT + "content/" + path).toHttpUrl().newBuilder().apply {
             params.forEach { (k,v) -> addQueryParameter(k,v) }
             addQueryParameter("_t_s_",System.currentTimeMillis().toString())
         }.build()
-        val req = Request.Builder().url(url).header("Referer",PAGE).header("X-Requested-With","XMLHttpRequest")
+        val req = Request.Builder().url(url).header("Referer",referer).header("X-Requested-With","XMLHttpRequest")
             .header("Accept","*/*").apply { if (body != null) post(body) }.build()
         repeat(2) { attempt ->
-            client.newCall(req).execute().use { response ->
+            transport.newCall(req).execute().use { response ->
                 val data = response.body?.string().orEmpty().trim()
                 if (response.isRedirect || response.code == 401 || data.startsWith("<") || data.startsWith("cas/login")) {
                     if (attempt > 0 || body != null) throw SessionExpired()

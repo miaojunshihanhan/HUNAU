@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class Destination(val route: String) {
     Notices("notices"), Homework("homework"),
-    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Repair("repair"), Leave("leave"), Score("score"), Profile("profile")
+    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Repair("repair"), Leave("leave"), Survey("survey"), Bus("bus"), Score("score"), Profile("profile")
 }
 
 private const val CampusGraph = "campus"
@@ -70,6 +70,8 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
         when (key) { "门禁码" -> DockItem(Destination.Card, key); "课表" -> DockItem(Destination.Timetable, key); "用水服务" -> DockItem(Destination.Water, key); "宿舍电费" -> DockItem(Destination.Electricity, key); "校园卡充值" -> DockItem(Destination.Recharge, key)
             "消费记录" -> DockItem(Destination.Transactions, key)
             "后勤报修" -> DockItem(Destination.Repair, key)
+            "假期去向问卷" -> DockItem(Destination.Survey, key)
+            "校园巴士" -> DockItem(Destination.Bus, key)
             "请假申请" -> DockItem(Destination.Leave, key)
             "成绩查询" -> DockItem(Destination.Score, key)
             "课程作业" -> DockItem(Destination.Homework, key)
@@ -96,7 +98,11 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
     val startRoute = androidx.compose.runtime.saveable.rememberSaveable { dockItems.first().destination.route }
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.fillMaxSize().layerBackdrop(backdrop)) {
-            NavHost(nav, startDestination = startRoute, modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)), route = CampusGraph,
+            // 巴士地图延伸到状态栏，交互控件由页面单独避让顶部安全区。
+            val insets = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+            val busPage = (route ?: startRoute).substringAfterLast("/") == Destination.Bus.route
+            val pageInsets = if (busPage) insets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom) else insets
+            NavHost(nav, startDestination = startRoute, modifier = Modifier.windowInsetsPadding(pageInsets), route = CampusGraph,
                 enterTransition = {
                     if (targetState.destination.route?.startsWith("more/") == true)
                         slideInHorizontally(tween(240)) { it * 12 / 100 } + fadeIn(tween(240))
@@ -160,6 +166,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             { openFromMore(Destination.Transactions) },
                             { openFromMore(Destination.Repair) },
                             { openFromMore(Destination.Leave) },
+                            { openFromMore(Destination.Survey) }, { openFromMore(Destination.Bus) },
                             { openFromMore(Destination.Score) },
                             { openFromMore(Destination.Notices) }, { openFromMore(Destination.Homework) }, dockKeys) { selected ->
                                 dockKeys = selected
@@ -197,6 +204,14 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                         }
                     }
                     ScoreScreen(model, secondary, bottomClearance) { nav.popBackStack() }
+                }
+                composable(prefix + Destination.Survey.route) {
+                    key(account.account, session.generation) {
+                        SurveyScreen(account, secondary, bottomClearance) { nav.popBackStack() }
+                    }
+                }
+                composable(prefix + Destination.Bus.route) { page ->
+                    BusScreen(page.lifecycle, secondary, bottomClearance) { nav.popBackStack() }
                 }
                 composable(prefix + Destination.Leave.route) {
                     val model = viewModel<LeaveModel> { LeaveModel(LeaveApi(account)) }

@@ -5,7 +5,6 @@ import android.net.Uri
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.ui.res.painterResource
 import com.campusbox.hunau.R
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -141,9 +140,7 @@ internal fun HomeworkScreen(account: CampusSession, lifecycle: Lifecycle, second
             if (detail != null || secondary) CampusBackButton { if (detail != null) select(null) else back() }
             if (detail != null) Text("作业详情",style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.weight(1f))
-            CampusIconAction(if (detail == null) "刷新作业列表" else "刷新作业详情", ::refresh, !busy) {
-                Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(22.dp))
-            }
+            CampusRefreshAction(if (detail == null) "刷新作业列表" else "刷新作业详情", ::refresh, !busy)
             if (detail == null) CampusGlassButton("提醒设置", { settings = true }, compact = true)
         }
         if (message.isNotBlank()) Text(message,color = MaterialTheme.colorScheme.error)

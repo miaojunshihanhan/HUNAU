@@ -1,10 +1,11 @@
-# HUNAU 筛选与空状态组件复用指南
+# HUNAU 界面组件复用指南
 
 新页面需要筛选时，先用 RecordFilter 管理弹窗和草稿，再用 FilterOptions 展示单选项。页面持有已生效的条件，负责查询和统计。下面的链接均从本文件跳转到源码。
 
 | 用途 | Android · Jetpack Compose | iOS · SwiftUI |
 | --- | --- | --- |
 | 筛选入口、弹窗、单选组 | [RecordFilter、FilterOptions](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) | [RecordFilter、FilterOptions](../apps/ios/HUNAU/Services/RecordFilters.swift) |
+| 刷新按钮 | [CampusRefreshAction](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusIconAction.kt) | [CampusRefreshAction](../apps/ios/HUNAU/HUNAUTheme.swift) |
 | 列表空状态 | [RecordEmpty、recordSpacing](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) | [View.recordEmpty](../apps/ios/HUNAU/Services/RecordFilters.swift) |
 | 玻璃效果 | [CampusGlassAlertDialog、CampusGlassDatePickerDialog](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusDialogs.kt) | [View.campusGlass](../apps/ios/HUNAU/HUNAUTheme.swift) |
 | 选中态 | [campusChoiceColors](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) 复用 [CampusActionGreen](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) | [HUNAUColors.action](../apps/ios/HUNAU/HUNAUTheme.swift) |
@@ -153,3 +154,21 @@ VStack(alignment: .leading, spacing: 12) {
 .campusGlass()
 .padding(20)
 ~~~
+
+
+## 5. 复用刷新按钮
+
+课程作业、校园巴士都使用 `CampusRefreshAction`。组件提供 48 dp / 48 pt 的居中点击区域、无障碍标签和禁用态。页面负责请求、背景和刷新反馈。校园巴士手动刷新时，Android 用 `PullToRefreshBox`，iOS 在滚动区顶部叠加 `ProgressView`。定时轮询不触发顶部动画。
+
+```kotlin
+// 请求期间禁用按钮，成功和失败时都要结束刷新状态。
+CampusRefreshAction("刷新校车位置", requestRefresh, enabled = !refreshing)
+```
+
+```swift
+// 用页面状态驱动顶部进度圈，刷新序号变化时重启请求。
+CampusRefreshAction(label: "刷新校车位置", enabled: !refreshing) {
+    refreshing = true
+    refresh += 1
+}
+```

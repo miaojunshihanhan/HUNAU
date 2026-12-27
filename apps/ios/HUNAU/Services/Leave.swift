@@ -225,11 +225,11 @@ nonisolated struct LeaveAPI: Sendable {
 
     init(client: ServiceClient) { self.client = client }
 
-    private func read(_ url: URL, report: Bool = false) async throws -> CampusPage {
+    func read(_ url: URL, report: Bool = false, referer: String? = nil) async throws -> CampusPage {
         try await client.read {
             for attempt in 0...1 {
                 do {
-                    var headers = ["Referer":page]
+                    var headers = ["Referer":referer ?? page]
                     if !report { headers["X-Requested-With"] = "XMLHttpRequest"; headers["Accept"] = "*/*" }
                     let data = try await client.request(url, hosts: [host], headers: headers)
                     let head = String(decoding: data.data.prefix(2048), as: UTF8.self).serviceTrim
@@ -248,7 +248,7 @@ nonisolated struct LeaveAPI: Sendable {
         }
     }
 
-    private func endpoint(_ path: String, _ query: String = "") throws -> URL {
+    func endpoint(_ path: String, _ query: String = "") throws -> URL {
         let tail = query.isEmpty ? "" : query + "&"
         guard let url = URL(string: Self.root + "content/" + path + "?" + tail + "_t_s_=\(SchoolDate.millis)") else {
             throw CampusError.invalidURL

@@ -9,7 +9,7 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
     case recharge
     case transactions
     case repair
-    case leave
+    case leave, survey, bus
     case score
     case homework
     case notices
@@ -27,6 +27,8 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
         case .recharge: return "校园卡充值"
         case .transactions: return "消费记录"
         case .repair: return "后勤报修"
+        case .survey: return "假期去向问卷"
+        case .bus: return "校园巴士"
         case .leave: return "请假申请"
         case .score: return "成绩查询"
         case .homework: return "课程作业"
@@ -45,6 +47,8 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
         case .recharge: return "yensign"
         case .transactions: return "receipt"
         case .repair: return "wrench.and.screwdriver"
+        case .survey: return "list.clipboard"
+        case .bus: return "bus"
         case .leave: return "doc.text"
         case .score: return "medal"
         case .homework: return "book"
@@ -63,6 +67,8 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
         case .recharge: return "service_yuan"
         case .transactions: return "service_receipt"
         case .repair: return "service_wrench"
+        case .survey: return "service_survey"
+        case .bus: return "service_bus"
         case .leave: return "service_leave"
         case .score: return "service_medal"
         case .homework: return "service_book"
@@ -76,9 +82,9 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
 extension CampusDestination {
     static let groups: [(String, [CampusDestination])] = [
         ("校园卡服务", [.card, .recharge, .transactions]),
-        ("生活服务", [.water, .electricity, .repair]),
+        ("生活服务", [.water, .electricity, .repair, .bus]),
         ("教务服务", [.timetable, .score, .notices, .homework]),
-        ("学工服务", [.library, .leave])
+        ("学工服务", [.library, .leave, .survey])
     ]
     static let available = groups.flatMap { $0.1 }.filter { $0 != .library }
 
@@ -123,7 +129,7 @@ struct CampusNavigationView: View {
                 page(destination)
                     .environment(\.isPushedService, true)
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar(.visible, for: .navigationBar)
+                    .toolbar(destination == .bus ? .hidden : .visible, for: .navigationBar)
                     .hunauBackground()
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -177,6 +183,10 @@ struct CampusNavigationView: View {
             HomeworkView()
         case .leave:
             LeaveView(client: client)
+        case .survey:
+            SurveyView(client: client).id(session.account)
+        case .bus:
+            BusView()
         case .water:
             WaterView(client: client, model: water)
         case .electricity:
