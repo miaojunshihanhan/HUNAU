@@ -4,8 +4,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.Color
@@ -207,12 +205,7 @@ private fun ExamHeading(title: String, passed: Boolean?) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold)
         if (passed != null) {
-            val ink = if (passed) Color(0xFF137333) else Color(0xFFB3261E)
-            Surface(shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, ink),
-                color = if (passed) Color(0xFFE6F4EA) else Color(0xFFFCE8E6)) {
-                Text(if (passed) "通过" else "未通过", Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    color = ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-            }
+            CampusResultBadge(if (passed) "通过" else "未通过", passed)
         }
     }
 }

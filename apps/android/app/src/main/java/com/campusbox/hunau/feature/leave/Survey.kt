@@ -113,13 +113,13 @@ internal fun SurveyScreen(account:CampusSession,secondary:Boolean,bottom:Dp,back
         Row {
             if(secondary || p!=null) CampusBackButton { close() }
             Spacer(Modifier.weight(1f))
-            if(p==null) TextButton(onClick={ refresh() },enabled=!busy){ Text("刷新") }
+            if(p==null) CampusRefreshAction("刷新假期去向问卷", { refresh() }, enabled = !busy)
         }
         if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
         if(message.isNotBlank()) Text(message)
         if(p==null){
             CampusHeader("假期去向问卷")
-            CampusRecordTabs(states,filter,!busy){filter=it}
+            CampusRecordTabs(states.take(3),filter,!busy){filter=it}
             val shown=rows.orEmpty().filter { filter==0 || it.status==filter }
             val empty=rows!=null && shown.isEmpty() && !busy && message.isBlank()
             LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(bottom=bottom+WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()),verticalArrangement=recordSpacing(empty)){
@@ -133,20 +133,54 @@ internal fun SurveyScreen(account:CampusSession,secondary:Boolean,bottom:Dp,back
                             paper=detail
                         }
                     }.padding(16.dp)){
-                        Text(row.title,style=MaterialTheme.typography.titleMedium)
-                        Text(states[row.status],color=MaterialTheme.colorScheme.primary)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(row.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (row.done) CampusResultBadge(states[row.status], success = true)
+                        }
+                        if (!row.done) Text(states[row.status],color=MaterialTheme.colorScheme.primary)
                         Text(row.start+" 至 "+row.end,style=MaterialTheme.typography.bodySmall)
                     }
                 }
             }
         } else {
             val edit=p.editable && !busy
-            LazyColumn(contentPadding=PaddingValues(bottom=bottom+WindowInsets.safeDrawing.exclude(WindowInsets.ime).asPaddingValues().calculateBottomPadding()),verticalArrangement=Arrangement.spacedBy(14.dp)){
-                item { CampusHeader(p.row.title) }
-                items(p.fields){ q ->
+            val inset = if (WindowInsets.ime.asPaddingValues().calculateBottomPadding() > 0.dp) 0.dp
+                else bottom + WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+            LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = if (p.editable) 4.dp else inset),
+                verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                item {
+                    val status = p.row.status
+                    val colors = MaterialTheme.colorScheme
+                    val tone = when (status) {
+                        1 -> colors.primary
+                        2 -> colors.tertiary
+                        else -> colors.onSurfaceVariant
+                    }
+                    CampusRecordDetails("假期去向问卷", states[status], p.row.title, tone,
+                        statusContent = if (p.row.done) { { CampusResultBadge(states[status], success = true) } } else null
+                    ) {
+                        CampusSection("填写时间") {
+                            CampusInfoRow("开始时间", p.row.start, colors.primary)
+                            CampusInfoRow("截止时间", p.row.end, colors.error)
+                        }
+                    }
+                }
+                itemsIndexed(p.fields) { index, q ->
                     val values=answers[q.id].orEmpty()
-                    Column(Modifier.fillMaxWidth().campusGlass().padding(14.dp)){
-                        Text((if(q.required) "* " else "")+q.title)
+                    Column(Modifier.fillMaxWidth().campusGlass().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text((index + 1).toString() + ".", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleMedium)
+                            Text(q.title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                            if (q.required) Text("必填", color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.labelLarge)
+                        }
+                        if (!p.editable) {
+                            val answer = values.joinToString("、") { value ->
+                                q.choices.firstOrNull { it.first == value }?.second ?: value
+                            }
+                            Text(answer.ifBlank { "未填写" }, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            return@Column
+                        }
                         q.choices.forEach { (id,name) ->
                             FilterChip(id in values,{
                                 answers[q.id]=when {
@@ -154,27 +188,41 @@ internal fun SurveyScreen(account:CampusSession,secondary:Boolean,bottom:Dp,back
                                     id in values -> values-id
                                     else -> values+id
                                 }
-                            },{Text(name)},enabled=edit,colors=campusChoiceColors())
+                            }, { Text(name) }, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                enabled = edit, colors = campusChoiceColors(), shape = MaterialTheme.shapes.medium)
                         }
                         if(q.kind in listOf("3","4") && q.choices.isEmpty()) {
-                            TextButton(onClick={
-                                val start=runCatching { LocalDate.parse(values.firstOrNull()) }.getOrDefault(LocalDate.now())
-                                android.app.DatePickerDialog(context,{ _,year,month,day ->
-                                    answers[q.id]=listOf(LocalDate.of(year,month+1,day).toString())
-                                },start.year,start.monthValue-1,start.dayOfMonth).show()
-                            },enabled=edit){ Text(values.firstOrNull().orEmpty().ifBlank { "选择日期" }) }
-                            if(edit && !q.required && !values.firstOrNull().isNullOrBlank())
-                                TextButton(onClick={answers[q.id]=emptyList()}){ Text("清除日期") }
-                        } else if(q.choices.isEmpty()) OutlinedTextField(values.firstOrNull().orEmpty(),{answers[q.id]=listOf(it)},
-                            Modifier.fillMaxWidth(),readOnly=!edit,placeholder={Text(when(q.kind){"2"->"电话号码";"3","4"->"yyyy-MM-dd";else->"请输入"})},
+                            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                TextButton(onClick={
+                                    val start=runCatching { LocalDate.parse(values.firstOrNull()) }.getOrDefault(LocalDate.now())
+                                    android.app.DatePickerDialog(context,{ _,year,month,day ->
+                                        answers[q.id]=listOf(LocalDate.of(year,month+1,day).toString())
+                                    },start.year,start.monthValue-1,start.dayOfMonth).show()
+                                },enabled=edit){ Text(values.firstOrNull().orEmpty().ifBlank { "选择日期" }) }
+                                if(edit && !q.required && !values.firstOrNull().isNullOrBlank())
+                                    TextButton(onClick={answers[q.id]=emptyList()}){ Text("清除日期") }
+                            }
+                        } else if (q.choices.isEmpty()) TextField(
+                            values.firstOrNull().orEmpty(), { answers[q.id] = listOf(it) },
+                            shape = MaterialTheme.shapes.medium,
+                            colors = TextFieldDefaults.colors(
+                                focusedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = .12f),
+                                unfocusedContainerColor = MaterialTheme.colorScheme.primary.copy(alpha = .06f),
+                                focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                                unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent
+                            ),
+                            modifier = Modifier.fillMaxWidth(), readOnly = !edit,
+                            placeholder = { Text(if (q.kind == "2") "电话号码" else "请输入") },
                             keyboardOptions=KeyboardOptions(keyboardType=if(q.kind=="2") KeyboardType.Phone else KeyboardType.Text))
                     }
                 }
                 if(p.editable && p.key.isBlank()) item { Text("问卷缺少提交标识，请刷新重试") }
-                if(p.editable) item { CampusGlassButton("提交问卷",{
+            }
+            if (p.editable) {
+                CampusGlassButton("提交问卷", {
                     val bad=p.fields.find { !it.valid(answers[it.id].orEmpty()) }
                     if(bad!=null) message="请检查："+bad.title else confirm=true
-                },enabled=edit && p.key.isNotBlank()) }
+                }, modifier = Modifier.fillMaxWidth().padding(bottom = inset), enabled = edit && p.key.isNotBlank())
             }
         }
     }

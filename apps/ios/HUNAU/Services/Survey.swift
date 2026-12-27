@@ -112,18 +112,29 @@ struct SurveyView: View {
     private let states = ["全部","待填写","已提交","已截止"]
     private var visible: [SurveyRow] { (rows ?? []).filter { filter == 0 || $0.status == filter } }
 
+    private func heading(_ row: SurveyRow, font: Font) -> some View {
+        HStack(alignment: .top, spacing: 8) {
+            Text(row.title).font(font).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            if row.done {
+                Text(states[row.status]).foregroundStyle(HUNAUColors.success).fixedSize()
+            }
+        }
+    }
+
     private func refresh() { action.run { rows = try await api.surveys() } }
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 14) {
                 CampusHeader(title: "假期去向问卷")
-                CampusRecordTabs(folders: states, selected: $filter)
+                CampusRecordTabs(folders: Array(states.prefix(3)), selected: $filter)
                 ServiceFeedback(action: action)
                 ForEach(Array(visible.enumerated()), id: \.offset) { _, row in
                     Button { action.run { paper = try await api.paper(row) } } label: {
-                        ServiceSection(title: row.title) {
-                            Text(states[row.status]).foregroundStyle(HUNAUColors.primary)
+                        ServiceSection(title: "") {
+                            heading(row, font: HUNAUTypography.titleMedium)
+                            if !row.done { Text(states[row.status]).foregroundStyle(HUNAUColors.primary) }
                             Text(row.start + " 至 " + row.end).font(.footnote)
                         }
                     }.buttonStyle(.plain)
@@ -132,25 +143,63 @@ struct SurveyView: View {
         }
         .recordEmpty(rows != nil && visible.isEmpty && !action.busy && action.failure.isEmpty, "list.clipboard", "暂无问卷")
         .safeAreaInset(edge: .top) {
-            ServiceTopBar { Button("刷新", action: refresh).disabled(action.busy) }.padding(.horizontal,16)
+            ServiceTopBar { CampusRefreshAction(label: "刷新假期去向问卷", enabled: !action.busy, action: refresh) }.padding(.horizontal,16)
         }
         .task { if rows == nil { refresh() } }
         .sheet(isPresented: Binding(get: { paper != nil }, set: { if !$0 { paper = nil } })) {
             if let draft = Binding($paper) {
-                CampusDetailSheet(title: draft.wrappedValue.row.title, closeTitle: "关闭", onClose: { paper = nil }, closeDisabled: action.busy) {
+                let row = draft.wrappedValue.row
+                let status = row.status
+                CampusDetailSheet(title: "问卷详情", closeTitle: "关闭", onClose: { paper = nil }, closeDisabled: action.busy) {
                     List {
                         ServiceFeedback(action: action)
-                        ForEach(draft.fields) { $field in
-                            Section((field.required ? "* " : "") + field.title) {
-                                SurveyInput(field: $field).disabled(!draft.wrappedValue.editable)
+                        Section("假期去向问卷") {
+                            heading(row, font: .headline)
+                            if !row.done {
+                                LabeledContent("状态") {
+                                    Text(states[status]).bold().foregroundStyle(status == 1 ? Color.blue : Color.secondary)
+                                }
+                            }
+                            if !row.start.isEmpty {
+                                LabeledContent("开始时间") { Text(row.start).foregroundStyle(.blue) }
+                            }
+                            if !row.end.isEmpty {
+                                LabeledContent("截止时间") { Text(row.end).foregroundStyle(.red) }
+                            }
+                        }
+                        ForEach(draft.wrappedValue.fields.indices, id: \.self) { index in
+                            let field = draft.wrappedValue.fields[index]
+                            Section {
+                                if draft.wrappedValue.editable {
+                                    SurveyInput(field: draft.fields[index])
+                                } else {
+                                    let answer = field.answers.map { value in
+                                        field.options.first { $0.0 == value }?.1 ?? value
+                                    }.joined(separator: "、")
+                                    Text(answer.isEmpty ? "未填写" : answer).textSelection(.enabled)
+                                }
+                            } header: {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text("\(index + 1).").font(.headline).foregroundStyle(.blue)
+                                    Text(field.title).font(.headline).foregroundStyle(.primary)
+                                    Spacer()
+                                    if field.required {
+                                        Text("必填").foregroundStyle(.red).fixedSize()
+                                    }
+                                }.textCase(nil)
                             }
                         }
                         if draft.wrappedValue.editable && draft.wrappedValue.key.isEmpty {
                             Text("问卷缺少提交标识，请刷新重试")
                         }
+                    }
+                    .scrollDismissesKeyboard(.interactively)
+                    .safeAreaInset(edge: .bottom) {
                         if draft.wrappedValue.editable {
                             CampusActionButton(label: "提交问卷", action: { confirm = true },
                                                enabled: !draft.wrappedValue.key.isEmpty && draft.wrappedValue.fields.allSatisfy(\.valid))
+                                .padding(.horizontal, 16).padding(.vertical, 8)
+                                .background(.ultraThinMaterial)
                         }
                     }.disabled(action.busy)
                 }
@@ -191,25 +240,44 @@ private struct SurveyInput: View {
             if value.isEmpty {
                 Button("选择日期") { field.answers = [Self.day.string(from: Date())] }
             } else {
-                DatePicker("日期", selection: Binding(get: { Self.day.date(from: value) ?? Date() },
-                    set: { field.answers = [Self.day.string(from: $0)] }), displayedComponents: .date)
-                if !field.required { Button("清除日期") { field.answers = [] } }
+                ViewThatFits(in: .horizontal) {
+                    HStack { dateControls(value) }
+                    VStack(alignment: .leading) { dateControls(value) }
+                }.buttonStyle(.borderless)
             }
         } else if field.options.isEmpty {
             let hint = field.kind == "2" ? "电话号码" : (["3","4"].contains(field.kind) ? "yyyy-MM-dd" : "请输入")
             TextField(hint, text: Binding(get: { field.answers.first ?? "" }, set: { field.answers = [$0] }))
                 .keyboardType(field.kind == "2" ? .phonePad : .default)
+                .textFieldStyle(.plain)
+                .padding(12)
+                .background(Color.accentColor.opacity(0.07), in: RoundedRectangle(cornerRadius: 12))
+                .listRowSeparator(.hidden)
         } else {
             ForEach(field.options.indices, id: \.self) { i in
                 let option = field.options[i]
                 let selected = field.answers.contains(option.0)
-                Button(option.1) {
+                Button {
                     if !field.multi { field.answers = [option.0] }
                     else if selected { field.answers.removeAll { $0 == option.0 } }
                     else { field.answers.append(option.0) }
+                } label: {
+                    HStack {
+                        Text(option.1).multilineTextAlignment(.leading)
+                        Spacer()
+                        if selected { Image(systemName: "checkmark") }
+                    }.frame(maxWidth: .infinity, minHeight: 48).contentShape(Rectangle())
                 }.buttonStyle(.borderless).foregroundStyle(selected ? Color.white : Color.primary)
+                    .accessibilityAddTraits(selected ? .isSelected : [])
                     .listRowBackground(selected ? HUNAUColors.action : Color.clear)
             }
         }
+    }
+
+    @ViewBuilder private func dateControls(_ value: String) -> some View {
+        DatePicker("日期", selection: Binding(get: { Self.day.date(from: value) ?? Date() },
+            set: { field.answers = [Self.day.string(from: $0)] }), displayedComponents: .date)
+            .labelsHidden().accessibilityLabel("日期").fixedSize()
+        if !field.required { Button("清除日期") { field.answers = [] }.fixedSize() }
     }
 }

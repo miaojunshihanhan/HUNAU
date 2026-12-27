@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -85,10 +86,21 @@ private fun Caption(text: String) {
 }
 
 @Composable
+internal fun CampusResultBadge(label: String, success: Boolean) {
+    val ink = if (success) Color(0xFF137333) else Color(0xFFB3261E)
+    Surface(shape = RoundedCornerShape(6.dp), border = BorderStroke(1.dp, ink),
+        color = if (success) Color(0xFFE6F4EA) else Color(0xFFFCE8E6)) {
+        Text(label, Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+            color = ink, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
 internal fun CampusRecordDetails(
     category: String, status: String, title: String, statusColor: Color,
     radius: Dp = 20.dp,
     scrollState: ScrollState? = null,
+    statusContent: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val frame = Modifier.fillMaxWidth().campusGlass(radius).padding(16.dp)
@@ -98,9 +110,12 @@ internal fun CampusRecordDetails(
     ) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.SpaceBetween) {
             Text(category,Modifier.weight(1f),color = MaterialTheme.colorScheme.primary)
-            Text(status,color = statusColor,fontWeight = FontWeight.Bold)
+            if (statusContent == null) Text(status,color = statusColor,fontWeight = FontWeight.Bold)
         }
-        Text(title,style = MaterialTheme.typography.titleLarge)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+            statusContent?.invoke()
+        }
         content()
     }
 }
