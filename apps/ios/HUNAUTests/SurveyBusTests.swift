@@ -22,5 +22,138 @@ import Testing
         #expect(fleet.first?.direction == 1)
         #expect(fleet.first?.eta(10) == 1)
         #expect(throws: (any Error).self) { try Shuttle.decode(Data(),old: fleet) }
+        let stopped = #"{"data":{"gps_data":[{"bus_id":1,"age":2,"status":2}]}}"#
+        let parked = try Shuttle.decode(Data(stopped.utf8),old: fleet)
+        #expect(parked.first?.parked == true)
+        #expect(parked.first?.moved == fleet.first?.moved)
+        let offline = #"{"data":{"offline_buses":[1],"gps_data":[{"bus_id":1,"age":2,"status":2}]}}"#
+        let removed = try Shuttle.decode(Data(offline.utf8),old: parked)
+        #expect(removed.first?.waiting == true)
+        #expect(removed.first?.nextStop == nil)
+        let empty = #"{"data":{"gps_data":[]}}"#
+        let held = try Shuttle.decode(Data(empty.utf8),old: removed)
+        #expect(held.first?.motion.start == removed.first?.motion.start)
+    }
+
+    @Test func recoveryAndLabels() throws {
+        let now = Date()
+        let first = try #require(Shuttle.project(1,busLoop[9],180,8,nil))
+        for direction in [1,-1] {
+            let d = Double(direction)*loopLength*0.65
+            let travel = BusMotion(start: first.pos).to(first.pos+d,now,direction: direction)
+            #expect(abs(travel.delta-d) < 0.001)
+        }
+        let moving = try #require(Shuttle.project(1,alongLoop(first.pos+40),180,8,first))
+        let held = moving.hold(now.addingTimeInterval(2))
+        let resumed = try #require(Shuttle.project(1,alongLoop(moving.pos+150),0,8,held))
+        #expect(!resumed.waiting && resumed.direction == 1)
+        let motion = resumed.motion
+        #expect(abs(motion.start-held.motion.start) < 0.001)
+        var speed = 0.0
+        for step in 0...800 {
+            let v = motion.velocity(motion.time.addingTimeInterval(Double(step)/20))
+            #expect((0...7.5).contains(v) && abs(v-speed) <= 0.10001)
+            speed = v
+        }
+        #expect(abs(motion.at(motion.time.addingTimeInterval(40))-resumed.pos) < 0.001)
+        #expect(labelStops(9,1).count < labelStops(9,1.5).count)
+        #expect(Set(labelStops(9,4)) == Set(busStops.keys))
+    }
+
+    @Test func routeMotion() {
+        let now = Date()
+        let motion = BusMotion(start: loopLength-10).to(10,now)
+        let middle = now.addingTimeInterval(motion.duration/2)
+        #expect(abs(motion.delta-20) < 0.001)
+        #expect(alongLoop(motion.at(middle)).distance(busLoop[0]) < 0.001)
+        let changed = motion.to(25,middle)
+        #expect(changed.at(middle) == motion.at(middle))
+        #expect(abs(changed.at(middle.addingTimeInterval(changed.duration+1))-25) < 0.001)
+        #expect(!changed.active(middle.addingTimeInterval(changed.duration+1)))
+        #expect(abs(BusMotion(start: 10).to(loopLength-10,now).delta+20) < 0.001)
+        #expect(BusMotion(start: 0).to(1.49,now).delta == 0)
+        #expect(BusMotion(start: 0).to(121,now).at(now) == 0)
+        #expect(abs(changed.velocity(middle)-motion.velocity(middle)) < 0.0001)
+        #expect(abs(cos(busAngle(0,1)-busAngle(0,-1))+1) < 0.0001)
+        let unknown = Shuttle.project(3,busLoop[0],.nan,0,nil)
+        #expect(unknown?.nextStop == nil)
+        #expect(Shuttle.project(3,busLoop[1],.nan,0,unknown)?.nextStop == 2)
+    }
+
+    @Test func mapAnchorAndTiles() {
+        func view(_ camera: BusCamera) -> BusViewport {
+            BusViewport(camera: camera,size: CGSize(width: 400,height: 380),top: 30)
+        }
+        let initial = view(BusCamera())
+        let a = CGPoint(x: 120,y: 110), b = CGPoint(x: 133,y: 104)
+        let zoom = view(initial.change(from: a,to: b,by: 2))
+        let p = BusPoint(-200,237.5)
+        #expect(abs(zoom.point(p).x-b.x) < 0.001)
+        #expect(abs(zoom.point(p).y-b.y) < 0.001)
+        let large = view(zoom.change(from: b,to: b,by: 9))
+        let small = view(large.change(from: b,to: b,by: 0.01))
+        #expect(large.camera.zoom == 4)
+        #expect(small.camera.zoom == 0.72)
+        for (i,v) in [small,zoom,large].enumerated() {
+            #expect(!v.tiles.isEmpty)
+            #expect(v.tiles.allSatisfy { $0.level == i+16 })
+            #expect(Set(v.tiles).count == v.tiles.count)
+        }
+    }
+
+    @Test func stableDirectionAndActualTurn() throws {
+        var bus = try #require(Shuttle.project(1,busLoop[9],180,12,nil))
+        let start = bus.pos
+        for (i,d) in [2,4,6,8,-12,10,12,-18,-18,15].enumerated() {
+            let heading: Double = i.isMultiple(of: 2) ? 0 : 180
+            let p = alongLoop(start+Double(d))
+            bus = try #require(Shuttle.project(1,p,heading,10,bus))
+            #expect(bus.direction == 1)
+            #expect(bus.motion.delta >= 0)
+        }
+        #expect(abs(bus.pos-start-15) < 0.001)
+        let first = try #require(Shuttle.project(1,alongLoop(start-4),0,8,bus))
+        #expect(first.direction == 1)
+        let reversed = try #require(Shuttle.project(1,alongLoop(start-16),0,8,first))
+        #expect(reversed.direction == -1)
+        #expect(Shuttle.project(1,alongLoop(start-18),180,10,reversed)?.direction == -1)
+    }
+
+    @Test func railBetweenStations() throws {
+        let order = [2,4,5,6,9,10,11,15,16,17,21,0]
+        let forward = BusRail(order,1)
+        let reverse = BusRail([2]+Array(order.dropFirst().reversed()),-1)
+        func pos(_ i: Int) throws -> Double {
+            try #require(Shuttle.project(1,busLoop[i],.nan,0,nil)).pos
+        }
+        let a = try pos(9), b = try pos(10)
+        #expect(forward.index(at: a+3) == 4)
+        for fraction in [0.25,0.5,0.75] {
+            let d = a+(b-a)*fraction
+            #expect(abs(forward.index(at: d)-(4+fraction)) < 0.0001)
+            #expect(abs(reverse.index(at: d)-(8-fraction)) < 0.0001)
+        }
+        let seam = (try pos(21)+loopLength)/2
+        #expect(abs(forward.index(at: seam)-10.5) < 0.0001)
+        #expect(abs(reverse.index(at: seam)-1.5) < 0.0001)
+        let end = try pos(2)-2
+        #expect(forward.index(at: end) == 12)
+        let now = Date()
+        let motion = BusMotion(start: a).to(a+100,now)
+        let sample = motion.at(now.addingTimeInterval(motion.duration/2))
+        #expect(abs(forward.index(at: sample)-(4+50/(b-a))) < 0.0001)
+    }
+
+    @Test func previewAngles() {
+        let view = ShuttleOrbit()
+        let size = CGSize(width: 250,height: 160)
+        let turned = view.drag(CGSize(width: 250,height: -200),in: size)
+        #expect(abs(turned.yaw-view.yaw+2*Double.pi) < 0.0001)
+        let right = view.drag(CGSize(width: 62.5,height: 0),in: size)
+        let left = view.drag(CGSize(width: -62.5,height: 0),in: size)
+        #expect(abs(right.yaw-view.yaw+Double.pi/2) < 0.0001)
+        #expect(abs(left.yaw-view.yaw-Double.pi/2) < 0.0001)
+        #expect(turned.tilt == 0.32)
+        #expect(view.drag(CGSize(width: 0,height: 200),in: size).tilt == 0.88)
     }
 }

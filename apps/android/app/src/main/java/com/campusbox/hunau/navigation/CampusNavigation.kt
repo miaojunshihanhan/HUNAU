@@ -70,7 +70,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
         when (key) { "门禁码" -> DockItem(Destination.Card, key); "课表" -> DockItem(Destination.Timetable, key); "用水服务" -> DockItem(Destination.Water, key); "宿舍电费" -> DockItem(Destination.Electricity, key); "校园卡充值" -> DockItem(Destination.Recharge, key)
             "消费记录" -> DockItem(Destination.Transactions, key)
             "后勤报修" -> DockItem(Destination.Repair, key)
-            "假期去向问卷" -> DockItem(Destination.Survey, key)
+            "假期去向问卷" -> DockItem(Destination.Survey, "问卷")
             "校园巴士" -> DockItem(Destination.Bus, key)
             "请假申请" -> DockItem(Destination.Leave, key)
             "成绩查询" -> DockItem(Destination.Score, key)

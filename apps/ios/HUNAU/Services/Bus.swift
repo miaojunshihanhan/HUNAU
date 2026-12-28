@@ -10,7 +10,7 @@ struct BusPoint {
     func distance(_ p: BusPoint) -> Double { hypot(x-p.x, y-p.y) }
 }
 
-private let busLoop = [
+let busLoop = [
     BusPoint(-232.75,224.61),
     BusPoint(-199.43,258.31),
     BusPoint(-101.43,323.24),
@@ -40,7 +40,7 @@ private let busLoop = [
     BusPoint(-295.96,144.00),
     BusPoint(-257.25,199.60)
 ]
-private let busStops = [0:"红旗市场",2:"丰泽公寓",4:"丰泽公寓南门",5:"修业广场",6:"金岸公寓",9:"图书馆",
+let busStops = [0:"红旗市场",2:"丰泽公寓",4:"丰泽公寓南门",5:"修业广场",6:"金岸公寓",9:"图书馆",
                 10:"东田径场",11:"芷兰二食堂",15:"二教南",16:"七教南",17:"西南角",21:"十三教"]
 private let distances: [Double] = {
     var result = [0.0]
@@ -49,8 +49,68 @@ private let distances: [Double] = {
     }
     return result
 }()
-private let loopLength = distances[busLoop.count]
-private func ahead(_ d: Double) -> Double { (d + loopLength).truncatingRemainder(dividingBy: loopLength) }
+let loopLength = distances[busLoop.count]
+private func ahead(_ d: Double) -> Double {
+    let r = d.truncatingRemainder(dividingBy: loopLength)
+    return r < 0 ? r + loopLength : r
+}
+
+func alongLoop(_ meters: Double) -> BusPoint {
+    let d = ahead(meters)
+    let i = (distances.firstIndex { $0 > d } ?? 1) - 1
+    let a = busLoop[i], b = busLoop[(i+1) % busLoop.count]
+    let t = (d-distances[i])/(distances[i+1]-distances[i])
+    return BusPoint(a.x+(b.x-a.x)*t,a.y+(b.y-a.y)*t)
+}
+
+// 绘制和点击使用同一条里程曲线。预测仍用最新定位，不能跟着动画滞后。
+struct BusMotion {
+    let start, delta, duration: Double
+    let time: Date
+    private let acceleration = 2.0
+    private let axis, u, peak, ramp, endRamp, cruise: Double
+
+    // 按制动距离选择加速方向，重定位时继承速度。长距离追赶也限制最高速度。
+    init(start: Double, delta: Double = 0, time: Date = .distantPast, initial: Double = 0) {
+        self.start = start
+        self.delta = delta
+        self.time = time
+        axis = delta < initial*abs(initial)/(2*acceleration) ? -1 : 1
+        u = axis*initial
+        peak = min(7.5,sqrt(max(0,acceleration*axis*delta+u*u/2)))
+        ramp = (peak-u)/acceleration
+        endRamp = (peak*peak-u*u)/(2*acceleration)
+        cruise = peak == 0 ? 0 : max(0,(axis*delta-endRamp-peak*peak/(2*acceleration))/peak)
+        duration = ramp+cruise+peak/acceleration
+    }
+    func active(_ now: Date) -> Bool { duration > 0 && now.timeIntervalSince(time) < duration }
+    func velocity(_ now: Date) -> Double {
+        let t = max(0,now.timeIntervalSince(time))
+        return axis*min(u+acceleration*t,peak,acceleration*max(0,duration-t))
+    }
+    func at(_ now: Date) -> Double {
+        let t = max(0,now.timeIntervalSince(time))
+        let left = duration-t
+        if left <= 0 { return ahead(start+delta) }
+        if t < ramp { return ahead(start+axis*t*(u+acceleration*t/2)) }
+        if t < ramp+cruise { return ahead(start+axis*(endRamp+peak*(t-ramp))) }
+        return ahead(start+delta-axis*acceleration*left*left/2)
+    }
+    func to(_ target: Double, _ now: Date, direction: Int = 0) -> BusMotion {
+        let current = at(now), speed = velocity(now)
+        let shortest = ahead(target-current+loopLength/2)-loopLength/2
+        // 长时间断流可能落后半圈以上，沿已确认方向追赶，短距离误差就近校正。
+        let gap = shortest*Double(direction) < -110 ? shortest+Double(direction)*loopLength : shortest
+        if abs(gap) < 1.5 && speed == 0 { return BusMotion(start: current) }
+        return BusMotion(start: current,delta: gap,time: now,initial: speed)
+    }
+}
+
+func busAngle(_ pos: Double, _ direction: Int) -> Double {
+    let d = direction < 0 ? -6.0 : 6.0
+    let a = alongLoop(pos-d), b = alongLoop(pos+d)
+    return atan2(a.y-b.y,b.x-a.x)
+}
 
 struct Shuttle {
     let id: Int
@@ -58,6 +118,26 @@ struct Shuttle {
     let pos: Double
     let direction: Int
     let moved: Date
+    var motion: BusMotion
+    var parked = false
+    var reverseMeters = 0.0
+    var waiting = false
+    // 漏报时冻结画面，不为旧定位续期。
+    func hold(_ now: Date) -> Shuttle {
+        if waiting { return self }
+        var frozen = self
+        frozen.waiting = true
+        frozen.motion = BusMotion(start: motion.at(now))
+        frozen.reverseMeters = 0
+        return frozen
+    }
+    var nearby: String {
+        let p = alongLoop(waiting ? motion.start : pos)
+        let index = busStops.keys.min { p.distance(busLoop[$0]) < p.distance(busLoop[$1]) }
+        return index.flatMap { busStops[$0] } ?? ""
+    }
+    var nextStop: Int? { waiting || direction == 0 ? nil : busStops.keys.min { remaining($0) < remaining($1) } }
+    var directionText: String { direction == 0 ? "方向待定" : (direction == 1 ? "顺时针" : "逆时针") }
     func remaining(_ stop: Int) -> Double { ahead((distances[stop]-pos)*Double(direction)) }
     func eta(_ stop: Int) -> Int {
         let meters = remaining(stop)
@@ -81,10 +161,31 @@ struct Shuttle {
             let delta = previous.map { ahead(pos-$0.pos+loopLength/2)-loopLength/2 } ?? 0
             let angle = heading * .pi / 180
             let dot = (sin(angle)*dx+cos(angle)*dy)/size
+            // 航向只用于首次定向，已定向时用沿线位移排除低速和弯道的航向噪声。
+            let now = Date()
             var direction = previous?.direction ?? 0
-            if (10...110).contains(abs(delta)) { direction = delta > 0 ? 1 : -1 }
-            else if speed >= 4 && abs(dot) > 0.65 { direction = dot > 0 ? 1 : -1 }
-            match = Shuttle(id: id, point: p, pos: pos, direction: direction, moved: Date())
+            if direction == 0 {
+                if (10...110).contains(abs(delta)) { direction = delta > 0 ? 1 : -1 }
+                // 顺时针车辆更多，仅靠首帧航向判定逆时针时要求更高的吻合度。
+                else if speed >= 4 && (0...360).contains(heading) && (dot > 0.65 || dot < -0.85) { direction = dot > 0 ? 1 : -1 }
+            } else if let prev = previous, now.timeIntervalSince(prev.moved) <= 15,
+                      delta * Double(direction) < 0, abs(delta) <= 110 {
+                // 暂存反向偏移，避免地图倒退或到站预测跳到下一圈。至少两次有效移动且累计 24 米才掉头。
+                let back = abs(delta), prior = prev.reverseMeters
+                if prior >= 4 && back >= 24 && back >= prior+4 {
+                    direction = -direction
+                } else {
+                    let evidence = back < 4 || back < prior-4 ? 0 : (prior == 0 ? back : prior)
+                    match = Shuttle(id: id,point: prev.point,pos: prev.pos,direction: direction,moved: now,
+                                    motion: prev.motion,reverseMeters: evidence,waiting: prev.waiting)
+                    continue
+                }
+            }
+            var motion = BusMotion(start: pos)
+            if let prev = previous {
+                motion = prev.pos == pos && !prev.parked && !prev.waiting ? prev.motion : prev.motion.to(pos,now,direction: direction)
+            }
+            match = Shuttle(id: id, point: p, pos: pos, direction: direction, moved: now, motion: motion)
         }
         return match
     }
@@ -95,45 +196,82 @@ struct Shuttle {
               let gps = payload["gps_data"] as? [CampusJSON] else { throw CampusError.invalidResponse }
         let offline = (payload["offline_buses"] as? [Any] ?? []).compactMap { item -> Int? in
             if let row = item as? CampusJSON { return Int(row.field("bus_id","id")) }
-            return item as? Int
+            return Int(String(describing: item))
         }
-        return gps.compactMap { r -> Shuttle? in
+        var seen = Set<Int>()
+        let now = Date()
+        let fresh = gps.compactMap { r -> Shuttle? in
             guard let id = Int(r.field("bus_id")), id >= 0, !offline.contains(id),
-                  !["1","true"].contains(r.field("stale")), let age = Double(r.field("age")), age < 30,
-                  let lat = Double(r.field("lat")), lat.isFinite, let lng = Double(r.field("lng")), lng.isFinite else { return nil }
-            let prev = old.first { $0.id == id && Date().timeIntervalSince($0.moved) < 60 }
-            if r.field("status") == "2" { return prev }
-            guard r.field("status") == "1" else { return nil }
+                  !["1","true"].contains(r.field("stale")), let age = Double(r.field("age")), age < 30 else { return nil }
+            let prev = old.first { $0.id == id }
+            // 停车包可缺坐标，沿用最近一分钟内的有效行车位置，不续期。
+            if r.field("status") == "2", var stopped = prev, now.timeIntervalSince(stopped.moved) < 60 {
+                stopped.waiting = false
+                stopped.parked = true
+                stopped.reverseMeters = 0
+                stopped.motion = BusMotion(start: stopped.motion.at(now))
+                return stopped
+            }
+            guard r.field("status") == "1", let lat = Double(r.field("lat")), lat.isFinite,
+                  let lng = Double(r.field("lng")), lng.isFinite else { return nil }
             return project(id, BusPoint(lat: lat,lng: lng), Double(r.field("direct")) ?? .nan, Double(r.field("speed")) ?? 0, prev)
-        }
+        }.filter { seen.insert($0.id).inserted }
+        return fresh + old.filter { !seen.contains($0.id) }.map { $0.hold(now) }
+    }
+}
+
+// 示意图等距排站，先换算为从丰泽公寓出发的里程，再按真实站距插值。
+struct BusRail {
+    private let origin: Double
+    private let direction: Double
+    private let marks: [Double]
+    init(_ order: [Int],_ direction: Int) {
+        let start = distances[order[0]]
+        self.origin = start
+        self.direction = Double(direction)
+        self.marks = order.map { ahead((distances[$0]-start)*Double(direction)) } + [loopLength]
+    }
+    func index(at position: Double) -> Double {
+        let d = ahead((position-origin)*direction)
+        let end = max(1,marks.firstIndex { $0 >= d } ?? (marks.count-1))
+        let start = end-1
+        // 站点周围 6 米内对齐站点，减少停车时的轻微漂移。
+        if d-marks[start] <= 6 { return Double(start) }
+        if marks[end]-d <= 6 { return Double(end) }
+        return Double(start)+(d-marks[start])/(marks[end]-marks[start])
     }
 }
 
 @MainActor private final class BusLocation: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     @Published var nearest: Int?
+    @Published var point: BusPoint?
     private var active = false
     func start() {
         active = true
         manager.delegate = self
+        manager.distanceFilter = 4
         locate()
     }
-    func stop() { active = false; manager.stopUpdatingLocation() }
+    func stop() { active = false; manager.stopUpdatingLocation(); point = nil; nearest = nil }
     private func locate() {
         guard active else { return }
         switch manager.authorizationStatus {
         case .notDetermined: manager.requestWhenInUseAuthorization()
-        case .authorizedAlways, .authorizedWhenInUse: manager.requestLocation()
-        default: nearest = nil
+        case .authorizedAlways, .authorizedWhenInUse: manager.startUpdatingLocation()
+        default: nearest = nil; point = nil
         }
     }
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { locate() }
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) { nearest = nil }
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) { nearest = nil; point = nil }
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard active, let fix = locations.last?.coordinate else { return }
+        guard active, let location = locations.last, location.horizontalAccuracy >= 0,
+              abs(location.timestamp.timeIntervalSinceNow) < 60 else { return }
+        let fix = location.coordinate
         // 仅在校内使用中心点的 WGS84 至 GCJ-02 偏移。
         let p = BusPoint(lat: fix.latitude-0.003170,lng: fix.longitude+0.005868)
-        guard p.distance(busLoop[9]) < 3000 else { nearest = nil; return }
+        guard p.distance(busLoop[9]) < 3000 else { nearest = nil; point = nil; return }
+        point = p
         nearest = busStops.keys.min { p.distance(busLoop[$0]) < p.distance(busLoop[$1]) }
     }
 }
@@ -146,7 +284,6 @@ struct BusView: View {
     @State private var selected: Int?
     @State private var line = 0
     @State private var fleet: [Shuttle]?
-    @State private var updated: Date?
     @State private var failed = false
     private var direction: Int { line == 0 ? 1 : -1 }
     private var stop: Int { selected ?? location.nearest ?? 9 }
@@ -157,6 +294,9 @@ struct BusView: View {
         return keys.indices.map { keys[(start + direction * $0 + keys.count) % keys.count] }
     }
 
+    @State private var camera = BusCamera()
+    @State private var selection: [Int] = []
+    @State private var fetching = false
     @State private var refresh = 0
     @State private var refreshing = false
     @State private var terminal = false
@@ -196,8 +336,18 @@ struct BusView: View {
                 .padding(12)
             }
         }
+        .overlay {
+            if !selection.isEmpty {
+                BusDetails(ids: $selection, fleet: fleet ?? [],stop: stop)
+            }
+        }
         .task(id: "\(phase)-\(refresh)") {
-            guard phase == .active else { location.stop(); return }
+            guard phase == .active else {
+                location.stop()
+                let now = Date()
+                fleet = fleet?.map { $0.hold(now) }
+                return
+            }
             location.start()
             await poll()
         }
@@ -205,17 +355,23 @@ struct BusView: View {
     }
 
     @ViewBuilder private func arrivals(_ now: Date, top: CGFloat, width: CGFloat) -> some View {
-        let stale = updated.map { now.timeIntervalSince($0) > 90 } ?? false
-        let visible: [Shuttle] = stale ? [] : (fleet ?? []).filter { $0.direction == direction || $0.direction == 0 }
-        let next = visible.filter { $0.direction == direction }.min { $0.remaining(stop) < $1.remaining(stop) }
+        let visible: [Shuttle] = (fleet ?? []).filter { $0.direction == direction || $0.direction == 0 }
+        let next = visible.filter { !$0.waiting && $0.direction == direction }.min { $0.remaining(stop) < $1.remaining(stop) }
         VStack(spacing: 16) {
-            BusMap(stop: stop, vehicles: visible, direction: direction, top: top)
+            BusMap(stop: stop, vehicles: visible, direction: direction, top: top, camera: $camera,
+                   selection: $selection, userPoint: location.point, selectStop: { terminal = false; selected = $0 })
                 .frame(height: width / 1.14 + top)
                 .overlay(alignment: .bottomTrailing) {
-                    CampusRefreshAction(label: "刷新校车位置", enabled: !refreshing) {
-                        refreshing = true
-                        refresh += 1
-                    }.foregroundStyle(.black).background(.white,in: Circle()).padding(12)
+                    HStack(spacing: 8) {
+                        CampusIconAction(label: "复位地图", action: { camera = BusCamera() }) {
+                            Image(systemName: "scope").font(.title2)
+                        }.background(.white,in: Circle())
+                        CampusRefreshAction(label: "刷新校车位置", enabled: !refreshing) {
+                            refreshing = true
+                            // 轮询在途时共用当前请求，避免并发刷新。
+                            if !fetching { refresh += 1 }
+                        }.background(.white,in: Circle())
+                    }.foregroundStyle(.black).padding(12)
                 }
             VStack(alignment: .leading,spacing: 10) {
                 HStack {
@@ -232,12 +388,12 @@ struct BusView: View {
                 Text(busStops[stop] ?? "").font(.title3.bold()).padding(.top,8)
                 VStack(alignment: .leading,spacing: 6) {
                     if failed { Text("校车刷新失败，15 秒后重试") }
-                    if stale { Text("数据已过期") }
-                    else if fleet == nil && !failed { ProgressView() }
+                    if fleet == nil && !failed { ProgressView() }
                     else if let next {
                         Text("预计 \(next.eta(stop)) 分钟到站").font(.headline).foregroundStyle(green)
                         Text("最近车辆 · \(next.id) 号车").foregroundStyle(.secondary)
                     }
+                    else if !visible.isEmpty && visible.allSatisfy({ $0.waiting }) { Text("等待校车定位更新") }
                     else if !visible.isEmpty { Text("正在判断行驶方向") }
                     else if !failed { Color.clear.frame(height: 120).recordEmpty(true,"bus","暂无校车") }
                 }.frame(maxWidth: .infinity,alignment: .leading).padding(14)
@@ -270,10 +426,8 @@ struct BusView: View {
     }
 
     private func stations(_ vehicles: [Shuttle]) -> some View {
-        // 环线按剩余距离确定车辆即将驶入的站点。
-        let upcoming = Set(vehicles.filter { $0.direction == direction }.compactMap { bus in
-            order.min { bus.remaining($0) < bus.remaining($1) }
-        })
+        let buses = vehicles.filter { $0.direction == direction }
+        let rail = BusRail(order,direction)
         // 用位置区分同站的起点和终点，避免重复 ID 和选中终点后跳回起点。
         let route = order + [2]
         let selectedIndex = terminal ? order.count : (order.firstIndex(of: stop) ?? 0)
@@ -285,8 +439,6 @@ struct BusView: View {
                         let active = index == selectedIndex
                         Button { terminal = index == order.count; selected = i } label: {
                             VStack(spacing: 3) {
-                                Image(systemName: "bus.fill").foregroundStyle(green)
-                                    .frame(height: 24).opacity(index != 0 && upcoming.contains(i) ? 1 : 0)
                                 ZStack {
                                     Rectangle().fill(green).frame(height: 6)
                                         .padding(.leading,index == 0 ? 32 : 0)
@@ -311,6 +463,23 @@ struct BusView: View {
                         }.buttonStyle(.plain).id(index)
                     }
                 }
+                .padding(.top,30)
+                .overlay(alignment: .topLeading) {
+                    // 同一里程动画同步驱动地图和路线图。换向已反转站序，车头始终向右。
+                    let active = phase == .active && buses.contains { $0.motion.active(Date()) }
+                    TimelineView(.animation(paused: !active)) { tick in
+                        Canvas { context,size in
+                            let now = active ? tick.date : Date()
+                            for bus in buses {
+                                let index = rail.index(at: bus.motion.at(now))
+                                let center = CGPoint(x: 32+64*index,y: size.height/2)
+                                ShuttlePaint.draw(context,at: center,bus: bus,angle: 0,zoom: 1,selected: false)
+                            }
+                        }
+                    }
+                    .frame(height: 30).allowsHitTesting(false)
+                    .accessibilityLabel(buses.map { $0.waiting ? "\($0.id) 号校车等待定位" : "\($0.id) 号校车驶向\(busStops[$0.nextStop ?? -1] ?? "")" }.joined(separator: "，"))
+                }
             }.task(id: "\(line)-\(selectedIndex)") { reader.scrollTo(selectedIndex,anchor: .center) }
         }
     }
@@ -320,18 +489,21 @@ struct BusView: View {
         request.httpMethod = "POST"
         request.httpShouldHandleCookies = false
         while !Task.isCancelled {
+            fetching = true
             let started = Date()
             do {
                 let (data,response) = try await URLSession.shared.data(for: request)
                 try Task.checkCancellation()
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw CampusError.invalidResponse }
                 fleet = try Shuttle.decode(data, old: fleet ?? [])
-                updated = Date()
                 failed = false
             } catch {
                 if Task.isCancelled { return }
+                let now = Date()
+                fleet = fleet?.map { $0.hold(now) }
                 failed = true
             }
+            fetching = false
             // 只为手动请求保留最短反馈时间，轮询不弹出进度圈。
             if refreshing {
                 let remaining = max(0, 0.55 - Date().timeIntervalSince(started))
@@ -339,13 +511,13 @@ struct BusView: View {
                 if Task.isCancelled { return }
                 refreshing = false
             }
-            try? await Task.sleep(for: .seconds(failed ? 15 : 10))
+            try? await Task.sleep(for: .seconds(failed ? 15 : 3))
         }
     }
 }
 
 // 与 6 点宽的绿色线芯齐平，闭合路径避免尖端出现接缝。
-private var busArrow: Path {
+var busArrow: Path {
     var path = Path()
     path.addLines([CGPoint(x: 0,y: 0), CGPoint(x: 4,y: 0), CGPoint(x: 10,y: 3),
                    CGPoint(x: 4,y: 6), CGPoint(x: 0,y: 6), CGPoint(x: 6,y: 3)])
@@ -353,69 +525,64 @@ private var busArrow: Path {
     return path
 }
 
-private struct BusMap: View {
-    let stop: Int
-    let vehicles: [Shuttle]
-    let direction: Int
-    let top: CGFloat
+
+private struct ShuttlePreview: View {
+    let bus: Shuttle
+    @State private var orbit = ShuttleOrbit()
+    @GestureState private var drag = CGSize.zero
+
     var body: some View {
         GeometryReader { geo in
-            let scale = geo.size.width / 1000
-            let side = 539.2 * scale
-            let originY = (geo.size.height + top) / 2
-            ZStack {
-                ForEach(0..<6, id: \.self) { i in
-                    let url = "https://wprd01.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=2&style=7&x=\(53353+i%2)&y=\(27416+i/2)&z=16"
-                    AsyncImage(url: URL(string: url)) { image in image.resizable() } placeholder: { Color.clear }
-                        .frame(width: side+1,height: side+1).opacity(0.72)
-                        .position(x: geo.size.width/2+(CGFloat(i%2)-0.524505)*side,
-                                  y: originY+(CGFloat(i/2)-0.943387)*side)
-                }
-                Canvas { context,size in
-                    func point(_ p: BusPoint) -> CGPoint {
-                        CGPoint(x: size.width/2+p.x*scale,y: originY-p.y*scale)
+            let view = orbit.drag(drag,in: geo.size)
+            Canvas { context,size in
+                let center = CGPoint(x: size.width/2,y: size.height/2)
+                ShuttlePaint.draw(context,at: center,bus: bus,angle: 0,zoom: 4,selected: false,orbit: view,size: size)
+            }
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 3)
+                .updating($drag) { value,state,_ in state = value.translation }
+                .onEnded { orbit = orbit.drag($0.translation,in: geo.size) })
+            .onTapGesture(count: 2) { orbit = ShuttleOrbit() }
+            .accessibilityLabel("\(bus.id) 号校车模型")
+        }.frame(minHeight: 78,idealHeight: 160,maxHeight: 160)
+    }
+}
+
+private struct BusDetails: View {
+    @Binding var ids: [Int]
+    let fleet: [Shuttle]
+    let stop: Int
+
+    var body: some View {
+        let bus = fleet.first { $0.id == ids.first }
+        ZStack {
+            Color.black.opacity(0.28).ignoresSafeArea().onTapGesture { ids = [] }
+            VStack(spacing: 16) {
+                Text(ids.count == 1 ? "\(ids[0]) 号校车" : "选择校车").font(.title2.bold())
+                if ids.count == 1, let bus { ShuttlePreview(bus: bus).id(bus.id) }
+                ScrollView {
+                    VStack(spacing: 12) {
+                        if ids.count > 1 {
+                            ForEach(ids,id: \.self) { id in
+                                let item = fleet.first { $0.id == id }
+                                Button("\(id) 号校车 · \(item?.directionText ?? "位置已失效")") { ids = [id] }
+                                    .disabled(item == nil).frame(minHeight: 44)
+                            }
+                        } else if let bus {
+                            LabeledContent("行驶状态",value: bus.waiting ? "等待定位" : bus.parked ? "停车中" : "行驶中")
+                            LabeledContent("行驶方向",value: bus.directionText)
+                            LabeledContent(bus.waiting ? "最后位置" : "当前位置",value: bus.nearby + "附近")
+                            if let next = bus.nextStop {
+                                LabeledContent("下一站",value: busStops[next] ?? "")
+                                LabeledContent("距所选站点",value: "\(Int(bus.remaining(stop))) 米")
+                                LabeledContent("预计到站",value: "\(bus.eta(stop)) 分钟")
+                            }
+                        } else { Text("车辆位置已失效") }
                     }
-                    let color = Color(red: 0, green: 0.51, blue: 0.37)
-                    var route = Path()
-                    route.addLines(busLoop.map(point))
-                    route.closeSubpath()
-                    context.stroke(route,with: .color(color),style: StrokeStyle(lineWidth: 9,lineJoin: .round))
-                    context.stroke(route,with: .color(Color(red: 0,green: 0.76,blue: 0.54)),style: StrokeStyle(lineWidth: 6,lineJoin: .round))
-                    for i in busLoop.indices {
-                        let a = point(busLoop[i]), b = point(busLoop[(i+1)%busLoop.count])
-                        guard hypot(b.x-a.x,b.y-a.y) > 34 else { continue }
-                        var arrow = context
-                        arrow.translateBy(x: (a.x+b.x)/2,y: (a.y+b.y)/2)
-                        arrow.rotate(by: .radians(atan2(Double(b.y-a.y),Double(b.x-a.x)) + (direction == 1 ? 0 : .pi)))
-                        arrow.translateBy(x: -5,y: -3)
-                        arrow.fill(busArrow,with: .color(.white))
-                    }
-                    func dot(_ p: BusPoint, _ radius: CGFloat) -> Path {
-                        let center = point(p)
-                        return Path(ellipseIn: CGRect(x: center.x-radius,y: center.y-radius,width: radius*2,height: radius*2))
-                    }
-                    for i in busStops.keys {
-                        context.fill(dot(busLoop[i],5),with: .color(.black))
-                        context.fill(dot(busLoop[i],3.5),with: .color(.white))
-                        let p = point(busLoop[i]), q = point(busLoop[stop])
-                        if i == stop || ([0,9,17,21].contains(i) && hypot(p.x-q.x,p.y-q.y) > 70) {
-                            let left = p.x < size.width/2
-                            let label = Text(busStops[i] ?? "").font(.caption.bold()).foregroundColor(.black)
-                            context.draw(label,at: CGPoint(x: p.x + (left ? 12 : -12),y: p.y),anchor: left ? .leading : .trailing)
-                        }
-                    }
-                    context.fill(dot(busLoop[stop],9),with: .color(color))
-                    context.fill(dot(busLoop[stop],4),with: .color(.white))
-                    for vehicle in vehicles {
-                        context.fill(dot(vehicle.point,13),with: .color(.white))
-                        var icon = context.resolve(Image(systemName: "bus.fill"))
-                        icon.shading = .color(color)
-                        context.draw(icon,at: point(vehicle.point))
-                    }
-                }
-            }.frame(width: geo.size.width,height: geo.size.height).clipped()
-        }
-            .background(Color(red: 0.94,green: 0.97,blue: 0.99))
-            .overlay(alignment: .bottomLeading) { Text("© 高德地图").font(.caption2).foregroundStyle(.black).padding(6) }
+                }.frame(maxHeight: ids.count > 1 ? min(CGFloat(ids.count)*56,300) : (bus == nil ? 52 : 204))
+                Button("关闭") { ids = [] }.frame(minHeight: 44)
+            }
+            .padding(20).frame(maxWidth: 380).campusGlass().padding(20)
+        }.accessibilityAddTraits(.isModal)
     }
 }

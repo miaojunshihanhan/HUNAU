@@ -261,7 +261,7 @@ private struct CampusDock: View {
                                     selected = item
                                 }
                             } label: {
-                                Text(item.title)
+                                Text(item == .survey ? "问卷" : item.title)
                                     .font(.system(size: 12, weight: .semibold))
                                     .foregroundStyle(isInsideIndicator ? HUNAUColors.primary : HUNAUColors.onSurfaceVariant)
                                     .lineLimit(1)

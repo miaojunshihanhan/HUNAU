@@ -36,4 +36,140 @@ class SurveyBusTest {
         val last=project(2,loop.last(),Double.NaN,0.0,null,1)!!
         assertEquals(1,project(2,loop.first(),Double.NaN,0.0,last,10001)!!.direction)
     }
+
+    @Test fun followRouteAcrossSeamAndRetarget() {
+        val start=BusMotion(loopLength-10)
+        val motion=start.to(10.0,100)
+        assertEquals(20.0,motion.delta,0.001)
+        val half=100+(motion.duration*500).toLong()
+        assertEquals(0.0,alongLoop(motion.at(half)).distance(loop.first()),0.005)
+        val changed=motion.to(25.0,half)
+        assertEquals(motion.at(half),changed.at(half),0.001)
+        assertEquals(25.0,changed.at(12000),0.001)
+        assertFalse(changed.active(12000))
+        assertEquals(-20.0,BusMotion(10.0).to(loopLength-10,0).delta,0.001)
+        assertEquals(0.0,BusMotion(0.0).to(1.49,0).delta,0.0)
+        assertEquals(0.0,BusMotion(0.0).to(121.0,0).at(0),0.0)
+    }
+
+    @Test fun signalLossAndBoundedRecovery() {
+        val start=project(1,loop[9],180.0,8.0,null,0)!!
+        val bus=project(1,alongLoop(start.position+40),180.0,8.0,start,3000)!!
+        for(direction in listOf(1,-1)) {
+            val frozen=start.copy(direction=direction).hold(5000)
+            val target=alongLoop(start.position+direction*loopLength*.65)
+            val travel=project(1,target,Double.NaN,0.0,frozen,500000)!!
+            assertEquals(direction*loopLength*.65,travel.motion.delta,.001)
+        }
+        val held=bus.hold(5000)
+        assertNull(held.nextStop)
+        assertEquals(bus.motion.at(5000),held.motion.at(150000),1e-6)
+        val resumed=project(1,alongLoop(bus.position+150),0.0,8.0,held,150000)!!
+        assertFalse(resumed.waiting)
+        assertEquals(1,resumed.direction)
+        var motion=resumed.motion
+        assertEquals(held.motion.start,motion.at(150000),1e-6)
+        var speed=0.0
+        for(t in 150000L..200000L step 50) {
+            if(t==153000L || t==159000L) {
+                val update=motion.to(resumed.position+if(t==153000L) 15 else 50,t)
+                assertEquals(motion.velocity(t),update.velocity(t),1e-6)
+                assertEquals(motion.at(t),update.at(t),1e-6)
+                motion=update
+            }
+            val v=motion.velocity(t)
+            assertTrue(v in 0.0..7.5)
+            assertTrue(kotlin.math.abs(v-speed)<=0.100001)
+            speed=v
+        }
+        assertEquals(resumed.position+50,motion.at(200000),1e-6)
+    }
+
+    @Test fun labelsExpandWithZoom() {
+        assertEquals(5,labelStops(5,.72).first())
+        assertTrue(labelStops(9,1.0).size<labelStops(9,1.5).size)
+        assertEquals(stops.keys,labelStops(9,4.0).toSet())
+    }
+
+    @Test fun parkedUnknownAndResumed() {
+        val first=project(3,loop[0],Double.NaN,0.0,null,1000)!!
+        assertNull(first.nextStop)
+        val moving=project(3,loop[1],Double.NaN,0.0,first,4000)!!
+        assertTrue(moving.motion.active(4000))
+        assertEquals(2,moving.nextStop)
+        val parked=moving.park(5000)
+        assertEquals(4000L,parked.moved)
+        assertFalse(parked.motion.active(5000))
+        val resumed=project(3,alongLoop(moving.position+18),Double.NaN,0.0,parked,8000)!!
+        assertFalse(resumed.parked)
+        assertTrue(resumed.motion.active(8000))
+        assertEquals(-1.0,kotlin.math.cos(busAngle(0.0,1)-busAngle(0.0,-1)),1e-6)
+    }
+
+    @Test fun pinchAnchorAndVisibleTiles() {
+        fun view(camera:BusCamera)=BusViewport(camera,400.0,380.0,30.0)
+        val initial=view(BusCamera())
+        val zoom=view(initial.change(120.0,110.0,13.0,-6.0,2.0))
+        assertEquals((120-initial.originX)/initial.scale,(133-zoom.originX)/zoom.scale,1e-6)
+        assertEquals((110-initial.originY)/initial.scale,(104-zoom.originY)/zoom.scale,1e-6)
+        val max=view(zoom.change(200.0,205.0,0.0,0.0,9.0))
+        val min=view(max.change(200.0,205.0,0.0,0.0,0.01))
+        assertEquals(4.0,max.camera.zoom,0.0)
+        assertEquals(.72,min.camera.zoom,0.0)
+        listOf(min,zoom,max).forEachIndexed { i,v ->
+            assertTrue(v.tiles.all { it.level==16+i })
+            assertTrue(v.pixelX(v.tiles.first().x)<=0 && v.pixelY(v.tiles.first().y)<=0)
+            assertTrue(v.pixelX(v.tiles.last().x+1)>=400 && v.pixelY(v.tiles.last().y+1)>=380)
+        }
+    }
+
+    @Test fun headingFlipsAndGpsJitterDoNotReverseTheBus() {
+        var bus=project(1,loop[9],180.0,12.0,null,0)!!
+        val start=bus.position
+        // 同一南行路段，航向在 0° 和 180° 间跳变，穿插停车及反向漂移。
+        for((index,d) in listOf(2,4,6,8,-12,10,12,-18,-18,15).withIndex()){
+            bus=project(1,alongLoop(start+d),if(index%2==0) 0.0 else 180.0,10.0,bus,(index+1)*3000L)!!
+            assertEquals(1,bus.direction)
+            assertTrue(bus.motion.delta>=0)
+        }
+        assertEquals(start+15,bus.position,.001)
+        val candidate=project(1,alongLoop(start-4),0.0,8.0,bus,33000)!!
+        assertEquals(1,candidate.direction)
+        assertEquals(0.0,candidate.park(33000).reverseMeters,0.0)
+        val reversed=project(1,alongLoop(start-16),0.0,8.0,candidate,36000)!!
+        assertEquals(-1,reversed.direction)
+        assertEquals(-1,project(1,alongLoop(start-18),180.0,10.0,reversed,39000)!!.direction)
+    }
+
+    @Test fun stationStripTracksRealProgressBothWays() {
+        val cw=listOf(2,4,5,6,9,10,11,15,16,17,21,0)
+        val ccw=listOf(2)+cw.drop(1).reversed()
+        val forward=BusRail(cw,1)
+        val reverse=BusRail(ccw,-1)
+        fun pos(i:Int)=project(1,loop[i],Double.NaN,0.0,null,0)!!.position
+        val a=pos(9)
+        val b=pos(10)
+        assertEquals(4.0,forward.indexAt(a+3),1e-6)
+        for(f in listOf(.25,.50,.75)) {
+            val midway=a+(b-a)*f
+            assertEquals(4+f,forward.indexAt(midway),1e-6)
+            assertEquals(8-f,reverse.indexAt(midway),1e-6)
+        }
+        val seam=(pos(21)+loopLength)/2
+        assertEquals(10.5,forward.indexAt(seam),1e-6)
+        assertEquals(1.5,reverse.indexAt(seam),1e-6)
+        assertEquals(12.0,forward.indexAt(pos(2)-2),1e-6)
+        assertEquals(.5,forward.indexAt((pos(2)+pos(4))/2),1e-6)
+        val motion=BusMotion(a).to(a+100,0)
+        assertEquals(4+50/(b-a),forward.indexAt(motion.at((motion.duration*500).toLong())),1e-4)
+    }
+
+    @Test fun previewOrbitIsIndependentAndBounded() {
+        val view=ShuttleOrbit()
+        assertEquals(view.yaw-2*Math.PI,view.drag(1f,0f).yaw,1e-6)
+        assertEquals(view.yaw-Math.PI/2,view.drag(.25f,0f).yaw,1e-6)
+        assertEquals(view.yaw+Math.PI/2,view.drag(-.25f,0f).yaw,1e-6)
+        assertEquals(.32f,view.drag(0f,-2f).tilt,.001f)
+        assertEquals(.88f,view.drag(0f,2f).tilt,.001f)
+    }
 }
