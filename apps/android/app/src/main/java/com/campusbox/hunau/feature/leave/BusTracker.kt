@@ -79,11 +79,11 @@ internal data class BusMotion(val start:Double, val delta:Double=0.0, val time:L
             else -> delta-axis*acceleration*left*left/2
         })
     }
-    fun to(target:Double,now:Long,direction:Int=0):BusMotion {
+    fun to(target:Double,now:Long):BusMotion {
         val current=at(now)
-        val shortest=ahead(target-current+loopLength/2)-loopLength/2
-        // 长时间断流可能落后半圈以上。沿已确认方向追赶，短距离误差仍按就近校正。
-        val gap=if(shortest*direction < -110) shortest+direction*loopLength else shortest
+        val gap=ahead(target-current+loopLength/2)-loopLength/2
+        // 以画面所在里程为准，跨环线起点取短弧。落后超过 60 米时直接校准。
+        if(abs(gap)>60.0) return BusMotion(target)
         val speed=velocity(now)
         return if(abs(gap)<1.5 && speed==0.0) BusMotion(current) else BusMotion(current,gap,now,speed)
     }
@@ -102,13 +102,18 @@ internal fun localPoint(lat:Double,lng:Double)=BusPoint((lng-113.08241)*98000,(l
 // 在校内用中心点处的 WGS84 到 GCJ-02 偏移近似，手机位置不上传。
 internal fun devicePoint(lat:Double,lng:Double)=localPoint(lat-0.003170,lng+0.005868)
 internal data class Shuttle(val id:Int,val point:BusPoint,val position:Double,val direction:Int,val moved:Long,
-    val motion:BusMotion=BusMotion(position),val parked:Boolean=false,val reverseMeters:Double=0.0,val waiting:Boolean=false) {
+    val motion:BusMotion=BusMotion(position),val parked:Boolean=false,val reverseMeters:Double=0.0,val waiting:Boolean=false,
+    val syncOnFix:Boolean=false) {
+    val expiresAt get()=moved+60_000L
+    fun expired(now:Long)=now>=expiresAt
     val nearby get()=stops.getValue(nearest(alongLoop(if(waiting) motion.start else position)))
     val nextStop get()=if(waiting || direction==0) null else stops.keys.minBy { remaining(it) }
     val directionText get()=when(direction){1->"顺时针"; -1->"逆时针"; else->"方向待定"}
     fun park(now:Long)=copy(parked=true,waiting=false,motion=BusMotion(motion.at(now)),reverseMeters=0.0)
     // 漏报时保留上次有效定位用于判向，画面冻结在当前帧，不为旧数据续期。
     fun hold(now:Long)=if(waiting) this else copy(waiting=true,motion=BusMotion(motion.at(now)),reverseMeters=0.0)
+    // 每辆车独立等待回到前台后的首个有效定位，失败或漏报不能消耗校准标记。
+    fun suspendTracking(now:Long)=hold(now).copy(syncOnFix=true)
     fun remaining(stop:Int)=ahead((distances[stop]-position)*direction)
     fun eta(stop:Int):Int {
         val meters=remaining(stop)
@@ -159,7 +164,7 @@ internal fun project(id:Int,p:BusPoint,heading:Double,speed:Double,previous:Shut
                 speed>=4 && heading in 0.0..360.0 && (dot>0.65 || dot< -0.85) -> dot.sign.toInt()
                 else -> 0
             }
-        } else if(previous!=null && now-previous.moved<=15000 && delta*direction<0 && abs(delta)<=110) {
+        } else if(previous!=null && !previous.syncOnFix && now-previous.moved<=15000 && delta*direction<0 && abs(delta)<=110) {
             // 暂存反向偏移，不能让单个漂移点把车画倒退或把到站预测推到下一圈。
             // 至少两次有效反向移动，距已确认位置达到 24 米，才接受掉头。
             val back=abs(delta)
@@ -177,9 +182,9 @@ internal fun project(id:Int,p:BusPoint,heading:Double,speed:Double,previous:Shut
             }
         }
         val motion=when {
-            previous==null -> BusMotion(pos)
+            previous==null || previous.syncOnFix -> BusMotion(pos)
             previous.position==pos && !previous.parked && !previous.waiting -> previous.motion
-            else -> previous.motion.to(pos,now,direction)
+            else -> previous.motion.to(pos,now)
         }
         match=Shuttle(id,p,pos,direction,now,motion)
     }
@@ -194,13 +199,14 @@ internal fun decodeBuses(raw:String,old:List<Shuttle>,now:Long):List<Shuttle>{
         val row=offline?.optJSONObject(i)
         row?.optInt("bus_id",row.optInt("id")) ?: offline?.optInt(i)
     }
+    val retained=old.filterNot { it.expired(now) }
     val fresh=(0 until gps.length()).mapNotNull { i ->
         val r=gps.getJSONObject(i)
         val id=r.optInt("bus_id",-1)
         if(id<0 || id in excluded || r.optBoolean("stale") || r.optInt("stale")==1 || !(r.optDouble("age")<30)) return@mapNotNull null
-        val prev=old.find { it.id==id }
+        val prev=retained.find { it.id==id }
         // 停车包可缺坐标，只沿用最近一分钟内的有效行车位置，不续期。
-        if(r.optInt("status")==2) return@mapNotNull prev?.takeIf { now-it.moved<60000 }?.park(now)
+        if(r.optInt("status")==2) return@mapNotNull prev?.park(now)
         val p=localPoint(r.optDouble("lat"),r.optDouble("lng"))
         if(!p.x.isFinite() || !p.y.isFinite()) return@mapNotNull null
         when(r.optInt("status")){
@@ -209,5 +215,5 @@ internal fun decodeBuses(raw:String,old:List<Shuttle>,now:Long):List<Shuttle>{
         }
     }.distinctBy { it.id }
     val seen=fresh.mapTo(mutableSetOf()) { it.id }
-    return fresh+old.filterNot { it.id in seen }.map { it.hold(now) }
+    return fresh+retained.filterNot { it.id in seen }.map { it.hold(now) }
 }

@@ -16,7 +16,7 @@ nonisolated struct RechargeCard: Sendable {
         }
         let summary = try doc.select("p.bdb").text().captures(#"([^：:\s]+)\s*[：:]\s*([0-9]+)"#).first
         let input = try field("idserial")
-        if requireSerialInput && input.isEmpty { throw ServiceMessage("校园卡信息已失效，请重新登录") }
+        if requireSerialInput && input.isEmpty { throw ServiceMessage("无法读取校园卡，请检查当前是否处于可充值时段") }
         let serial = input.or(summary?[2] ?? "")
         guard !serial.isEmpty else { throw ServiceMessage("未获取到校园卡信息，请刷新") }
         let pattern = #"余额[\s：:¥￥]*([0-9]+(?:\.[0-9]+)?)"#

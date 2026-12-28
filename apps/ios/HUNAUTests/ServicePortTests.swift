@@ -192,12 +192,32 @@ struct ServicePortTests {
         for text in ["0","-1","+2","1.5"," 12","2147483648"] { #expect(PayMethod.amount(text) == nil) }
     }
 
+    @Test func incompleteSurveyReadIsRetried() async throws {
+        actor Replies {
+            var count = 0
+            func load() throws -> String {
+                count += 1
+                let raw = count == 1 ? "{" : #"{"aaData":[]}"#
+                let object = try raw.object()
+                guard object["aaData"] != nil else { throw CampusError.invalidResponse }
+                return "ok"
+            }
+        }
+        let replies = Replies()
+        let result = try await readSurvey { try await replies.load() }
+        #expect(result == "ok")
+        #expect(await replies.count == 2)
+    }
+
     @Test func electricityRequiresSerialInput() throws {
         let html = "<p class='bdb'>示例：123</p>"
         let card = try RechargeCard.parse(html, home: "")
         #expect(card.serial == "123")
-        #expect(throws: ServiceMessage.self) {
-            try RechargeCard.parse(html, home: "", requireSerialInput: true)
+        do {
+            _ = try RechargeCard.parse(html, home: "", requireSerialInput: true)
+            Issue.record("缺少校园卡号时应停止充值")
+        } catch let error as ServiceMessage {
+            #expect(error.message == "无法读取校园卡，请检查当前是否处于可充值时段")
         }
     }
 

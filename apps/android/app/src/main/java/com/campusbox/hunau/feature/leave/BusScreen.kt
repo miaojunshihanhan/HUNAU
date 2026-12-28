@@ -105,6 +105,15 @@ internal fun BusScreen(lifecycle:Lifecycle,secondary:Boolean,bottom:Dp,back:()->
             refresh.trySend(Unit)
         }
     }
+    // 独立于网络轮询清理旧车，避免请求超时或等待重试延长显示时间。
+    val expiry=fleet?.minOfOrNull { it.expiresAt }
+    LaunchedEffect(expiry,lifecycle) {
+        if(expiry!=null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            delay((expiry-System.currentTimeMillis()).coerceAtLeast(0L))
+            val now=System.currentTimeMillis()
+            fleet=fleet?.filterNot { it.expired(now) }
+        }
+    }
     LaunchedEffect(lifecycle,refresh){
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
             try {
@@ -122,7 +131,7 @@ internal fun BusScreen(lifecycle:Lifecycle,secondary:Boolean,bottom:Dp,back:()->
                     } catch(e:CancellationException){throw e} catch(_:Exception){
                         failed=true
                         val now=System.currentTimeMillis()
-                        fleet=fleet?.map { it.hold(now) }
+                        fleet=fleet?.filterNot { it.expired(now) }?.map { it.hold(now) }
                     }
                     // 手动刷新与正在进行的轮询共用一次请求。
                     if(refreshing) {
@@ -134,7 +143,7 @@ internal fun BusScreen(lifecycle:Lifecycle,secondary:Boolean,bottom:Dp,back:()->
                 }
             } finally {
                 val now=System.currentTimeMillis()
-                fleet=fleet?.map { it.hold(now) }
+                fleet=fleet?.filterNot { it.expired(now) }?.map { it.suspendTracking(now) }
             }
         }
     }

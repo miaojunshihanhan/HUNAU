@@ -60,8 +60,25 @@ private nonisolated struct SurveyPaper: Sendable {
     var fields: [SurveyField]
 }
 
+// 网络错误和会话恢复由 LeaveAPI.read 处理。只对问卷内容缺失或 JSON 截断补读一次，不重发提交。
+nonisolated func readSurvey<T: Sendable>(_ load: @Sendable () async throws -> T) async throws -> T {
+    do {
+        return try await load()
+    } catch CampusError.invalidResponse {
+        // 返回了 JSON，但缺少列表或题目等必要字段。
+    } catch let error as CocoaError where error.code == .propertyListReadCorrupt {
+        // JSONSerialization 无法解析空正文或截断的 JSON。
+    }
+    try await Task.sleep(for: .milliseconds(400))
+    return try await load()
+}
+
 private extension LeaveAPI {
     func surveys() async throws -> [SurveyRow] {
+        try await readSurvey { try await loadSurveys() }
+    }
+
+    func loadSurveys() async throws -> [SurveyRow] {
         let query = "bSortable_0=false&bSortable_1=false&iSortingCols=1&iDisplayStart=0&iDisplayLength=50&iSortCol_0=3&sSortDir_0=desc"
         let url = try endpoint("tabledata/" + surveyPath + "xs_wjdc", query)
         let data = try await read(url, referer: surveyPage).text().object()
@@ -74,6 +91,10 @@ private extension LeaveAPI {
 
     func paper(_ row: SurveyRow) async throws -> SurveyPaper {
         guard !row.task.isEmpty else { throw CampusError.invalidResponse }
+        return try await readSurvey { try await loadPaper(row) }
+    }
+
+    func loadPaper(_ row: SurveyRow) async throws -> SurveyPaper {
         let url = try endpoint("json/" + surveyPath + "ks_sj/sjvo", "tasktime=" + row.task.queryValue + "&busType=")
         let data = try await read(url, referer: surveyPage).text().object()
         guard let list = data["stList"] as? [CampusJSON], !list.isEmpty else { throw CampusError.invalidResponse }

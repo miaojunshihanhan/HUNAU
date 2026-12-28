@@ -149,6 +149,8 @@ internal class LeaveApi(private val session: CampusSession) {
         repeat(2) { attempt ->
             transport.newCall(req).execute().use { response ->
                 val data = response.body?.string().orEmpty().trim()
+                // 网关超时也可能返回 HTML，保留 HTTP 状态供只读请求判断是否重试。
+                if (response.code == 408 || response.code >= 500) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
                 if (response.isRedirect || response.code == 401 || data.startsWith("<") || data.startsWith("cas/login")) {
                     if (attempt > 0 || body != null) throw SessionExpired()
                 } else {

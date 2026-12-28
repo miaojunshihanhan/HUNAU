@@ -33,6 +33,13 @@ import Testing
         let empty = #"{"data":{"gps_data":[]}}"#
         let held = try Shuttle.decode(Data(empty.utf8),old: removed)
         #expect(held.first?.motion.start == removed.first?.motion.start)
+        let bus = try #require(held.first)
+        let before = try Shuttle.decode(Data(empty.utf8),old: held,now: bus.expiresAt.addingTimeInterval(-0.01))
+        #expect(before.count == 1)
+        let expired = try Shuttle.decode(Data(empty.utf8),old: before,now: bus.expiresAt)
+        #expect(expired.isEmpty)
+        let fresh = try Shuttle.decode(Data(sample.utf8),old: held,now: bus.expiresAt)
+        #expect(fresh.first?.motion.start == fresh.first?.pos)
     }
 
     @Test func recoveryAndLabels() throws {
@@ -40,12 +47,19 @@ import Testing
         let first = try #require(Shuttle.project(1,busLoop[9],180,8,nil))
         for direction in [1,-1] {
             let d = Double(direction)*loopLength*0.65
-            let travel = BusMotion(start: first.pos).to(first.pos+d,now,direction: direction)
-            #expect(abs(travel.delta-d) < 0.001)
+            let target = alongLoop(first.pos+d)
+            let travel = try #require(Shuttle.project(1,target,.nan,0,first.hold(now)))
+            #expect(abs(travel.motion.at(now)-travel.pos) < 0.001)
+            #expect(!travel.motion.active(now))
         }
         let moving = try #require(Shuttle.project(1,alongLoop(first.pos+40),180,8,first))
+        let paused = moving.suspendTracking(now.addingTimeInterval(2)).hold(now.addingTimeInterval(3))
+        let aligned = try #require(Shuttle.project(1,alongLoop(moving.pos+10),0,8,paused))
+        #expect(aligned.motion.start == aligned.pos && !aligned.syncOnFix)
+        let next = try #require(Shuttle.project(1,alongLoop(aligned.pos+12),0,8,aligned))
+        #expect(next.motion.active(next.moved))
         let held = moving.hold(now.addingTimeInterval(2))
-        let resumed = try #require(Shuttle.project(1,alongLoop(moving.pos+150),0,8,held))
+        let resumed = try #require(Shuttle.project(1,alongLoop(moving.pos+10),0,8,held))
         #expect(!resumed.waiting && resumed.direction == 1)
         let motion = resumed.motion
         #expect(abs(motion.start-held.motion.start) < 0.001)
@@ -72,7 +86,7 @@ import Testing
         #expect(!changed.active(middle.addingTimeInterval(changed.duration+1)))
         #expect(abs(BusMotion(start: 10).to(loopLength-10,now).delta+20) < 0.001)
         #expect(BusMotion(start: 0).to(1.49,now).delta == 0)
-        #expect(BusMotion(start: 0).to(121,now).at(now) == 0)
+        #expect(BusMotion(start: 0).to(121,now).at(now) == 121)
         #expect(abs(changed.velocity(middle)-motion.velocity(middle)) < 0.0001)
         #expect(abs(cos(busAngle(0,1)-busAngle(0,-1))+1) < 0.0001)
         let unknown = Shuttle.project(3,busLoop[0],.nan,0,nil)
@@ -139,7 +153,7 @@ import Testing
         let end = try pos(2)-2
         #expect(forward.index(at: end) == 12)
         let now = Date()
-        let motion = BusMotion(start: a).to(a+100,now)
+        let motion = BusMotion(start: a,delta: 100,time: now)
         let sample = motion.at(now.addingTimeInterval(motion.duration/2))
         #expect(abs(forward.index(at: sample)-(4+50/(b-a))) < 0.0001)
     }

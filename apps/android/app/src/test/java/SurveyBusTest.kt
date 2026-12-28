@@ -5,6 +5,23 @@ import org.junit.Test
 
 class SurveyBusTest {
     private val required = Question("q","日期",true,false,"3",emptyList(),emptyList())
+    @Test fun surveyRecoversFromTransientReads() = kotlinx.coroutines.test.runTest {
+        var calls=0
+        val result=readSurvey {
+            when(++calls) {
+                1 -> throw com.campusbox.hunau.app.ServiceHttpError(503)
+                2 -> throw org.json.JSONException("问卷题目不完整")
+                else -> "ok"
+            }
+        }
+        assertEquals("ok",result)
+        assertEquals(3,calls)
+        calls=0
+        val failure=runCatching { readSurvey<Unit> { calls++;throw com.campusbox.hunau.app.SessionExpired() } }
+        assertTrue(failure.exceptionOrNull() is com.campusbox.hunau.app.SessionExpired)
+        assertEquals(1,calls)
+    }
+
     @Test fun datesAndPhone() {
         assertFalse(required.valid(emptyList()))
         assertFalse(required.valid(listOf("2025-02-29")))
@@ -49,7 +66,8 @@ class SurveyBusTest {
         assertFalse(changed.active(12000))
         assertEquals(-20.0,BusMotion(10.0).to(loopLength-10,0).delta,0.001)
         assertEquals(0.0,BusMotion(0.0).to(1.49,0).delta,0.0)
-        assertEquals(0.0,BusMotion(0.0).to(121.0,0).at(0),0.0)
+        assertEquals(121.0,BusMotion(0.0).to(121.0,0).at(0),0.0)
+        assertTrue(BusMotion(0.0).to(60.0,0).active(0))
     }
 
     @Test fun signalLossAndBoundedRecovery() {
@@ -58,21 +76,29 @@ class SurveyBusTest {
         for(direction in listOf(1,-1)) {
             val frozen=start.copy(direction=direction).hold(5000)
             val target=alongLoop(start.position+direction*loopLength*.65)
-            val travel=project(1,target,Double.NaN,0.0,frozen,500000)!!
-            assertEquals(direction*loopLength*.65,travel.motion.delta,.001)
+            val travel=project(1,target,Double.NaN,0.0,frozen,15000)!!
+            assertEquals(travel.position,travel.motion.at(15000),.001)
+            assertFalse(travel.motion.active(15000))
         }
+        val paused=bus.suspendTracking(5000).hold(7000)
+        assertFalse(paused.expired(62999))
+        assertTrue(paused.expired(63000))
+        val aligned=project(1,alongLoop(bus.position+10),0.0,8.0,paused,9000)!!
+        assertEquals(aligned.position,aligned.motion.at(9000),1e-6)
+        assertFalse(aligned.syncOnFix)
+        assertTrue(project(1,alongLoop(aligned.position+12),0.0,8.0,aligned,12000)!!.motion.active(12000))
         val held=bus.hold(5000)
         assertNull(held.nextStop)
-        assertEquals(bus.motion.at(5000),held.motion.at(150000),1e-6)
-        val resumed=project(1,alongLoop(bus.position+150),0.0,8.0,held,150000)!!
+        assertEquals(bus.motion.at(5000),held.motion.at(15000),1e-6)
+        val resumed=project(1,alongLoop(bus.position+10),0.0,8.0,held,15000)!!
         assertFalse(resumed.waiting)
         assertEquals(1,resumed.direction)
         var motion=resumed.motion
-        assertEquals(held.motion.start,motion.at(150000),1e-6)
+        assertEquals(held.motion.start,motion.at(15000),1e-6)
         var speed=0.0
-        for(t in 150000L..200000L step 50) {
-            if(t==153000L || t==159000L) {
-                val update=motion.to(resumed.position+if(t==153000L) 15 else 50,t)
+        for(t in 15000L..65000L step 50) {
+            if(t==18000L || t==24000L) {
+                val update=motion.to(resumed.position+if(t==18000L) 10 else 30,t)
                 assertEquals(motion.velocity(t),update.velocity(t),1e-6)
                 assertEquals(motion.at(t),update.at(t),1e-6)
                 motion=update
@@ -82,7 +108,7 @@ class SurveyBusTest {
             assertTrue(kotlin.math.abs(v-speed)<=0.100001)
             speed=v
         }
-        assertEquals(resumed.position+50,motion.at(200000),1e-6)
+        assertEquals(resumed.position+30,motion.at(65000),1e-6)
     }
 
     @Test fun labelsExpandWithZoom() {
@@ -102,7 +128,10 @@ class SurveyBusTest {
         assertFalse(parked.motion.active(5000))
         val resumed=project(3,alongLoop(moving.position+18),Double.NaN,0.0,parked,8000)!!
         assertFalse(resumed.parked)
-        assertTrue(resumed.motion.active(8000))
+        // 停车时画面还没到上次上报位置，实际偏差已超过 60 米。
+        assertEquals(resumed.position,resumed.motion.at(8000),1e-6)
+        val close=project(3,alongLoop(moving.position+5),Double.NaN,0.0,parked,8000)!!
+        assertTrue(close.motion.active(8000))
         assertEquals(-1.0,kotlin.math.cos(busAngle(0.0,1)-busAngle(0.0,-1)),1e-6)
     }
 
@@ -160,7 +189,7 @@ class SurveyBusTest {
         assertEquals(1.5,reverse.indexAt(seam),1e-6)
         assertEquals(12.0,forward.indexAt(pos(2)-2),1e-6)
         assertEquals(.5,forward.indexAt((pos(2)+pos(4))/2),1e-6)
-        val motion=BusMotion(a).to(a+100,0)
+        val motion=BusMotion(a,100.0,0)
         assertEquals(4+50/(b-a),forward.indexAt(motion.at((motion.duration*500).toLong())),1e-4)
     }
 

@@ -276,16 +276,22 @@ class BusMapTest {
         val bus=project(1,loop[9],180.0,10.0,null,1000)!!
         val sample="""{"data":{"gps_data":[{"bus_id":1,"age":1,"status":2}]}}"""
         assertTrue(decodeBuses(sample,listOf(bus),2000).single().parked)
-        assertTrue(decodeBuses(sample,listOf(bus),61000).single().waiting)
+        assertTrue(decodeBuses(sample,listOf(bus),61000).isEmpty())
         val missing="""{"data":{"gps_data":[]}}"""
         val frozen=decodeBuses(missing,listOf(bus),2000).single()
         assertTrue(frozen.waiting)
         assertNull(frozen.nextStop)
         val live="""{"data":{"gps_data":[{"bus_id":1,"age":1,"status":1,"lat":28.18054,"lng":113.085045}]}}"""
+        assertTrue(decodeBuses(missing,listOf(frozen),60999).single().waiting)
+        assertTrue(decodeBuses(missing,listOf(frozen),61000).isEmpty())
+        val paused=decodeBuses(missing,listOf(frozen.suspendTracking(3000)),5000)
+        val aligned=decodeBuses(live,paused,6000).single()
+        assertFalse(aligned.syncOnFix)
+        assertEquals(aligned.position,aligned.motion.at(6000),0.001)
         val resumed=decodeBuses(live,listOf(frozen),125000).single()
         assertFalse(resumed.waiting)
-        assertEquals(frozen.motion.start,resumed.motion.at(125000),0.001)
-        assertTrue(resumed.motion.active(125000))
+        assertEquals(resumed.position,resumed.motion.at(125000),0.001)
+        assertFalse(resumed.motion.active(125000))
         val offline=sample.replace("\"gps_data\"","\"offline_buses\":[1],\"gps_data\"")
         assertTrue(decodeBuses(offline,listOf(bus),2000).single().waiting)
     }

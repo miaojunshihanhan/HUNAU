@@ -95,4 +95,12 @@ class ElectricityTest {
         assertEquals("余额不足", model.message)
         verify(api, times(2)).recharge(room, 10)
     }
+
+    @Test fun electricityRequiresSerialInput() {
+        assertEquals("123", electricityCardSerial("<input id='idserial' value='123'>"))
+        for (html in listOf("<p>服务暂停</p>", "<input name='idserial' value=' '>")) {
+            val error = runCatching { electricityCardSerial(html) }.exceptionOrNull()
+            assertEquals("无法读取校园卡，请检查当前是否处于可充值时段", error?.message)
+        }
+    }
 }

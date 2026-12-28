@@ -45,21 +45,36 @@ private fun JSONArray.objects() = List(length()) { getJSONObject(it) }
 private fun JSONObject.str(key:String) = if(isNull(key)) "" else optString(key).trim()
 private data class Paper(val row:SurveyRow,val key:String,val editable:Boolean,val fields:List<Question>)
 
-private fun LeaveApi.surveys() = JSONObject(request("tabledata/"+SURVEY+"xs_wjdc",mapOf(
+// 只重试问卷读取。学工系统偶尔返回空正文或缺少字段的 JSON，重新请求时生成新的时间戳。
+internal suspend fun <T> readSurvey(load: () -> T): T = readRequest {
+    try {
+        load()
+    } catch (e: JSONException) {
+        throw java.io.IOException("问卷数据不完整", e)
+    }
+}
+
+private suspend fun LeaveApi.surveys() = readSurvey {
+    JSONObject(request("tabledata/"+SURVEY+"xs_wjdc",mapOf(
     "bSortable_0" to "false","bSortable_1" to "false","iSortingCols" to "1","iDisplayStart" to "0",
     "iDisplayLength" to "50","iSortCol_0" to "3","sSortDir_0" to "desc"),referer=REF))
     .getJSONArray("aaData").objects().map { r ->
         SurveyRow(r.str("TASK_TIME_M"),r.str("MC"),r.str("KSSJ"),r.str("JSSJ"),
             listOf("ZT","SHZT","DONE_IND").any { r.str(it)=="1" })
     }
+}
 
-private fun LeaveApi.openPaper(row:SurveyRow):Paper {
+private suspend fun LeaveApi.openPaper(row:SurveyRow):Paper {
     require(row.task.isNotBlank())
+    return readSurvey { loadPaper(row) }
+}
+
+private fun LeaveApi.loadPaper(row:SurveyRow):Paper {
     val data=JSONObject(request("json/"+SURVEY+"ks_sj/sjvo",mapOf("tasktime" to row.task,"busType" to ""),referer=REF))
     val fields=data.getJSONArray("stList").objects().map { q ->
         val options=q.optJSONArray("stxxList")?.objects().orEmpty().map { it.getString("dm") to it.str("mc").ifBlank { it.str("name") } }
         val type=q.str("stType")
-        require(type !in listOf("1","2") || options.isNotEmpty())
+        if(type in listOf("1","2") && options.isEmpty()) throw JSONException("问卷选项缺失")
         val answer=q.str("jg")
         val initial=if(options.isEmpty()) listOf(answer) else answer.split(',', '，','、',';','；').map { it.trim() }.filter { it.isNotEmpty() }.map { v ->
             options.find { it.second==v }?.first ?: v
@@ -67,7 +82,8 @@ private fun LeaveApi.openPaper(row:SurveyRow):Paper {
         Question(q.getString("dm"),listOf(q.str("stmc"),q.str("stsm")).filter(String::isNotBlank).joinToString("\n"),
             q.str("btInd")=="1",type=="2",if(type=="4") q.str("txType") else "",options,initial)
     }
-    require(fields.isNotEmpty() && fields.all { it.id.isNotBlank() } && fields.distinctBy { it.id }.size==fields.size)
+    if(fields.isEmpty() || fields.any { it.id.isBlank() } || fields.distinctBy { it.id }.size!=fields.size)
+        throw JSONException("问卷题目不完整")
     return Paper(row,data.str("jgM"),data.optString("canSubmit","1")=="1" && row.status==1,fields)
 }
 

@@ -39,6 +39,12 @@ internal object Dkyw {
     }
 }
 
+internal fun electricityCardSerial(html: String): String {
+    val serial = Jsoup.parse(html).selectFirst("input#idserial, input[name=idserial]")?.attr("value")
+    check(!serial.isNullOrBlank()) { "无法读取校园卡，请检查当前是否处于可充值时段" }
+    return serial
+}
+
 internal data class Meter(val area: String, val building: String, val id: String, val name: String, val type: String) {
     fun fields() = JSONObject().put("schoolid", area).put("buildingid", building).put("roomid", id)
         .put("factorycode", "E013").put("mertype", type)
@@ -123,8 +129,7 @@ internal class ElectricityApi(private val session: CampusSession) {
         val card = url("/cardpay/openCardPay").addQueryParameter("displayflag","1").addQueryParameter("id","28").build()
         val (final, html) = session.page(card, referer = home)
         check(final.host == home.host) { "校园卡会话已过期，请重新登录" }
-        val serial = Jsoup.parse(html).selectFirst("input#idserial, input[name=idserial]")?.attr("value")
-        check(!serial.isNullOrBlank()) { "校园卡信息已失效，请重新登录" }
+        val serial = electricityCardSerial(html)
         val ele = room.fields().apply { remove("mertype") }
         checkResult(post("/myaccount/userlastbind", JSONObject().put("idserial", serial).put("eleinfo", ele)
             .put("payinfo", JSONObject().put("elepayWay","2"))))

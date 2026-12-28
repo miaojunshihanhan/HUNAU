@@ -96,11 +96,11 @@ struct BusMotion {
         if t < ramp+cruise { return ahead(start+axis*(endRamp+peak*(t-ramp))) }
         return ahead(start+delta-axis*acceleration*left*left/2)
     }
-    func to(_ target: Double, _ now: Date, direction: Int = 0) -> BusMotion {
+    func to(_ target: Double, _ now: Date) -> BusMotion {
         let current = at(now), speed = velocity(now)
-        let shortest = ahead(target-current+loopLength/2)-loopLength/2
-        // 长时间断流可能落后半圈以上，沿已确认方向追赶，短距离误差就近校正。
-        let gap = shortest*Double(direction) < -110 ? shortest+Double(direction)*loopLength : shortest
+        let gap = ahead(target-current+loopLength/2)-loopLength/2
+        // 以画面所在里程为准，跨环线起点取短弧。落后超过 60 米时直接校准。
+        if abs(gap) > 60 { return BusMotion(start: target) }
         if abs(gap) < 1.5 && speed == 0 { return BusMotion(start: current) }
         return BusMotion(start: current,delta: gap,time: now,initial: speed)
     }
@@ -122,6 +122,14 @@ struct Shuttle {
     var parked = false
     var reverseMeters = 0.0
     var waiting = false
+    var syncOnFix = false
+    var expiresAt: Date { moved.addingTimeInterval(60) }
+    // 逐车保留校准标记，直到回前台后收到有效定位。
+    func suspendTracking(_ now: Date) -> Shuttle {
+        var frozen = hold(now)
+        frozen.syncOnFix = true
+        return frozen
+    }
     // 漏报时冻结画面，不为旧定位续期。
     func hold(_ now: Date) -> Shuttle {
         if waiting { return self }
@@ -145,7 +153,7 @@ struct Shuttle {
         return Int(ceil(meters/250 + Double(via)*0.25))
     }
 
-    static func project(_ id: Int, _ p: BusPoint, _ heading: Double, _ speed: Double, _ previous: Shuttle?) -> Shuttle? {
+    static func project(_ id: Int, _ p: BusPoint, _ heading: Double, _ speed: Double, _ previous: Shuttle?, now: Date = Date()) -> Shuttle? {
         var best = 65.0
         var match: Shuttle?
         for i in busLoop.indices {
@@ -162,13 +170,12 @@ struct Shuttle {
             let angle = heading * .pi / 180
             let dot = (sin(angle)*dx+cos(angle)*dy)/size
             // 航向只用于首次定向，已定向时用沿线位移排除低速和弯道的航向噪声。
-            let now = Date()
             var direction = previous?.direction ?? 0
             if direction == 0 {
                 if (10...110).contains(abs(delta)) { direction = delta > 0 ? 1 : -1 }
                 // 顺时针车辆更多，仅靠首帧航向判定逆时针时要求更高的吻合度。
                 else if speed >= 4 && (0...360).contains(heading) && (dot > 0.65 || dot < -0.85) { direction = dot > 0 ? 1 : -1 }
-            } else if let prev = previous, now.timeIntervalSince(prev.moved) <= 15,
+            } else if let prev = previous, !prev.syncOnFix, now.timeIntervalSince(prev.moved) <= 15,
                       delta * Double(direction) < 0, abs(delta) <= 110 {
                 // 暂存反向偏移，避免地图倒退或到站预测跳到下一圈。至少两次有效移动且累计 24 米才掉头。
                 let back = abs(delta), prior = prev.reverseMeters
@@ -182,15 +189,15 @@ struct Shuttle {
                 }
             }
             var motion = BusMotion(start: pos)
-            if let prev = previous {
-                motion = prev.pos == pos && !prev.parked && !prev.waiting ? prev.motion : prev.motion.to(pos,now,direction: direction)
+            if let prev = previous, !prev.syncOnFix {
+                motion = prev.pos == pos && !prev.parked && !prev.waiting ? prev.motion : prev.motion.to(pos,now)
             }
             match = Shuttle(id: id, point: p, pos: pos, direction: direction, moved: now, motion: motion)
         }
         return match
     }
 
-    static func decode(_ data: Data, old: [Shuttle]) throws -> [Shuttle] {
+    static func decode(_ data: Data, old: [Shuttle], now: Date = Date()) throws -> [Shuttle] {
         guard let root = try JSONSerialization.jsonObject(with: data) as? CampusJSON,
               let payload = root["data"] as? CampusJSON,
               let gps = payload["gps_data"] as? [CampusJSON] else { throw CampusError.invalidResponse }
@@ -199,13 +206,13 @@ struct Shuttle {
             return Int(String(describing: item))
         }
         var seen = Set<Int>()
-        let now = Date()
+        let retained = old.filter { $0.expiresAt > now }
         let fresh = gps.compactMap { r -> Shuttle? in
             guard let id = Int(r.field("bus_id")), id >= 0, !offline.contains(id),
                   !["1","true"].contains(r.field("stale")), let age = Double(r.field("age")), age < 30 else { return nil }
-            let prev = old.first { $0.id == id }
+            let prev = retained.first { $0.id == id }
             // 停车包可缺坐标，沿用最近一分钟内的有效行车位置，不续期。
-            if r.field("status") == "2", var stopped = prev, now.timeIntervalSince(stopped.moved) < 60 {
+            if r.field("status") == "2", var stopped = prev {
                 stopped.waiting = false
                 stopped.parked = true
                 stopped.reverseMeters = 0
@@ -214,9 +221,9 @@ struct Shuttle {
             }
             guard r.field("status") == "1", let lat = Double(r.field("lat")), lat.isFinite,
                   let lng = Double(r.field("lng")), lng.isFinite else { return nil }
-            return project(id, BusPoint(lat: lat,lng: lng), Double(r.field("direct")) ?? .nan, Double(r.field("speed")) ?? 0, prev)
+            return project(id, BusPoint(lat: lat,lng: lng), Double(r.field("direct")) ?? .nan, Double(r.field("speed")) ?? 0, prev, now: now)
         }.filter { seen.insert($0.id).inserted }
-        return fresh + old.filter { !seen.contains($0.id) }.map { $0.hold(now) }
+        return fresh + retained.filter { !seen.contains($0.id) }.map { $0.hold(now) }
     }
 }
 
@@ -341,11 +348,21 @@ struct BusView: View {
                 BusDetails(ids: $selection, fleet: fleet ?? [],stop: stop)
             }
         }
+        // 即使下一次轮询仍在等待网络，超时的车辆也要从地图、站点图和详情中同时移除。
+        .task(id: fleet?.map(\.expiresAt).min()) {
+            guard let expiry = fleet?.map(\.expiresAt).min() else { return }
+            do {
+                try await Task.sleep(for: .seconds(max(0,expiry.timeIntervalSinceNow)))
+                try Task.checkCancellation()
+                let now = Date()
+                fleet = fleet?.filter { $0.expiresAt > now }
+            } catch { return }
+        }
         .task(id: "\(phase)-\(refresh)") {
             guard phase == .active else {
                 location.stop()
                 let now = Date()
-                fleet = fleet?.map { $0.hold(now) }
+                fleet = fleet?.filter { $0.expiresAt > now }.map { $0.suspendTracking(now) }
                 return
             }
             location.start()
@@ -355,7 +372,7 @@ struct BusView: View {
     }
 
     @ViewBuilder private func arrivals(_ now: Date, top: CGFloat, width: CGFloat) -> some View {
-        let visible: [Shuttle] = (fleet ?? []).filter { $0.direction == direction || $0.direction == 0 }
+        let visible: [Shuttle] = (fleet ?? []).filter { $0.expiresAt > now && ($0.direction == direction || $0.direction == 0) }
         let next = visible.filter { !$0.waiting && $0.direction == direction }.min { $0.remaining(stop) < $1.remaining(stop) }
         VStack(spacing: 16) {
             BusMap(stop: stop, vehicles: visible, direction: direction, top: top, camera: $camera,
@@ -500,7 +517,7 @@ struct BusView: View {
             } catch {
                 if Task.isCancelled { return }
                 let now = Date()
-                fleet = fleet?.map { $0.hold(now) }
+                fleet = fleet?.filter { $0.expiresAt > now }.map { $0.hold(now) }
                 failed = true
             }
             fetching = false
