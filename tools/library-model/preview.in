@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>湖南农业大学图书馆</title>
+<style>
+body{margin:0;overflow:hidden;background:transparent;color:#275941;font:14px system-ui}
+canvas{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab;outline-offset:-3px}
+canvas:active{cursor:grabbing}
+button{position:fixed;top:0;right:0;width:48px;height:48px;border:0;background:transparent;color:inherit;cursor:pointer;font-size:24px}
+p{position:absolute;inset:40% 0;text-align:center}
+.mark{transform:translate(-50%,-50%);width:clamp(15px,3vw,30px);height:clamp(15px,3vw,30px);border-radius:50%;font:12px system-ui;padding:0}#switch,button[aria-label]{z-index:2}</style>
+<canvas tabindex="0" aria-label="湖南农业大学图书馆三维模型，拖动旋转，双指缩放"></canvas>
+<button aria-label="复位" title="复位">↺</button>
+<button id="switch" style="right:auto;left:8px;width:110px;font-size:15px">示例阅览室</button>
+<script>
+const c=document.querySelector('canvas')
+const gl=c.getContext('webgl',{alpha:true,antialias:true,depth:true})
+if(!gl) document.body.innerHTML='<p>当前设备不支持三维预览</p>'
+else {
+const raw=new DataView(Uint8Array.from(atob("MESH_BASE64"),ch=>ch.charCodeAt(0)).buffer)
+let offset=8, meshes=[]
+for(let j=0;j<raw.getUint32(4,true);j++){
+  const n=raw.getUint32(offset,true)
+  offset+=4
+  meshes.push(new Float32Array(raw.buffer,offset,n*10))
+  offset+=n*40
+}
+const program=gl.createProgram()
+function shader(type,src){
+  const s=gl.createShader(type)
+  gl.shaderSource(s,src)
+  gl.compileShader(s)
+  if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s))
+  gl.attachShader(program,s)
+}
+shader(gl.VERTEX_SHADER,`
+attribute vec3 pos, normal, rgb;
+uniform vec4 angle, placement;
+uniform vec2 size;
+varying lowp vec3 color;
+void main(){
+  vec3 q=pos+placement.xyz;
+  float x=q.x*angle.x+q.z*angle.y;
+  float z=q.z*angle.x-q.x*angle.y;
+  float depth=z*angle.z+q.y*angle.w;
+  gl_Position=vec4(vec2(x,q.y*angle.z-z*angle.w)*size,-depth/placement.w,1.);
+  color=rgb*(.83+dot(normal,vec3(-.14,.16,.08)));
+}`)
+shader(gl.FRAGMENT_SHADER,`
+precision mediump float;
+varying lowp vec3 color;
+void main(){ gl_FragColor=vec4(color,1.); }`)
+gl.linkProgram(program)
+gl.useProgram(program)
+gl.enable(gl.DEPTH_TEST)
+function upload(type,data){
+  gl.bindBuffer(type,gl.createBuffer())
+  gl.bufferData(type,data,gl.STATIC_DRAW)
+}
+const buffers=meshes.map(m=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,m,gl.STATIC_DRAW);return b})
+const placement=gl.getUniformLocation(program,'placement')
+let room=false, selected=0, marks=[]
+function part(i,x,y,z){
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffers[i])
+  for(const [k,name] of ['pos','normal','rgb'].entries()){
+    const loc=gl.getAttribLocation(program,name)
+    gl.enableVertexAttribArray(loc)
+    gl.vertexAttribPointer(loc,3,gl.FLOAT,false,40,12*k)
+  }
+  gl.uniform4f(placement,x,y,z,room?20:120)
+  gl.drawArrays(gl.TRIANGLES,0,meshes[i].length/10)
+}
+const angle=gl.getUniformLocation(program,'angle'), size=gl.getUniformLocation(program,'size')
+let yaw,pitch,zoom,frame
+function draw(){
+  frame=0
+  const w=c.width,h=c.height
+  gl.viewport(0,0,w,h)
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT)
+  const extent=Math.abs(Math.sin(yaw))*65+Math.abs(Math.cos(yaw))*39
+  const fit=room?Math.min(w/12,h/11)*zoom:Math.min(w/166,h/(44+2.25*extent*Math.sin(pitch)))*zoom
+  gl.uniform2f(size,2*fit/w,2*fit/h)
+  gl.uniform4f(angle,Math.cos(yaw),Math.sin(yaw),Math.cos(pitch),Math.sin(pitch))
+  document.querySelectorAll('.mark').forEach(e=>e.remove())
+  if(!room){part(0,0,-13,0);return}
+  let id=0
+  for(let x=-4;x<=4;x++)for(let z=-3;z<=3;z++){
+    part(1,x,0,z)
+    if(z===-3){if(Math.cos(yaw)>0)part(x===0?6:x%3?5:4,x,0,z);continue}
+    if(x===0||Math.abs(x)===4||z===0){if(x===4&&z===2)part(8,x,0,z);continue}
+    part(3,x,0,z)
+    const number=++id
+    const b=document.createElement("button")
+    b.className="mark";b.textContent=number
+    b.style.left=(w/2+fit*(x*Math.cos(yaw)+z*Math.sin(yaw)))/w*100+"%"
+    b.style.top=(h/2+fit*((z*Math.cos(yaw)-x*Math.sin(yaw))*Math.sin(pitch)-.48*Math.cos(pitch)))/h*100+"%"
+    b.disabled=number%7===0
+    b.style.background=b.disabled?'#aaa':selected===number?'#2e7d32':'#b8eccb'
+    if(selected===number)b.style.color='white'
+    b.onclick=()=>{selected=number;update()}
+    document.body.appendChild(b)
+  }
+}
+function update(){
+  pitch=Math.max(.08,Math.min(1.42,pitch))
+  zoom=Math.max(.65,Math.min(2.7,zoom))
+  if(!frame)frame=requestAnimationFrame(draw)
+}
+function reset(){yaw=-.31;pitch=room?.88:.37;zoom=1;update()}
+function resize(){
+  const d=Math.min(3,devicePixelRatio)
+  c.width=Math.round(innerWidth*d)
+  c.height=Math.round(innerHeight*d)
+  update()
+}
+const pointers=new Map()
+function span(){
+  const [a,b]=pointers.values()
+  return Math.max(1,Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY))
+}
+c.onpointerdown=e=>{c.setPointerCapture(e.pointerId);pointers.set(e.pointerId,e)}
+c.onlostpointercapture=c.onpointercancel=c.onpointerup=e=>pointers.delete(e.pointerId)
+c.onpointermove=e=>{
+  const p=pointers.get(e.pointerId)
+  if(!p)return
+  if(pointers.size===1){
+    yaw+=(e.clientX-p.clientX)*Math.PI/innerWidth
+    pitch+=(e.clientY-p.clientY)*1.6/innerHeight
+    pointers.set(e.pointerId,e)
+  }else{
+    const previous=span()
+    pointers.set(e.pointerId,e)
+    zoom*=span()/previous
+  }
+  update()
+}
+c.onwheel=e=>{e.preventDefault();zoom*=Math.exp(-e.deltaY*.001);update()}
+c.onkeydown=e=>{
+  if(e.key==='ArrowLeft')yaw-=.25
+  if(e.key==='ArrowRight')yaw+=.25
+  if(e.key==='ArrowUp')pitch+=.12
+  if(e.key==='ArrowDown')pitch-=.12
+  if(e.key==='Home')reset()
+  update()
+}
+document.querySelector('#switch').onclick=e=>{room=!room;e.target.textContent=room?'返回建筑':'示例阅览室';reset()}
+document.querySelector('button').onclick=c.ondblclick=reset
+c.addEventListener('webglcontextlost',e=>e.preventDefault())
+c.addEventListener('webglcontextrestored',()=>location.reload())
+window.onresize=resize
+reset()
+resize()
+}
+</script></html>

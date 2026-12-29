@@ -182,27 +182,25 @@ final class LiquidGlassRenderer {
     let device: MTLDevice
     let pipelineState: MTLRenderPipelineState
 
-    private init() {
-        guard let device = MTLCreateSystemDefaultDevice() else {
-            fatalError("Metal not supported")
+    // 仅在首次创建时编译一次，避免构建阶段依赖可选的 Metal Toolchain。
+    private init?() {
+        guard let device = MTLCreateSystemDefaultDevice() else { return nil }
+        do {
+            let library = try device.makeLibrary(source: LiquidGlassShaders.source, options: nil)
+            guard let vertex = library.makeFunction(name: "fullscreenQuad"),
+                  let fragment = library.makeFunction(name: "liquidGlassEffect") else { return nil }
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = vertex
+            descriptor.fragmentFunction = fragment
+            descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+            self.pipelineState = try device.makeRenderPipelineState(descriptor: descriptor)
+            self.device = device
+        } catch {
+            #if DEBUG
+            print("LiquidGlassKit 着色器初始化失败：\(error)")
+            #endif
+            return nil
         }
-        self.device = device
-
-        // The shaders are part of the application target and are loaded from
-        // its default Metal library.
-        guard let library = device.makeDefaultLibrary() else {
-            fatalError("LiquidGlassKit Metal shaders are missing from the app target")
-        }
-
-        let vertexFunction = library.makeFunction(name: "fullscreenQuad")!
-        let fragmentFunction = library.makeFunction(name: "liquidGlassEffect")!
-
-        let pipelineDescriptor = MTLRenderPipelineDescriptor()
-        pipelineDescriptor.vertexFunction = vertexFunction
-        pipelineDescriptor.fragmentFunction = fragmentFunction
-        pipelineDescriptor.colorAttachments[0].pixelFormat = .bgra8Unorm  // Match MTKView
-
-        self.pipelineState = try! device.makeRenderPipelineState(descriptor: pipelineDescriptor)
     }
 }
 
@@ -234,7 +232,7 @@ final class LiquidGlassView: MTKView {
     init(_ liquidGlass: LiquidGlass) {
         self.liquidGlass = liquidGlass
 
-        super.init(frame: .zero, device: LiquidGlassRenderer.shared.device)
+        super.init(frame: .zero, device: LiquidGlassRenderer.shared?.device)
         
         if liquidGlass.shadowOverlay {
             let shadowView = ShadowView()
@@ -254,13 +252,22 @@ final class LiquidGlassView: MTKView {
     }
 
     func setupMetal() {
-        guard let device else { return }
-
-        commandQueue = device.makeCommandQueue()!
-
-        // Uniforms buffer (update per frame)
-        uniformsBuffer = device.makeBuffer(length: MemoryLayout<LiquidGlass.ShaderUniforms>.stride, options: [])!
-
+        guard let device, LiquidGlassRenderer.shared != nil,
+              let queue = device.makeCommandQueue(),
+              let buffer = device.makeBuffer(length: MemoryLayout<LiquidGlass.ShaderUniforms>.stride, options: []) else {
+            // 模拟器或设备无法建立渲染管线时，保留可读的系统材质。
+            isPaused = true
+            isOpaque = false
+            backgroundColor = .clear
+            let blur = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterialLight))
+            blur.frame = bounds
+            blur.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            blur.isUserInteractionEnabled = false
+            insertSubview(blur, at: 0)
+            return
+        }
+        commandQueue = queue
+        uniformsBuffer = buffer
         zeroCopyBridge = .init(device: device)
 
         // Make view transparent so we can see the effect
@@ -274,6 +281,7 @@ final class LiquidGlassView: MTKView {
     // MARK: - Background Capture
 
     func captureBackground() {
+        guard zeroCopyBridge != nil else { return }
         if #available(iOS 26.2, *) {
             captureRootView()
         } else {
@@ -284,6 +292,7 @@ final class LiquidGlassView: MTKView {
     /// Captures the background content via root View using (presentation) Layer render.
     /// High CPU usage.
     func captureRootView() {
+        guard zeroCopyBridge != nil else { return }
         guard let rootView = findRootView() else { return }
 
         let sizeCoefficient = liquidGlass.backgroundTextureSizeCoefficient
@@ -325,6 +334,7 @@ final class LiquidGlassView: MTKView {
     /// Captures the background content via CABackdropLayer using drawHierarchy.
     /// Noticeable rendering delay.
     func captureBackdrop() {
+        guard zeroCopyBridge != nil else { return }
         guard let superview else { return }
         
         let sizeCoefficient = liquidGlass.backgroundTextureSizeCoefficient
@@ -359,6 +369,7 @@ final class LiquidGlassView: MTKView {
     }
 
     func blurTexture() {
+        guard zeroCopyBridge != nil else { return }
         guard liquidGlass.backgroundTextureBlurRadius > 0,
               let device,
               let commandBuffer = commandQueue.makeCommandBuffer(),
@@ -422,7 +433,7 @@ final class LiquidGlassView: MTKView {
             uniforms.materialTint = tintColor.toSimdFloat4()
         }
 
-        uniformsBuffer.contents().assumingMemoryBound(to: LiquidGlass.ShaderUniforms.self).pointee = uniforms
+        uniformsBuffer?.contents().assumingMemoryBound(to: LiquidGlass.ShaderUniforms.self).pointee = uniforms
 
 //        setNeedsDisplay()
 //        draw(bounds)
@@ -436,12 +447,13 @@ final class LiquidGlassView: MTKView {
         let scale = layer.contentsScale * liquidGlass.backgroundTextureSizeCoefficient * liquidGlass.backgroundTextureScaleCoefficient
         let width = Int(bounds.width * scale)
         let height = Int(bounds.height * scale)
-        zeroCopyBridge.setupBuffer(width: width, height: height)
+        zeroCopyBridge?.setupBuffer(width: width, height: height)
 
         shadowView?.frame = bounds
     }
 
     override func draw(_ rect: CGRect) {
+        guard let renderer = LiquidGlassRenderer.shared, commandQueue != nil else { return }
         // Auto-capture background from superview if enabled
         if autoCapture {
             captureBackground()
@@ -452,7 +464,7 @@ final class LiquidGlassView: MTKView {
               let commandBuffer = commandQueue.makeCommandBuffer(),
               let encoder = commandBuffer.makeRenderCommandEncoder(descriptor: renderPassDesc) else { return }
 
-        encoder.setRenderPipelineState(LiquidGlassRenderer.shared.pipelineState)
+        encoder.setRenderPipelineState(renderer.pipelineState)
         encoder.setFragmentBuffer(uniformsBuffer, offset: 0, index: 0)
         
         if let texture = backgroundTexture {

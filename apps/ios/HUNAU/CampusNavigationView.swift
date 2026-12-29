@@ -33,7 +33,7 @@ enum CampusDestination: String, CaseIterable, Hashable, Identifiable {
         case .score: return "成绩查询"
         case .homework: return "课程作业"
         case .notices: return "学习通知"
-        case .library: return "图书馆预约"
+        case .library: return "图书馆"
         case .profile: return "更多"
         }
     }
@@ -86,7 +86,7 @@ extension CampusDestination {
         ("教务服务", [.timetable, .score, .notices, .homework]),
         ("学工服务", [.library, .leave, .survey])
     ]
-    static let available = groups.flatMap { $0.1 }.filter { $0 != .library }
+    static let available = groups.flatMap { $0.1 }
 
     static func dock(_ value: String?) -> [Self] {
         guard let value else { return [.card, .timetable] }
@@ -213,7 +213,7 @@ struct CampusNavigationView: View {
         case .repair:
             RepairView(client: client)
         case .library:
-            CampusDestinationPlaceholderView(destination: destination, account: session.account, holder: holder)
+            LibraryView(client: client)
         }
     }
 }
@@ -426,8 +426,6 @@ private struct CampusMoreView: View {
                                     .contentShape(Rectangle())
                                 }
                                 .buttonStyle(CampusPressStyle())
-                                .disabled(service == .library)
-                                .opacity(service == .library ? 0.45 : 1)
                             }
                         }
                     }

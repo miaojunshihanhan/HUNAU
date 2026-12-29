@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 
 internal enum class Destination(val route: String) {
     Notices("notices"), Homework("homework"),
-    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Repair("repair"), Leave("leave"), Survey("survey"), Bus("bus"), Score("score"), Profile("profile")
+    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Repair("repair"), Leave("leave"), Survey("survey"), Bus("bus"), Library("library"), Score("score"), Profile("profile")
 }
 
 private const val CampusGraph = "campus"
@@ -68,6 +68,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
             "消费记录" -> DockItem(Destination.Transactions, key)
             "后勤报修" -> DockItem(Destination.Repair, key)
             "假期去向问卷" -> DockItem(Destination.Survey, "问卷")
+            "图书馆" -> DockItem(Destination.Library, key)
             "校园巴士" -> DockItem(Destination.Bus, key)
             "请假申请" -> DockItem(Destination.Leave, key)
             "成绩查询" -> DockItem(Destination.Score, key)
@@ -78,7 +79,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
     } + fixedDockItem }
     val route = entry?.destination?.route
     var child by remember { mutableStateOf(false) }
-    LaunchedEffect(route) { if (route?.substringAfterLast("/") !in listOf("repair","leave","homework")) child = false }
+    LaunchedEffect(route) { if (route?.substringAfterLast("/") !in listOf("repair","leave","homework","library")) child = false }
     val showDock = !child && dockItems.any { it.destination.route == route }
     fun openFromMore(destination: Destination) {
         if (dockItems.any { it.destination == destination }) nav.selectTab(destination)
@@ -162,7 +163,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             { openFromMore(Destination.Transactions) },
                             { openFromMore(Destination.Repair) },
                             { openFromMore(Destination.Leave) },
-                            { openFromMore(Destination.Survey) }, { openFromMore(Destination.Bus) },
+                            { openFromMore(Destination.Survey) }, { openFromMore(Destination.Bus) }, { openFromMore(Destination.Library) },
                             { openFromMore(Destination.Score) },
                             { openFromMore(Destination.Notices) }, { openFromMore(Destination.Homework) }, dockKeys) { selected ->
                                 dockKeys = selected
@@ -212,6 +213,13 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                     key(account.account, session.generation) {
                         SurveyScreen(account, secondary, bottomClearance, surveyTitle, { surveyTitle = null }) { nav.popBackStack() }
                     }
+                }
+                composable(prefix + Destination.Library.route) { page ->
+                    val model = viewModel<com.campusbox.hunau.feature.library.LibraryModel> {
+                        com.campusbox.hunau.feature.library.LibraryModel(account)
+                    }
+                    SideEffect { if (nav.currentDestination?.route == page.destination.route) child = model.child }
+                    com.campusbox.hunau.feature.library.LibraryScreen(model, secondary, if (model.child) 0.dp else bottomClearance) { nav.popBackStack() }
                 }
                 composable(prefix + Destination.Bus.route) { page ->
                     BusScreen(page.lifecycle, secondary, bottomClearance) { nav.popBackStack() }

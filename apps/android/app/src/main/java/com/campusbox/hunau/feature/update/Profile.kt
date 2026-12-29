@@ -118,7 +118,7 @@ internal data class ServiceItem(val title: String, val category: String, val ico
 internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: () -> Unit,
                      openWater: () -> Unit, openTimetable: () -> Unit, openCard: () -> Unit,
                      openElectricity: () -> Unit, openRecharge: () -> Unit, openTransactions: () -> Unit,
-                     openRepair: () -> Unit, openLeave: () -> Unit, openSurvey: () -> Unit, openBus: () -> Unit, openScore: () -> Unit, openNotices: () -> Unit, openHomework: () -> Unit,
+                     openRepair: () -> Unit, openLeave: () -> Unit, openSurvey: () -> Unit, openBus: () -> Unit, openLibrary: () -> Unit, openScore: () -> Unit, openNotices: () -> Unit, openHomework: () -> Unit,
                      dockKeys: List<String>, onDockKeysChanged: (List<String>) -> Unit) {
     val handler = LocalUriHandler.current
     val feedback = LocalFeedback.current
@@ -147,7 +147,7 @@ internal fun Profile(model: Updates, clearance: Dp, holder: CardHolder, logout: 
         ServiceItem("成绩查询", "教务服务", R.drawable.ic_service_medal, true, openScore),
         ServiceItem("学习通知", "教务服务", R.drawable.ic_service_bell, true, openNotices),
         ServiceItem("课程作业", "教务服务", R.drawable.ic_service_book, true, openHomework),
-        ServiceItem("图书馆预约", "学工服务", R.drawable.ic_service_book),
+        ServiceItem("图书馆", "学工服务", R.drawable.ic_service_book, true, openLibrary),
         ServiceItem("请假申请", "学工服务", R.drawable.ic_service_leave, true, openLeave),
         ServiceItem("假期去向问卷", "学工服务", R.drawable.ic_service_survey, true, openSurvey)
     )

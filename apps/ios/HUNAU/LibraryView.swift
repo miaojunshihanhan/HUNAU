@@ -1,0 +1,613 @@
+import SwiftUI
+
+private struct BookingSummary {
+    let number:String
+    let place:String
+    let slot:LibrarySlot
+    var cancelling = false
+}
+
+private struct LibraryPrompt {
+    let title:String
+    let text:String
+    var booking:BookingSummary? = nil
+    var confirm:(() -> Void)?
+}
+
+@MainActor private final class LibraryModel: ObservableObject {
+    let api:LibraryAPI
+    @Published var tab = 0
+    @Published var date = Date()
+    @Published var hours = LibraryHours(day:"",times:[],advance:1,minimum:0,maximum:0,pauses:[])
+    @Published var stage = 0
+    @Published var full = false
+    @Published var mode = 0
+    @Published var building = ""
+    @Published var floor = ""
+    @Published var selected = ""
+    @Published var focus = ""
+    @Published var query = ""
+    @Published var slot = LibrarySlot(day:"",start:"",end:"")
+    @Published var filter = LibraryModel.defaults
+    static let defaults = Dictionary(uniqueKeysWithValues:LibraryAPI.levels.map { ($0,"") })
+    @Published var current = [LibraryItem]()
+    @Published var rooms = [LibraryItem]()
+    @Published var history:[LibraryItem]?
+    @Published var cursor = ""
+    @Published var grid:LibraryGrid?
+    @Published var room = LibraryItem()
+    @Published var keyword = ""
+    @Published var kind = "title"
+    @Published var books = [LibraryItem]()
+
+    @Published var count = 0
+    @Published var page = 0
+    @Published var busy = false
+    @Published var writing = false
+    @Published var errorText = ""
+    @Published var prompt:LibraryPrompt? = nil
+    @Published var feedback:CampusFeedback?
+    private var task:Task<Void,Never>?
+    init(_ client:ServiceClient) { api = LibraryAPI(client:client) }
+    var ready:Bool { !busy && errorText.isEmpty }
+
+    var visible:[LibraryItem] { rooms.filter { $0["firstLevelName"] == building && $0["secondLevelName"] == floor } }
+    var dates:[String] {
+        let days = min(366,max(0,Int(room["reserveBeforeDay"]) ?? hours.advance))
+        return (0...days).map { LibraryAPI.format(Date().addingTimeInterval(Double($0)*86400)) }
+    }
+    func clearRoom() {
+        if tab == 0,stage == 2,let requested { slot = requested }
+        selected = ""; focus = ""; query = ""; full = false
+        stage = 0; mode = 0; grid = nil; room = LibraryItem()
+    }
+    func close() {
+        guard !writing else { return }
+        if full { full = false; return }
+        task?.cancel()
+        busy = false
+        errorText = ""
+        if history != nil { history = nil }
+        else if stage == 2 && tab == 1 {
+            stage = 1; selected = ""; focus = ""; mode = 0; query = ""
+        } else {
+            clearRoom()
+            if tab == 1 && rooms.isEmpty { date = Date();refresh() }
+        }
+    }
+    func cancelRead() {
+        guard !writing else { return }
+        task?.cancel();busy = false;errorText = ""
+    }
+    func changeTab(_ next:Int) {
+        guard !writing,tab != next else { return }
+        task?.cancel(); busy = false; errorText = ""
+        clearRoom(); history = nil; tab = next; date = Date(); refresh()
+    }
+    private func run<T:Sendable>(_ load:@escaping @Sendable (LibraryAPI) async throws -> T,
+                                 write:Bool = false, done:@escaping (T) -> Void) {
+        guard !writing else { return }
+        task?.cancel()
+        busy = true
+        writing = write
+        errorText = ""
+        let service = api
+        task = Task {
+            do {
+                let value:T
+                if write { value = try await load(service) }
+                else { value = try await service.client.read { try await load(service) } }
+                try Task.checkCancellation()
+                busy = false
+                writing = false
+                done(value)
+            } catch {
+                guard !Task.isCancelled else { return }
+                busy = false
+                writing = false
+                errorText = (error as? LibraryFailure)?.errorDescription ??
+                    (write ? "结果待确认，请刷新核实" : error.localizedDescription)
+                if !write,tab == 0,stage == 0,["暂无匹配座位","匹配座位已失效，请重新匹配"].contains(errorText) {
+                    feedback = CampusFeedback(errorText,.failure)
+                    errorText = ""
+                }
+                if write {
+                    clearRoom()
+                    feedback = CampusFeedback(errorText,.failure)
+                }
+            }
+        }
+    }
+
+    func refresh() {
+        if history != nil { records(); return }
+        if tab == 2 { if !keyword.isEmpty { search() }; return }
+        if stage == 2 && tab == 1 { enter(); return }
+        let quick = tab == 0
+        if quick { clearRoom() }
+        if stage == 0 { rooms = [] }
+        let day = LibraryAPI.format(date)
+        run({ try await $0.index(day,quick:quick) }) { value in
+            self.current = value.0
+            self.rooms = value.1
+            self.hours = value.2
+            let list = self.rooms
+            if !list.contains(where:{ $0["firstLevelName"] == self.building }) {
+                self.building = list.first?["firstLevelName"] ?? ""
+            }
+            let floors = list.filter { $0["firstLevelName"] == self.building }.map { $0["secondLevelName"] }
+            if !floors.contains(self.floor) { self.floor = preferredFloor(floors) }
+            if quick && !list.isEmpty {
+                let previous = self.filter["firstLevelName"] ?? ""
+                let venue = list.contains { $0["firstLevelName"] == previous } ? previous : ""
+                let choices = list.filter { venue.isEmpty || $0["firstLevelName"] == venue }.map { $0["secondLevelName"] }
+                let old = self.filter["secondLevelName"] ?? ""
+                if venue != previous || (!old.isEmpty && !choices.contains(old)) {
+                    self.filter = Self.defaults
+                    self.filter["firstLevelName"] = venue
+                }
+            }
+            if self.stage == 1 && !list.contains(where:{ $0["id"] == self.room["id"] }) {
+                self.errorText = "该日期房间未开放"
+            }
+            let schedule = value.2
+            if self.slot.day != schedule.day || !schedule.starts.contains(self.slot.start) || !schedule.ends(self.slot.start).contains(self.slot.end) {
+                let start = schedule.starts.first ?? ""
+                self.slot = LibrarySlot(day:schedule.day,start:start,end:schedule.ends(start).prefix(4).last ?? "")
+            }
+        }
+    }
+    func records(_ more:Bool = false) {
+        let from = more ? cursor : "0"
+        run({ try await $0.history(from) }) { value in
+            self.history = (more ? self.history ?? [] : []) + value.0
+            self.cursor = value.1
+        }
+    }
+
+    func open(_ r:LibraryItem) {
+        let t = slot
+        run({ try await $0.grid(r["id"],t,live:false) }) {
+            self.clearRoom(); self.room = r; self.stage = 1; self.grid = $0
+            if !self.dates.contains(t.day) { self.date = Date(); self.refresh() }
+        }
+    }
+    func enter() {
+        let t = slot, id = room["id"]
+        selected = ""; focus = ""; query = ""; stage = 1
+        run({ try await $0.grid(id,t) }) {
+            self.grid = $0; self.stage = 2; self.mode = $0.valid ? 0 : 2
+        }
+    }
+    private var requested:LibrarySlot?
+    func match() {
+        let t = stage == 2 ? (requested ?? slot) : slot, scope = filter
+        requested = t
+        clearRoom()
+        run({ api -> (LibraryItem,LibrarySlot,LibraryGrid) in
+            var row = try await api.match(scope,t)
+            guard !row["roomId"].isEmpty,!row["seatNum"].isEmpty else { throw LibraryFailure("暂无匹配座位") }
+            var actual = t
+            if !row["startTime"].isEmpty { actual.start = LibraryAPI.clock(row["startTime"]) }
+            if !row["endTime"].isEmpty { actual.end = LibraryAPI.clock(row["endTime"]) }
+            let map = try await api.grid(row["roomId"],actual)
+            let matches = map.seats.filter { LibraryAPI.normal($0.number) == LibraryAPI.normal(row["seatNum"]) }
+            guard matches.count == 1,let seat = matches.first,seat.available else {
+                throw LibraryFailure("匹配座位已失效，请重新匹配")
+            }
+            row.fields["seatNum"] = seat.number
+            return (row,actual,map)
+        }) { result in
+            var row = result.0
+            // 部分匹配响应只有房间编号，按编号补齐位置。
+            if let detail = self.rooms.first(where:{ $0["id"] == row["roomId"] }) {
+                for key in LibraryAPI.levels where row[key].isEmpty { row.fields[key] = detail[key] }
+            }
+            self.room = row; self.slot = result.1; self.grid = result.2
+            self.selected = result.0["seatNum"]; self.focus = self.selected; self.stage = 2
+        }
+    }
+    func ask(_ row:LibraryItem,_ number:String,_ t:LibrarySlot,_ quick:Bool = false) {
+        let id = row[quick ? "roomId" : "id"]
+        guard !id.isEmpty,!number.isEmpty else { errorText = "座位信息不完整"; return }
+        prompt = LibraryPrompt(title:"确认预约",text:"",booking:BookingSummary(number:number,place:row.place,slot:t)) { [weak self] in
+            self?.submit("预约") { try await $0.reserve(id,number,t,quick) }
+        }
+    }
+    private func submit(_ title:String,_ perform:@escaping @Sendable (LibraryAPI) async throws -> Void) {
+        run(perform,write:true) { _ in
+            self.clearRoom()
+            self.feedback = CampusFeedback(title+"成功")
+            self.refresh()
+        }
+    }
+    func action(_ row:LibraryItem,_ key:String,_ title:String) {
+        if key == "cancel" {
+            let day = Int64(row["startTime"]).flatMap { ms -> String? in
+                guard ms > 0 else { return nil }
+                return LibraryAPI.format(Date(timeIntervalSince1970:Double(ms)/1000))
+            }
+            let slot = LibrarySlot(day:day ?? "",start:LibraryAPI.clock(row["startTime"]),end:LibraryAPI.clock(row["endTime"]))
+            let info = BookingSummary(number:row["seatNum"],place:row.place,slot:slot,cancelling:true)
+            prompt = LibraryPrompt(title:title,text:"",booking:info) { [weak self] in
+                self?.submit(title) { try await $0.action(key,row) }
+            }
+            return
+        }
+        let text = row.place+" · "+row["seatNum"]+" 号"+(key == "sign" ? "\n请在到馆后按馆方要求签到" : "")
+        prompt = LibraryPrompt(title:title,text:text) { [weak self] in
+            self?.submit(title) { try await $0.action(key,row) }
+        }
+    }
+    func reset() { close(); books = []; count = 0; page = 0 }
+    func search(_ next:Int = 1) {
+        let q = keyword.trimmingCharacters(in:.whitespacesAndNewlines), type = kind
+        guard !q.isEmpty else { return }
+        run({ try await $0.search(q,type,next) }) { result in
+            self.books = (next == 1 ? [] : self.books) + result.0
+            self.count = result.0.isEmpty ? self.books.count : result.1
+            self.page = next
+        }
+    }
+    func detail(_ book:LibraryItem) {
+        run({ try await $0.detail(book) }) { self.prompt = LibraryPrompt(title:book.title,text:$0) }
+    }
+}
+struct LibraryView: View {
+    @StateObject private var m:LibraryModel
+    @FocusState private var searchingSeat:Bool
+    @State private var endpoint = 0
+    @State private var draft:LibrarySlot?
+    @Environment(\.isPushedService) private var pushed
+    init(client:ServiceClient) { _m = StateObject(wrappedValue:LibraryModel(client)) }
+
+    var body:some View {
+        GeometryReader { geo in
+            let h = geo.size.height
+            let fraction:CGFloat = h < 420 ? 0.18 : (m.stage == 2 ? 0.59 : 0.36)
+            VStack(spacing:6) {
+                if !m.full {
+                    HStack {
+                        if m.stage > 0 || m.history != nil { Button("返回",action:m.close).disabled(m.writing) }
+                        if !pushed { Text("图书馆").font(.title2.bold()) }
+                        Spacer()
+                        if m.tab != 2 && m.history == nil { CampusIconAction(label:"预约历史",action:{m.records()},enabled:!m.busy) { Image(systemName:"clock.arrow.circlepath").font(.title3) } }
+                        CampusRefreshAction(label:"刷新",enabled:!m.busy,action:m.refresh)
+                    }
+                }
+                LibrarySeatView(map:m.grid,room:m.room.place,floor:m.tab == 1 ? m.floor : "",
+                                live:m.stage == 2,flat:m.mode == 1,selected:m.selected,focus:m.focus,full:$m.full) { n in
+                    if m.tab == 1 && !m.busy { m.selected = n }
+                }
+                .frame(height:m.full ? h : min(h*fraction,max(44,h-205)))
+                .clipShape(RoundedRectangle(cornerRadius:20,style:.continuous))
+                .campusGlass(radius:20)
+                .animation(.easeInOut(duration:0.45),value:m.stage)
+                if !m.full {
+                    if m.history == nil && m.stage != 2 {
+                        CampusRecordTabs(folders:["快速预约","座位预约","馆藏查询"],
+                            selected:Binding(get:{m.tab},set:m.changeTab),enabled:!m.writing)
+                    }
+                    progress
+                    ScrollView {
+                        LazyVStack(alignment:.leading,spacing:12) {
+                            if let history = m.history {
+                                Text("预约历史").font(.headline)
+                                records(history,false)
+                                if history.isEmpty && m.ready { empty("暂无预约") }
+                                if !m.cursor.isEmpty { CampusGlassButton(label:"加载更多",action:{m.records(true)},enabled:!m.busy) }
+                            } else if m.tab == 2 { catalog }
+                            else {
+                                if m.stage == 0 { records(m.current,true) }
+                                if m.stage == 2 { selection }
+                                else if m.tab == 1 && m.stage == 0 { rooms }
+                                else { times }
+                            }
+                        }
+                    }.id("\(m.tab)-\(m.stage)-\(m.history != nil)").scrollDismissesKeyboard(.interactively)
+                    .safeAreaInset(edge:.bottom,spacing:0) {
+                        if m.stage == 2 && m.history == nil {
+                            CampusActionButton(label:m.selected.isEmpty ? "请选择座位" : "确认预约 · "+m.selected+" 号",action:{
+                                m.ask(m.room,m.selected,m.slot,m.tab == 0)
+                            },enabled:m.ready && !m.selected.isEmpty)
+                            .padding(.vertical,8)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal,16)
+        .hunauBackground()
+        .toolbarBackground(.hidden,for:.navigationBar)
+        .navigationTitle("图书馆")
+        .navigationBarBackButtonHidden(m.stage > 0 || m.history != nil || m.full || m.writing)
+        .onAppear { if m.slot.day.isEmpty && !m.busy { m.refresh() } }
+        .overlay { modal }
+        .campusFeedback($m.feedback,alignment:.top)
+    }
+    @ViewBuilder private var rooms:some View {
+        let buildings = Set(m.rooms.map { $0["firstLevelName"] }).sorted()
+        let floors = Set(m.rooms.filter { $0["firstLevelName"] == m.building }.map { $0["secondLevelName"] }).sorted { floorNumber($0) < floorNumber($1) }
+        if buildings.count > 1 {
+            FilterOptions(title:"馆舍",keys:buildings,labels:[:],selection:Binding(get:{m.building},set:{ name in
+                m.cancelRead();m.building = name
+                m.floor = preferredFloor(m.rooms.filter { $0["firstLevelName"] == name }.map { $0["secondLevelName"] })
+            }))
+        }
+        if !floors.isEmpty { FilterOptions(title:"楼层",keys:floors,labels:["":"全部"],selection:Binding(get:{m.floor},set:{m.cancelRead();m.floor = $0})) }
+        let list = m.visible
+        ForEach(list.indices,id:\.self) { i in
+            let r = list[i]
+            Button { m.open(r) } label:{
+                HStack {
+                    VStack(alignment:.leading,spacing:8) {
+                        Text(r["thirdLevelName"]).font(.headline)
+                        Text([r["firstLevelName"],r["secondLevelName"],r["statusName"],r["openTime"]].filter { !$0.isEmpty }.joined(separator:" · ")).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if !r["capacity"].isEmpty { Text(r["capacity"]+" 座") }
+                    Image(systemName:"chevron.right")
+                }.padding().campusGlass()
+            }.buttonStyle(.plain).disabled(m.writing)
+        }
+        if list.isEmpty && m.ready { empty("暂无阅览室") }
+    }
+    private func dateLabel(_ key:String) -> String {
+        guard let d = ISO8601DateFormatter().date(from:key+"T00:00:00+08:00") else { return "—" }
+        var calendar = Calendar(identifier:.gregorian)
+        calendar.timeZone = LibraryAPI.zone
+        let day = calendar.component(.weekday,from:d)
+        let title = calendar.isDateInToday(d) ? "今天" : calendar.isDateInTomorrow(d) ? "明天" : "周"+String(Array("日一二三四五六")[day-1])
+        return title+" "+LibraryAPI.format(d,"M月d日")
+    }
+    @ViewBuilder private var times:some View {
+        if m.tab == 1 { Text(m.room.place).font(.headline) }
+        VStack(alignment:.leading,spacing:10) {
+            Text(m.tab == 0 ? "预约日期 · "+dateLabel(m.slot.day) : "预约日期").font(.headline)
+            if m.tab == 1 {
+                ScrollView(.horizontal,showsIndicators:false) {
+                    HStack(spacing:8) {
+                        ForEach(m.dates,id:\.self) { d in
+                            let active = d == LibraryAPI.format(m.date)
+                            Button(dateLabel(d)) {
+                                if !active,let date = ISO8601DateFormatter().date(from:d+"T00:00:00+08:00") {
+                                    m.date = date; m.refresh()
+                                }
+                            }.buttonStyle(.plain).padding(.horizontal,12).frame(minHeight:44)
+                            .foregroundStyle(active ? Color.white : HUNAUColors.primary)
+                            .background(active ? HUNAUColors.action : Color.primary.opacity(0.05),in:Capsule())
+                            .accessibilityAddTraits(active ? .isSelected : [])
+                        }
+                    }
+                }
+            }
+            if !m.hours.starts.isEmpty && (m.tab == 0 || m.slot.day == LibraryAPI.format(m.date)) {
+                HStack {
+                    CampusGlassButton(label:"开始\n"+m.slot.start,action:{endpoint = 0;draft = m.slot},enabled:m.ready)
+                    Text("至")
+                    CampusGlassButton(label:"结束\n"+m.slot.end,action:{endpoint = 1;draft = m.slot},enabled:m.ready)
+                }.multilineTextAlignment(.center)
+                Text("共 "+m.slot.durationLabel).font(.subheadline).foregroundStyle(HUNAUColors.action)
+            } else if m.ready { Text("暂无时段") }
+        }.padding(14).frame(maxWidth:.infinity,alignment:.leading).campusGlass()
+        if m.tab == 0 {
+            ForEach(0..<3,id:\.self) { i in
+                let key = LibraryAPI.levels[i]
+                let options = m.rooms.filter { r in
+                    LibraryAPI.levels.prefix(i).allSatisfy { (m.filter[$0] ?? "").isEmpty || m.filter[$0] == r[$0] }
+                }.map { $0[key] }.filter { !$0.isEmpty }
+                FilterOptions(title:["馆舍","楼层","阅览室"][i],keys:[""]+Set(options).sorted { i == 1 ? floorNumber($0) < floorNumber($1) : $0 < $1 },labels:["":"不限"],
+                    selection:Binding(get:{m.filter[key] ?? ""},set:{ v in
+                        if !m.rooms.isEmpty { m.cancelRead() }
+                        m.filter[key] = v
+                        for next in LibraryAPI.levels.dropFirst(i+1) { m.filter[next] = "" }
+                    }))
+            }
+        }
+        CampusActionButton(label:m.tab == 0 ? "快速匹配" : "进入选座",action:{
+            if m.tab == 0 { m.match() } else { m.enter() }
+        },enabled:m.ready && m.hours.starts.contains(m.slot.start) && m.hours.ends(m.slot.start).contains(m.slot.end))
+    }
+    private var quickResult:some View {
+        VStack(alignment:.leading,spacing:8) {
+            HStack(spacing:10) {
+                VStack(alignment:.leading,spacing:2) {
+                    Text("待确认").font(.caption).foregroundStyle(HUNAUColors.onSurfaceVariant)
+                    Text(m.selected+" 号").font(.title2.bold()).foregroundStyle(HUNAUColors.action)
+                }
+                Spacer(minLength:0)
+                Button(action:m.match) {
+                    HStack(spacing:6) {
+                        Image(systemName:"arrow.clockwise")
+                        Text("重新匹配")
+                    }.font(.subheadline.weight(.medium)).foregroundStyle(HUNAUColors.primary)
+                        .padding(.horizontal,14).frame(minHeight:48).campusGlass(radius:16)
+                }.buttonStyle(CampusPressStyle(radius:16)).disabled(m.busy)
+            }
+            Text(m.room.place.isEmpty ? "阅览室信息暂缺" : m.room.place).font(.headline)
+            Divider()
+            ViewThatFits(in:.horizontal) {
+                HStack(spacing:12) { matchedTime }.fixedSize(horizontal:true,vertical:false)
+                VStack(alignment:.leading,spacing:4) { matchedTime }
+            }
+            Text(dateLabel(m.slot.day)).font(.subheadline).foregroundStyle(HUNAUColors.onSurfaceVariant)
+        }.padding(16).frame(maxWidth:.infinity,alignment:.leading).campusGlass()
+    }
+    @ViewBuilder private var matchedTime:some View {
+        Text(m.slot.start+" – "+m.slot.end).font(.headline.monospacedDigit())
+        Text("共 "+m.slot.durationLabel).font(.subheadline).foregroundStyle(HUNAUColors.onSurfaceVariant)
+    }
+    @ViewBuilder private var selection:some View {
+        if m.tab == 0 {
+            quickResult
+        } else if let grid = m.grid {
+            Text(m.room.place+" · "+m.slot.display).font(.subheadline)
+            Text("空闲 \(grid.seats.filter(\.available).count)　× 已占用　– 不可用")
+            if grid.valid { CampusRecordTabs(folders:["立体","平面","列表"],selected:$m.mode) }
+            let query = m.query.trimmingCharacters(in:.whitespacesAndNewlines)
+            let matches = grid.seats.filter { query.isEmpty || $0.number.contains(query) }
+            let hit = matches.first { $0.number == query } ?? (matches.count == 1 ? matches.first : nil)
+            let canLocate = grid.valid && hit != nil && !query.isEmpty
+            let locate: () -> Void = {
+                guard canLocate,let hit else { return }
+                searchingSeat = false
+                m.focus = hit.number
+                if m.mode == 2 { m.mode = 0 }
+            }
+            HStack(alignment:.center,spacing:10) {
+                CampusTextField(text:$m.query,label:"寻找座位号")
+                    .fixedSize(horizontal:false,vertical:true).focused($searchingSeat)
+                    .submitLabel(.search).onSubmit(locate)
+                CampusIconAction(label:"查找座位",action:locate,enabled:canLocate) {
+                    Image(systemName:"magnifyingglass").font(.system(size:20,weight:.medium))
+                }.padding(4).campusGlass(radius:28)
+            }
+            if matches.isEmpty { empty("暂无座位") }
+            if m.mode == 2 {
+                ForEach(matches.indices,id:\.self) { i in
+                    let c = matches[i]
+                    CampusGlassButton(label:c.number+" 号 · "+(c.available ? "可预约" : c.label),action:{
+                        m.selected = c.number; m.focus = c.number
+                    },enabled:c.available,checked:c.number == m.selected)
+                }
+            }
+        }
+    }
+    @ViewBuilder private var progress:some View {
+        if m.busy { ProgressView() }
+        if !m.errorText.isEmpty {
+            HStack { Text(m.errorText).foregroundStyle(.red); Button("刷新",action:m.refresh) }
+        }
+    }
+    private func bookingDetails(_ info:BookingSummary) -> some View {
+        let t = info.slot
+        return VStack(alignment:.leading,spacing:8) {
+            Text(info.number.isEmpty ? "座号暂缺" : info.number+" 号")
+                .font(.title.bold()).foregroundStyle(info.cancelling ? HUNAUColors.onSurface : HUNAUColors.action)
+            Text(info.place.isEmpty ? "阅览室信息暂缺" : info.place).font(.headline)
+            Divider().padding(.vertical,4)
+            Text("预约日期").font(.caption).foregroundStyle(HUNAUColors.onSurfaceVariant)
+            Text(t.day.isEmpty ? "日期暂缺" : t.day).font(.body.monospacedDigit())
+            Text("预约时段").font(.caption).foregroundStyle(HUNAUColors.onSurfaceVariant)
+            let range = (t.start.isEmpty ? "—" : t.start)+" – "+(t.end.isEmpty ? "—" : t.end)
+            let duration = !t.start.isEmpty && t.end > t.start ? "共 "+t.durationLabel : ""
+            ViewThatFits(in:.horizontal) {
+                HStack(spacing:12) {
+                    Text(range).font(.headline.monospacedDigit())
+                    Text(duration).font(.subheadline).foregroundStyle(HUNAUColors.onSurfaceVariant)
+                }.fixedSize(horizontal:true,vertical:false)
+                VStack(alignment:.leading) {
+                    Text(range).font(.headline.monospacedDigit())
+                    Text(duration).font(.subheadline).foregroundStyle(HUNAUColors.onSurfaceVariant)
+                }
+            }
+            if info.cancelling {
+                Text("取消后将释放该座位，重新预约时可能已被占用。")
+                    .font(.subheadline).foregroundStyle(HUNAUColors.onSurfaceVariant).padding(.top,6)
+            }
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+    @ViewBuilder private var modal:some View {
+        if let p = m.prompt {
+            ZStack {
+                Color.black.opacity(0.18).ignoresSafeArea().onTapGesture { m.prompt = nil }
+                CampusDialogCard {
+                    VStack(spacing:16) {
+                        Text(p.title).font(.headline)
+                        if let info = p.booking {
+                            ViewThatFits(in:.vertical) {
+                                bookingDetails(info).fixedSize(horizontal:false,vertical:true)
+                                ScrollView { bookingDetails(info) }
+                            }
+                            HStack(spacing:16) {
+                                Button(info.cancelling ? "保留预约" : "返回修改") { m.prompt = nil }
+                                Spacer(minLength:0)
+                                Button(info.cancelling ? "确认取消" : "确认预约",role:info.cancelling ? .destructive : nil) {
+                                    m.prompt = nil; p.confirm?()
+                                }.font(.headline).tint(info.cancelling ? Color.red : HUNAUColors.action)
+                            }.frame(minHeight:44)
+                        } else {
+                        ScrollView { Text(p.text).frame(maxWidth:.infinity,alignment:.leading).textSelection(.enabled) }
+                            .frame(maxHeight:340)
+                        HStack {
+                            if p.confirm != nil { Button("取消") { m.prompt = nil } }
+                            Spacer()
+                            Button(p.confirm == nil ? "关闭" : p.title) { m.prompt = nil; p.confirm?() }
+                        }
+                        }
+                    }
+                }.padding()
+            }
+        } else if let value = draft {
+            ZStack {
+                Color.black.opacity(0.18).ignoresSafeArea().onTapGesture { draft = nil }
+                CampusDialogCard {
+                    VStack {
+                        Text("预约时段").font(.headline)
+                        Text(dateLabel(value.day)+" · 共 "+value.durationLabel).font(.subheadline)
+                        CampusRecordTabs(folders:["开始 "+value.start,"结束 "+value.end],selected:$endpoint)
+                        ScrollView {
+                            if endpoint == 0 {
+                                FilterOptions(title:"开始时间",keys:m.hours.starts,labels:[:],selection:Binding(
+                                    get:{value.start},set:{ start in
+                                        draft?.start = start
+                                        let valid = m.hours.ends(start)
+                                        if !valid.contains(value.end) { draft?.end = valid.first ?? "" }
+                                        endpoint = 1
+                                    }))
+                            } else {
+                                FilterOptions(title:"结束时间",keys:m.hours.ends(value.start),labels:[:],
+                                              selection:Binding(get:{value.end},set:{draft?.end = $0}))
+                            }
+                        }.id(endpoint).frame(maxHeight:260)
+                        HStack {
+                            Button("取消") { draft = nil }; Spacer()
+                            Button("确定") { m.slot = value; draft = nil }
+                        }
+                    }
+                }.padding()
+            }
+        }
+    }
+    private func records(_ rows:[LibraryItem],_ active:Bool) -> some View {
+        ForEach(rows.indices,id:\.self) { i in
+            let r = rows[i]
+            let status = r["status"]
+            let labels = ["0":"待签到","1":"使用中","2":"已退座","3":"暂离","5":"弹性签到","7":"已结束"]
+            let date = Date(timeIntervalSince1970:(Double(r["startTime"]) ?? 0)/1000)
+            VStack(alignment:.leading,spacing:10) {
+                Text(r.place).font(.headline)
+                Text("座位 "+r["seatNum"]+" · "+(labels[status] ?? "其他")).foregroundStyle(HUNAUColors.primary)
+                Text(LibraryAPI.format(date,"yyyy-MM-dd  HH:mm")+"–"+LibraryAPI.clock(r["endTime"]))
+                if active {
+                    HStack {
+                        if status == "0" { Button("取消预约") { m.action(r,"cancel","取消预约") } }
+                        if ["0","5"].contains(status) { Button("签到") { m.action(r,"sign","签到") } }
+                        if ["1","3","5"].contains(status) { Button("退座") { m.action(r,"signback","退座") } }
+                    }.disabled(!m.ready).buttonStyle(.bordered)
+                }
+            }.frame(maxWidth:.infinity,alignment:.leading).padding().campusGlass()
+        }
+    }
+    private func empty(_ text:String) -> some View {
+        Color.clear.frame(height:180).recordEmpty(true,"books.vertical",text)
+    }
+    @ViewBuilder private var catalog:some View {
+        CampusTextField(text:$m.keyword,label:"检索馆藏").onChange(of:m.keyword) { _ in m.reset() }
+        FilterOptions(title:"检索字段",keys:["title","author","isbn"],labels:["title":"书名","author":"作者","isbn":"ISBN"],
+                      selection:$m.kind).onChange(of:m.kind) { _ in m.reset() }
+        CampusActionButton(label:"查询",action:{ m.search() },enabled:!m.busy && !m.keyword.isEmpty)
+        if m.count > 0 { Text("共 \(m.count) 条结果") }
+        ForEach(m.books.indices,id:\.self) { i in
+            let v = m.books[i]
+            Button { m.detail(v) } label: {
+                VStack(alignment:.leading,spacing:10) {
+                    Text(v.title).font(.headline)
+                    Text(v.info).foregroundStyle(.secondary)
+                }.frame(maxWidth:.infinity,alignment:.leading).padding().campusGlass()
+            }.buttonStyle(.plain).disabled(m.busy)
+        }
+        if m.books.count < m.count { CampusGlassButton(label:"加载更多",action:{m.search(m.page+1)},enabled:!m.busy) }
+        if m.ready && m.page > 0 && m.books.isEmpty { empty("暂无馆藏") }
+    }
+}

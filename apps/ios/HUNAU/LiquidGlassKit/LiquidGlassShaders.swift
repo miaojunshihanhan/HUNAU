@@ -1,3 +1,46 @@
+// 顶点和片元代码共用同一份接口，由系统 Metal 驱动在首次使用时编译。
+enum LiquidGlassShaders {
+    static let source = #"""
+//
+//  LiquidGlassVertex.metal
+//  LiquidGlass
+//
+//  Created by Alexey Demin on 2025-12-06.
+//
+
+#include <metal_stdlib>
+using namespace metal;
+
+// Vertex output: Passed to fragment.
+struct VertexOutput {
+    float4 position [[position]];      // Clipped NDC
+    half2 uv;                          // Interpolated UVs
+};
+
+// Vertex shader: Hardcoded fullscreen quad.
+vertex VertexOutput fullscreenQuad(uint vertexID [[vertex_id]]) {
+    VertexOutput output;
+
+    // Unpacked quad: 0=BL, 1=BR, 2=TL, 3=TR (triangle strip order)
+    float2 positions[4] = {
+        float2(-1.0f, -1.0f),  // Bottom-left
+        float2( 1.0f, -1.0f),  // Bottom-right
+        float2(-1.0f,  1.0f),  // Top-left
+        float2( 1.0f,  1.0f)   // Top-right
+    };
+
+    float2 uvs[4] = {
+        float2(0.0f, 0.0f),
+        float2(1.0f, 0.0f),
+        float2(0.0f, 1.0f),
+        float2(1.0f, 1.0f)
+    };
+
+    output.position = float4(positions[vertexID], 0.0f, 1.0f);
+    output.uv = half2(uvs[vertexID]);
+    return output;
+}
+
 //
 //  LiquidGlassFragment.metal
 //  LiquidGlass
@@ -5,9 +48,7 @@
 //  Created by Alexey Demin on 2025-12-05.
 //
 
-#include <metal_stdlib>
-#include <simd/simd.h>
-using namespace metal;
+
 
 #define PI M_PI_F
 
@@ -16,11 +57,7 @@ constant float refractiveIndexRed = 1.0f - 0.02f;   // Red channel (slightly low
 constant float refractiveIndexGreen = 1.0f;         // Green channel (neutral)
 constant float refractiveIndexBlue = 1.0f + 0.02f;  // Blue channel (slightly higher for dispersion)
 
-// Vertex output: Position (NDC) and UVs [0,1]
-struct VertexOutput {
-    float4 position [[position]];
-    half2 uv;
-};
+
 
 // Maximum number of rectangles (must match Swift side)
 constant int maxRectangles = 16;
@@ -51,7 +88,7 @@ struct ShaderUniforms {
 };
 
 // Constant linear sampler for texture lookups (bilinear filtering, no wrap)
-constant sampler textureSampler(
+constexpr sampler textureSampler(
     filter::linear,
     mag_filter::linear,
     min_filter::linear,
@@ -534,7 +571,9 @@ fragment half4 liquidGlassEffect(VertexOutput input [[stage_in]],
     }
 
     // Boundary anti-aliasing (smoothstep blend)
-    outputColor = mix(outputColor, half4(0), smoothstep(-0.01f, 0.005f, shapeDistance));
+    outputColor = mix(outputColor, half4(0), half(smoothstep(-0.01f, 0.005f, shapeDistance)));
 
     return outputColor;
+}
+"""#
 }
