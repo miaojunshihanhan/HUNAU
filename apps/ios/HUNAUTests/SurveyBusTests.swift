@@ -56,13 +56,15 @@ import Testing
             let d = Double(direction)*loopLength*0.65
             let target = alongLoop(first.pos+d)
             let travel = try #require(Shuttle.project(1,target,.nan,0,first.hold(now)))
-            #expect(abs(travel.motion.at(now)-travel.pos) < 0.001)
-            #expect(!travel.motion.active(now))
+            #expect(abs(travel.motion.at(travel.moved)-first.pos) < 0.001)
+            #expect(abs(travel.motion.at(travel.moved.addingTimeInterval(2))-travel.pos) < 0.001)
+            #expect(!travel.motion.active(travel.moved.addingTimeInterval(2)))
         }
         let moving = try #require(Shuttle.project(1,alongLoop(first.pos+40),180,8,first))
         let paused = moving.suspendTracking(now.addingTimeInterval(2)).hold(now.addingTimeInterval(3))
         let aligned = try #require(Shuttle.project(1,alongLoop(moving.pos+10),0,8,paused))
-        #expect(aligned.motion.start == aligned.pos && !aligned.syncOnFix)
+        #expect(abs(aligned.motion.start-paused.motion.start) < 0.001 && !aligned.syncOnFix)
+        #expect(abs(aligned.motion.at(aligned.moved.addingTimeInterval(2))-aligned.pos) < 0.001)
         let next = try #require(Shuttle.project(1,alongLoop(aligned.pos+12),0,8,aligned))
         #expect(next.motion.active(next.moved))
         let held = moving.hold(now.addingTimeInterval(2))
@@ -70,13 +72,21 @@ import Testing
         #expect(!resumed.waiting && resumed.direction == 1)
         let motion = resumed.motion
         #expect(abs(motion.start-held.motion.start) < 0.001)
-        var speed = 0.0
-        for step in 0...800 {
-            let v = motion.velocity(motion.time.addingTimeInterval(Double(step)/20))
-            #expect((0...7.5).contains(v) && abs(v-speed) <= 0.10001)
-            speed = v
+        #expect(motion.velocity(motion.time) == 0)
+        #expect(abs(motion.at(motion.time.addingTimeInterval(2))-resumed.pos) < 0.001)
+        let repeated = try #require(Shuttle.project(1,resumed.point,0,8,resumed,now: motion.time.addingTimeInterval(0.5)))
+        #expect(repeated.motion.time == motion.time)
+        let middle = motion.time.addingTimeInterval(1)
+        #expect(motion.velocity(middle) > 7.5)
+        for offset in [20.0,-20.0,3.0] {
+            let target = motion.at(middle)+offset
+            let update = motion.to(target,middle)
+            #expect(abs(update.velocity(middle)-motion.velocity(middle)) < 0.001)
+            #expect(abs(update.at(middle)-motion.at(middle)) < 0.001)
+            #expect(abs(update.duration-(offset == 3 ? 0.4 : 1.0)) < 0.001)
+            #expect(abs(update.at(middle.addingTimeInterval(1))-target) < 0.001)
+            #expect(abs(update.velocity(middle.addingTimeInterval(1))) < 0.001)
         }
-        #expect(abs(motion.at(motion.time.addingTimeInterval(40))-resumed.pos) < 0.001)
         #expect(labelStops(9,1).count < labelStops(9,1.5).count)
         #expect(Set(labelStops(9,4)) == Set(busStops.keys))
     }
@@ -93,7 +103,10 @@ import Testing
         #expect(!changed.active(middle.addingTimeInterval(changed.duration+1)))
         #expect(abs(BusMotion(start: 10).to(loopLength-10,now).delta+20) < 0.001)
         #expect(BusMotion(start: 0).to(1.49,now).delta == 0)
-        #expect(BusMotion(start: 0).to(121,now).at(now) == 121)
+        let fast = BusMotion(start: 0).to(121,now)
+        #expect(fast.at(now) == 0)
+        #expect(abs(fast.at(now.addingTimeInterval(1))-60.5) < 0.001)
+        #expect(abs(fast.at(now.addingTimeInterval(2))-121) < 0.001)
         #expect(abs(changed.velocity(middle)-motion.velocity(middle)) < 0.0001)
         #expect(abs(cos(busAngle(0,1)-busAngle(0,-1))+1) < 0.0001)
         let unknown = Shuttle.project(3,busLoop[0],.nan,0,nil)

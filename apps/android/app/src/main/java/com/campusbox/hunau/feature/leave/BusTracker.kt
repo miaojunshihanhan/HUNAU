@@ -54,7 +54,7 @@ internal fun alongLoop(meters:Double):BusPoint {
 
 // 绘制和点击使用同一条里程曲线。预测仍用最新定位，不能跟着动画滞后。
 internal data class BusMotion(val start:Double, val delta:Double=0.0, val time:Long=0,
-                              private val initial:Double=0.0) {
+                              private val initial:Double=0.0,private val catchingUp:Boolean=false) {
     // 先按制动距离选择加速方向，再匀速、减速。重定位时沿用当前速度，长距离也不瞬移。
     private val acceleration=2.0
     private val axis=if(delta<initial*abs(initial)/(2*acceleration)) -1.0 else 1.0
@@ -63,10 +63,14 @@ internal data class BusMotion(val start:Double, val delta:Double=0.0, val time:L
     private val ramp=(peak-u)/acceleration
     private val endRamp=(peak*peak-u*u)/(2*acceleration)
     private val cruise=if(peak==0.0) 0.0 else max(0.0,(axis*delta-endRamp-peak*peak/(2*acceleration))/peak)
-    val duration=ramp+cruise+peak/acceleration
+    val duration=if(catchingUp) (abs(delta)/20).coerceIn(0.4,2.0) else ramp+cruise+peak/acceleration
     fun active(now:Long)=duration>0 && (now-time)/1000.0<duration
     fun velocity(now:Long):Double {
         val t=max(0.0,(now-time)/1000.0)
+        if(catchingUp) {
+            val s=min(1.0,t/duration)
+            return (1-s)*(6*s*delta/duration+initial*(1-3*s))
+        }
         return axis*minOf(u+acceleration*t,peak,acceleration*max(0.0,duration-t))
     }
     fun at(now:Long):Double {
@@ -74,17 +78,25 @@ internal data class BusMotion(val start:Double, val delta:Double=0.0, val time:L
         val left=duration-t
         return ahead(start+when {
             left<=0 -> delta
+            // 三次 Hermite 曲线继承换目标瞬间的速度，到达时速度为零。
+            catchingUp -> {
+                val s=t/duration
+                delta*s*s*(3-2*s)+initial*t*(1-s)*(1-s)
+            }
             t<ramp -> axis*t*(u+acceleration*t/2)
             t<ramp+cruise -> axis*(endRamp+peak*(t-ramp))
             else -> delta-axis*acceleration*left*left/2
         })
     }
-    fun to(target:Double,now:Long):BusMotion {
+    fun to(target:Double,now:Long,recovering:Boolean=false):BusMotion {
         val current=at(now)
         val gap=ahead(target-current+loopLength/2)-loopLength/2
-        // 以画面所在里程为准，跨环线起点取短弧。落后超过 60 米时直接校准。
-        if(abs(gap)>60.0) return BusMotion(target)
         val speed=velocity(now)
+        // 追赶途中即使新目标很近，也不能突然切回常规限速。
+        if(recovering || abs(gap)>60 || (catchingUp && active(now))) {
+            if(gap==0.0 && speed==0.0) return BusMotion(current)
+            return BusMotion(current,gap,now,speed,catchingUp=true)
+        }
         return if(abs(gap)<1.5 && speed==0.0) BusMotion(current) else BusMotion(current,gap,now,speed)
     }
 }
@@ -182,9 +194,9 @@ internal fun project(id:Int,p:BusPoint,heading:Double,speed:Double,previous:Shut
             }
         }
         val motion=when {
-            previous==null || previous.syncOnFix -> BusMotion(pos)
+            previous==null -> BusMotion(pos)
             previous.position==pos && !previous.parked && !previous.waiting -> previous.motion
-            else -> previous.motion.to(pos,now)
+            else -> previous.motion.to(pos,now,previous.waiting || previous.syncOnFix)
         }
         match=Shuttle(id,p,pos,direction,now,motion)
     }

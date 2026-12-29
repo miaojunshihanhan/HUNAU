@@ -70,7 +70,10 @@ class SurveyBusTest {
         assertFalse(changed.active(12000))
         assertEquals(-20.0,BusMotion(10.0).to(loopLength-10,0).delta,0.001)
         assertEquals(0.0,BusMotion(0.0).to(1.49,0).delta,0.0)
-        assertEquals(121.0,BusMotion(0.0).to(121.0,0).at(0),0.0)
+        val fast=BusMotion(0.0).to(121.0,0)
+        assertEquals(0.0,fast.at(0),1e-6)
+        assertEquals(60.5,fast.at(1000),1e-6)
+        assertEquals(121.0,fast.at(2000),1e-6)
         assertTrue(BusMotion(0.0).to(60.0,0).active(0))
     }
 
@@ -81,14 +84,16 @@ class SurveyBusTest {
             val frozen=start.copy(direction=direction).hold(5000)
             val target=alongLoop(start.position+direction*loopLength*.65)
             val travel=project(1,target,Double.NaN,0.0,frozen,15000)!!
-            assertEquals(travel.position,travel.motion.at(15000),.001)
-            assertFalse(travel.motion.active(15000))
+            assertEquals(frozen.motion.start,travel.motion.at(15000),.001)
+            assertEquals(travel.position,travel.motion.at(17000),.001)
+            assertFalse(travel.motion.active(17000))
         }
         val paused=bus.suspendTracking(5000).hold(7000)
         assertFalse(paused.expired(62999))
         assertTrue(paused.expired(63000))
         val aligned=project(1,alongLoop(bus.position+10),0.0,8.0,paused,9000)!!
-        assertEquals(aligned.position,aligned.motion.at(9000),1e-6)
+        assertEquals(paused.motion.start,aligned.motion.at(9000),1e-6)
+        assertEquals(aligned.position,aligned.motion.at(11000),1e-6)
         assertFalse(aligned.syncOnFix)
         assertTrue(project(1,alongLoop(aligned.position+12),0.0,8.0,aligned,12000)!!.motion.active(12000))
         val held=bus.hold(5000)
@@ -97,22 +102,22 @@ class SurveyBusTest {
         val resumed=project(1,alongLoop(bus.position+10),0.0,8.0,held,15000)!!
         assertFalse(resumed.waiting)
         assertEquals(1,resumed.direction)
-        var motion=resumed.motion
+        val motion=resumed.motion
         assertEquals(held.motion.start,motion.at(15000),1e-6)
-        var speed=0.0
-        for(t in 15000L..65000L step 50) {
-            if(t==18000L || t==24000L) {
-                val update=motion.to(resumed.position+if(t==18000L) 10 else 30,t)
-                assertEquals(motion.velocity(t),update.velocity(t),1e-6)
-                assertEquals(motion.at(t),update.at(t),1e-6)
-                motion=update
-            }
-            val v=motion.velocity(t)
-            assertTrue(v in 0.0..7.5)
-            assertTrue(kotlin.math.abs(v-speed)<=0.100001)
-            speed=v
+        assertEquals(0.0,motion.velocity(15000),1e-6)
+        assertEquals(resumed.position,motion.at(17000),1e-6)
+        val repeated=project(1,resumed.point,0.0,8.0,resumed,15500)!!
+        assertSame(motion,repeated.motion)
+        assertTrue(motion.velocity(16000)>7.5)
+        for(offset in listOf(20.0,-20.0,3.0)) {
+            val target=motion.at(16000)+offset
+            val update=motion.to(target,16000)
+            assertEquals(motion.velocity(16000),update.velocity(16000),1e-6)
+            assertEquals(motion.at(16000),update.at(16000),1e-6)
+            assertEquals(if(offset==3.0) 0.4 else 1.0,update.duration,1e-6)
+            assertEquals(target,update.at(17000),1e-6)
+            assertEquals(0.0,update.velocity(17000),1e-6)
         }
-        assertEquals(resumed.position+30,motion.at(65000),1e-6)
     }
 
     @Test fun labelsExpandWithZoom() {
@@ -133,7 +138,8 @@ class SurveyBusTest {
         val resumed=project(3,alongLoop(moving.position+18),Double.NaN,0.0,parked,8000)!!
         assertFalse(resumed.parked)
         // 停车时画面还没到上次上报位置，实际偏差已超过 60 米。
-        assertEquals(resumed.position,resumed.motion.at(8000),1e-6)
+        assertEquals(parked.motion.start,resumed.motion.at(8000),1e-6)
+        assertEquals(resumed.position,resumed.motion.at(10000),1e-6)
         val close=project(3,alongLoop(moving.position+5),Double.NaN,0.0,parked,8000)!!
         assertTrue(close.motion.active(8000))
         assertEquals(-1.0,kotlin.math.cos(busAngle(0.0,1)-busAngle(0.0,-1)),1e-6)

@@ -70,8 +70,12 @@ struct BusMotion {
     private let acceleration = 2.0
     private let axis, u, peak, ramp, endRamp, cruise: Double
 
-    // 按制动距离选择加速方向，重定位时继承速度。长距离追赶也限制最高速度。
-    init(start: Double, delta: Double = 0, time: Date = .distantPast, initial: Double = 0) {
+    private let catchingUp: Bool
+    private let initial: Double
+
+    init(start: Double, delta: Double = 0, time: Date = .distantPast, initial: Double = 0, catchingUp: Bool = false) {
+        self.initial = initial
+        self.catchingUp = catchingUp
         self.start = start
         self.delta = delta
         self.time = time
@@ -81,26 +85,38 @@ struct BusMotion {
         ramp = (peak-u)/acceleration
         endRamp = (peak*peak-u*u)/(2*acceleration)
         cruise = peak == 0 ? 0 : max(0,(axis*delta-endRamp-peak*peak/(2*acceleration))/peak)
-        duration = ramp+cruise+peak/acceleration
+        duration = catchingUp ? min(2,max(0.4,abs(delta)/20)) : ramp+cruise+peak/acceleration
     }
     func active(_ now: Date) -> Bool { duration > 0 && now.timeIntervalSince(time) < duration }
     func velocity(_ now: Date) -> Double {
         let t = max(0,now.timeIntervalSince(time))
+        if catchingUp {
+            let s = min(1,t/duration)
+            return (1-s)*(6*s*delta/duration+initial*(1-3*s))
+        }
         return axis*min(u+acceleration*t,peak,acceleration*max(0,duration-t))
     }
     func at(_ now: Date) -> Double {
         let t = max(0,now.timeIntervalSince(time))
         let left = duration-t
         if left <= 0 { return ahead(start+delta) }
+        // 三次 Hermite 曲线继承换目标瞬间的速度，到达时速度为零。
+        if catchingUp {
+            let s = t/duration
+            return ahead(start+delta*s*s*(3-2*s)+initial*t*(1-s)*(1-s))
+        }
         if t < ramp { return ahead(start+axis*t*(u+acceleration*t/2)) }
         if t < ramp+cruise { return ahead(start+axis*(endRamp+peak*(t-ramp))) }
         return ahead(start+delta-axis*acceleration*left*left/2)
     }
-    func to(_ target: Double, _ now: Date) -> BusMotion {
+    func to(_ target: Double, _ now: Date, recovering: Bool = false) -> BusMotion {
         let current = at(now), speed = velocity(now)
         let gap = ahead(target-current+loopLength/2)-loopLength/2
-        // 以画面所在里程为准，跨环线起点取短弧。落后超过 60 米时直接校准。
-        if abs(gap) > 60 { return BusMotion(start: target) }
+        // 追赶途中即使新目标很近，也不能突然切回常规限速。
+        if recovering || abs(gap) > 60 || (catchingUp && active(now)) {
+            if gap == 0 && speed == 0 { return BusMotion(start: current) }
+            return BusMotion(start: current,delta: gap,time: now,initial: speed,catchingUp: true)
+        }
         if abs(gap) < 1.5 && speed == 0 { return BusMotion(start: current) }
         return BusMotion(start: current,delta: gap,time: now,initial: speed)
     }
@@ -189,8 +205,10 @@ struct Shuttle {
                 }
             }
             var motion = BusMotion(start: pos)
-            if let prev = previous, !prev.syncOnFix {
-                motion = prev.pos == pos && !prev.parked && !prev.waiting ? prev.motion : prev.motion.to(pos,now)
+            if let prev = previous {
+                let recovering = prev.waiting || prev.syncOnFix
+                motion = prev.pos == pos && !prev.parked && !recovering
+                    ? prev.motion : prev.motion.to(pos,now,recovering: recovering)
             }
             match = Shuttle(id: id, point: p, pos: pos, direction: direction, moved: now, motion: motion)
         }
