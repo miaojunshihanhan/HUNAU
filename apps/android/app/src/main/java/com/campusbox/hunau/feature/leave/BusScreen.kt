@@ -147,7 +147,9 @@ internal fun BusScreen(lifecycle:Lifecycle,secondary:Boolean,bottom:Dp,back:()->
             }
         }
     }
-    val visible=fleet.orEmpty().filter { it.direction==direction || it.direction==0 }
+    // 临时判向错误只影响预测和站点图，地图、点击和动画时钟共享全部有效车辆。
+    val mapBuses=fleet.orEmpty().filterNot { it.expired(System.currentTimeMillis()) }
+    val visible=mapBuses.filter { it.direction==direction || it.direction==0 }
     val next=visible.filter { !it.waiting && it.direction==direction }.minByOrNull { it.remaining(stop) }
     val green=Color(0xff198975)
     // 环线仅在展示时追加终点，站数与到站计算仍按唯一站点处理。
@@ -155,7 +157,7 @@ internal fun BusScreen(lifecycle:Lifecycle,secondary:Boolean,bottom:Dp,back:()->
         val keys=stops.keys.toList()
         keys.indices.map { keys[(keys.indexOf(2)+direction*it).mod(keys.size)] }
     }
-    val clock=rememberBusClock(lifecycle,visible)
+    val clock=rememberBusClock(lifecycle,mapBuses)
     var terminal by remember { mutableStateOf(false) }
     val selectedIndex=if(terminal) order.size else order.indexOf(stop)
     val scroll=rememberScrollState()
@@ -177,7 +179,7 @@ internal fun BusScreen(lifecycle:Lifecycle,secondary:Boolean,bottom:Dp,back:()->
             Box(Modifier.fillMaxWidth()){
                 // 仅向上扩展底图，路线仍位于安全区内。
                 Spacer(Modifier.fillMaxWidth().padding(top=top).aspectRatio(1.14f))
-                BusMap(stop,visible,direction,top,clock,camera,{camera=it},selection.singleOrNull(),
+                BusMap(stop,mapBuses,direction,top,clock,camera,{camera=it},selection.singleOrNull(),
                     { terminal=false;stop=it;manual=true },{selection=it},userPoint)
                 Row(Modifier.align(Alignment.BottomEnd).padding(12.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)){
                     CompositionLocalProvider(LocalContentColor provides Color.Black){

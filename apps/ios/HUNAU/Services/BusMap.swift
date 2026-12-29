@@ -114,7 +114,7 @@ struct BusMap: View {
                                   y: (CGFloat(tile.y)+0.5-viewport.north)*viewport.side)
                 }
                 route(viewport)
-                BusVehicles(viewport: viewport,vehicles: vehicles,selected: selection.count == 1 ? selection.first : nil)
+                BusVehicles(viewport: viewport,vehicles: vehicles,direction: direction,selected: selection.count == 1 ? selection.first : nil)
                 BusTouches(camera: $camera,top: top) { p in hit(p,viewport) }
             }.frame(width: geo.size.width,height: geo.size.height).clipped()
         }
@@ -203,9 +203,14 @@ struct BusMap: View {
     }
 }
 
+extension Shuttle {
+    func mapOpacity(_ direction: Int) -> Double { self.direction == -direction ? 0.6 : 1 }
+}
+
 private struct BusVehicles: View {
     let viewport: BusViewport
     let vehicles: [Shuttle]
+    let direction: Int
     let selected: Int?
     @Environment(\.scenePhase) private var phase
 
@@ -219,8 +224,19 @@ private struct BusVehicles: View {
                     let pos = bus.motion.at(active ? tick.date : Date())
                     let p = viewport.point(alongLoop(pos))
                     if bounds.contains(p) {
-                        ShuttlePaint.draw(context,at: p,bus: bus,angle: busAngle(pos,bus.direction),
-                                          zoom: viewport.camera.zoom,selected: bus.id == selected)
+                        func drawBus(_ layer: GraphicsContext) {
+                            ShuttlePaint.draw(layer,at: p,bus: bus,angle: busAngle(pos,bus.direction),
+                                              zoom: viewport.camera.zoom,selected: bus.id == selected)
+                        }
+                        let alpha = bus.mapOpacity(direction)
+                        if alpha < 1 {
+                            // 整车合成后再淡化，避免重叠部件叠加不透明度。
+                            var faded = context
+                            faded.opacity = alpha
+                            faded.drawLayer { drawBus($0) }
+                        } else {
+                            drawBus(context)
+                        }
                     }
                 }
             }

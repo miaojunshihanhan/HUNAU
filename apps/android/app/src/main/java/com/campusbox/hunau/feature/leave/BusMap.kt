@@ -26,6 +26,8 @@ import kotlin.math.roundToInt
 
 private fun BusViewport.pt(p:BusPoint)=Offset((originX+p.x*scale).toFloat(),(originY-p.y*scale).toFloat())
 
+internal fun Shuttle.mapOpacity(direction:Int)=if(this.direction == -direction) 0.6f else 1f
+
 @Composable
 internal fun rememberBusClock(lifecycle:Lifecycle,vehicles:List<Shuttle>):LongState {
     val clock=remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -84,8 +86,15 @@ internal fun BoxScope.BusMap(stop:Int,vehicles:List<Shuttle>,direction:Int,top:D
                 vehicles.forEach { bus ->
                     val pos=bus.motion.at(now)
                     val p=view.pt(alongLoop(pos))
-                    if(p.x in -28.dp.toPx()..size.width+28.dp.toPx() && p.y in -28.dp.toPx()..size.height+28.dp.toPx())
+                    if(p.x in -28.dp.toPx()..size.width+28.dp.toPx() && p.y in -28.dp.toPx()..size.height+28.dp.toPx()) {
+                        // 整车合成后再淡化，避免车窗等重叠部件叠加不透明度。
+                        val alpha=bus.mapOpacity(direction)
+                        val canvas=drawContext.canvas.nativeCanvas
+                        val radius=48.dp.toPx()
+                        if(alpha<1f) canvas.saveLayerAlpha(p.x-radius,p.y-radius,p.x+radius,p.y+radius,(alpha*255).roundToInt())
                         model.draw(this,p,bus,busAngle(pos,bus.direction),camera.zoom,bus.id==selected)
+                        if(alpha<1f) canvas.restore()
+                    }
                 }
             }
         }

@@ -135,6 +135,24 @@ import Testing
         }
     }
 
+    @Test func mapKeepsMovingBusThroughDirectionChanges() throws {
+        let time = Date()
+        let unknown = try #require(Shuttle.project(1,busLoop[9],.nan,0,nil))
+        #expect(unknown.mapOpacity(1) == 1)
+        var bus = try #require(Shuttle.project(1,busLoop[9],180,12,nil,now: time))
+        let start = bus.pos
+        for (i,d) in [20,10,-10,0,20].enumerated() {
+            let now = time.addingTimeInterval(Double(i+1)*0.5)
+            let before = bus.motion
+            bus = try #require(Shuttle.project(1,alongLoop(start+Double(d)),0,8,bus,now: now))
+            let reverse = (2...3).contains(i)
+            #expect(bus.mapOpacity(1) == (reverse ? 0.6 : 1))
+            #expect(bus.mapOpacity(-1) == (reverse ? 1 : 0.6))
+            #expect(abs(before.at(now)-bus.motion.at(now)) < 0.000001)
+            #expect(abs(before.velocity(now)-bus.motion.velocity(now)) < 0.000001)
+        }
+    }
+
     @Test func stableDirectionAndActualTurn() throws {
         var bus = try #require(Shuttle.project(1,busLoop[9],180,12,nil))
         let start = bus.pos

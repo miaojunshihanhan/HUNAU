@@ -162,6 +162,22 @@ class SurveyBusTest {
         }
     }
 
+    @Test fun mapKeepsMovingBusThroughDirectionChanges() {
+        var bus=project(1,loop[9],180.0,12.0,null,0)!!
+        val start=bus.position
+        assertEquals(1f,bus.copy(direction=0).mapOpacity(1))
+        for((i,d) in listOf(20,10,-10,0,20).withIndex()) {
+            val now=(i+1)*500L
+            val before=bus.motion
+            bus=project(1,alongLoop(start+d),0.0,8.0,bus,now)!!
+            val reverse=i in 2..3
+            assertEquals(if(reverse) 0.6f else 1f,bus.mapOpacity(1))
+            assertEquals(if(reverse) 1f else 0.6f,bus.mapOpacity(-1))
+            assertEquals(before.at(now),bus.motion.at(now),1e-6)
+            assertEquals(before.velocity(now),bus.motion.velocity(now),1e-6)
+        }
+    }
+
     @Test fun headingFlipsAndGpsJitterDoNotReverseTheBus() {
         var bus=project(1,loop[9],180.0,12.0,null,0)!!
         val start=bus.position

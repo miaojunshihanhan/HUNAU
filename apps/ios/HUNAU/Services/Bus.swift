@@ -386,14 +386,17 @@ struct BusView: View {
             location.start()
             await poll()
         }
+        .onAppear { line = 0 }
         .onDisappear { location.stop() }
     }
 
     @ViewBuilder private func arrivals(_ now: Date, top: CGFloat, width: CGFloat) -> some View {
-        let visible: [Shuttle] = (fleet ?? []).filter { $0.expiresAt > now && ($0.direction == direction || $0.direction == 0) }
+        // 地图和点击保留全部有效车辆，方向筛选只用于到站信息和站点图。
+        let mapBuses = (fleet ?? []).filter { $0.expiresAt > now }
+        let visible = mapBuses.filter { $0.direction == direction || $0.direction == 0 }
         let next = visible.filter { !$0.waiting && $0.direction == direction }.min { $0.remaining(stop) < $1.remaining(stop) }
         VStack(spacing: 16) {
-            BusMap(stop: stop, vehicles: visible, direction: direction, top: top, camera: $camera,
+            BusMap(stop: stop, vehicles: mapBuses, direction: direction, top: top, camera: $camera,
                    selection: $selection, userPoint: location.point, selectStop: { terminal = false; selected = $0 })
                 .frame(height: width / 1.14 + top)
                 .overlay(alignment: .bottomTrailing) {
