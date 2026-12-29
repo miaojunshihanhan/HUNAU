@@ -42,13 +42,17 @@ private fun statusTone(s: String) = when {
 internal val fileLink = Regex("""<<[^>]*?[/]file/download[^>]*?[?&]id=([A-Za-z0-9_.-]+)[^>]*>>""")
 internal fun cleanLog(text: String) = text.replace(fileLink,"").replace("$$","").trim()
 
+internal fun progressText(log: JSONObject) = listOf(log.first("description"),
+    log.first("chljg","wxjg","repair_result","result","content","remark"))
+    .map(::cleanLog).filter { it.isNotBlank() }.distinct().joinToString("\n")
+
 private data class Media(val id: String,val name: String,val group: String,val sensitive: Boolean) {
     val image = !name.contains('.') || name.substringAfterLast('.').lowercase() in
         setOf("jpg","jpeg","png","webp","gif","bmp","heic","heif","avif")
 }
-private fun media(d: Detail, logs: List<JSONObject>): List<Media> {
+private fun media(d: Detail): List<Media> {
     val byId = linkedMapOf<String,Media>()
-    fun add(file: JSONObject, origin: String) {
+    fun add(file: JSONObject) {
         val id = file.first("id","file_id")
         if (id.isBlank()) return
         val key = file.first("_field")
@@ -56,23 +60,15 @@ private fun media(d: Detail, logs: List<JSONObject>): List<Media> {
         val label = file.first("_label")
         val privateFile = key == "zjsmj" || Regex("证件|身份证|学生证|教工卡|扫描件").containsMatchIn(label + name)
         val group = when {
-            key in listOf("wxtp","cltp","wxjg_tp") || Regex("维修结果|维修后|处理结果|完工").containsMatchIn(label) -> "维修"
+            key in listOf("wxtp","cltp","wxjg_tp") || Regex("处理完成图片|维修结果|维修完成|维修后|处理结果|完工").containsMatchIn(label) -> "维修"
             key == "scwttp" || Regex("问题图片|故障图片|报修图片").containsMatchIn(label) -> "报修"
-            else -> origin
+            else -> "相关"
         }
         val old = byId[id]
         byId[id] = Media(id,name.ifBlank { old?.name.orEmpty() },
             old?.group?.takeUnless { it == "相关" } ?: group,privateFile || old?.sensitive == true)
     }
-    d.files.forEach { add(it,"相关") }
-    logs.forEachIndexed { i,log ->
-        log.opt("attachments").rows().forEach { add(it,"log$i") }
-        val text = log.first("description")
-        fileLink.findAll(text).forEach { match ->
-            val filename = text.substring(0,match.range.first).substringAfterLast("$$\"","").substringBefore('"')
-            add(obj("id" to match.groupValues[1],"name" to filename),"log$i")
-        }
-    }
+    d.files.forEach(::add)
     return byId.values.toList()
 }
 
@@ -92,7 +88,13 @@ internal fun RepairDetails(m: RepairModel,d: Detail) {
     val handler = r.first("actual_handler","handler")
     val department = r.first("actual_handler_department","handler_department")
     val logs = remember(d) { d.logs.sortedByDescending { timestamp(it.first("create_time","modify_time")) } }
-    val all = remember(d) { media(d,logs) }
+    val explanation = field("处理完成说明","clwcsm","chlwchshm","clwcshm","chlwcsm","chlwcshm","clwchshm","处理完成说明")
+    val result = field("处理结果|维修结果|维修完成描述","chljg","wxjg","repair_result")
+    // 工单级结果只补到最近一次完工，避免返修后覆盖历史进度。
+    val completed = logs.indexOfFirst {
+        Regex("维修完成|完成维修|完工|处理完成").containsMatchIn(it.first("action_name","action","node_name") + it.first("description"))
+    }
+    val all = remember(d) { media(d) }
     var preview by remember(d) { mutableStateOf<Media?>(null) }
     @Composable fun photos(group: String) {
         val files = all.filter { it.group == group }
@@ -154,13 +156,14 @@ internal fun RepairDetails(m: RepairModel,d: Detail) {
             photos("报修")
         }
         CampusSection("维修结果信息") {
-            val result = field("处理结果|维修结果","chljg")
             val time = dateText(r.first("complete_time"))
-            if (result.isBlank() && time.isBlank() && all.none { it.group == "维修" }) Text("暂无维修结果")
+            if (explanation.isBlank() && result.isBlank() && time.isBlank() && all.none { it.group == "维修" }) Text("暂无维修结果")
             CampusInfoRow("维修人员",r.first("actual_handler"),Tone.Orange.ink())
             CampusInfoRow("维修部门",r.first("actual_handler_department"))
-            CampusInfoRow("处理结果",result,long = true)
+            if (result != explanation) CampusInfoRow("处理结果",result,long = true)
+            CampusInfoRow("处理完成说明",explanation,long = true)
             CampusInfoRow("完成时间",time)
+            if (all.any { it.group == "维修" }) Text("处理完成图片")
             photos("维修")
         }
         CampusSection("评价信息") {
@@ -190,7 +193,7 @@ internal fun RepairDetails(m: RepairModel,d: Detail) {
                         creator -> "创建人" to Tone.Blue
                         else -> "操作人" to Tone.Gray
                     }
-                    val body = cleanLog(log.first("description"))
+                    val body = progressText(log)
                     val action = log.first("action_name","action","node_name").ifBlank {
                         Regex("维修完成|受理工单|提交报修|上传附件|撤销报修|派单|评价").find(body)?.value ?: "处理记录"
                     }
@@ -211,7 +214,9 @@ internal fun RepairDetails(m: RepairModel,d: Detail) {
                             Text(listOf(role,actor,log.first("create_department","department")).filter { it.isNotBlank() }.joinToString("  "),
                                 color = tone.ink(),fontWeight = FontWeight.SemiBold,style = MaterialTheme.typography.bodyMedium)
                             if (body != action && body.isNotBlank()) Text(body)
-                            photos("log$i")
+                            if (i == completed) listOf(result, explanation).distinct().forEach {
+                                if (it.isNotBlank() && it !in body) Text(cleanLog(it))
+                            }
                         }
                     }
                 }

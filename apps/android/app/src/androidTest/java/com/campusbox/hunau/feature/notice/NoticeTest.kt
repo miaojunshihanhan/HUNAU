@@ -14,8 +14,7 @@ import org.json.JSONObject
 import org.junit.*
 import org.junit.Assert.*
 
-class NoticeTest {
-    @get:Rule val compose = createComposeRule()
+class NoticeParsingTest {
 
     @Test fun parsePageAndRichDetail() {
         val data = JSONObject("""{"notices":{"lastGetId":34,"list":[{"uuid":"abc","idCode":123,
@@ -37,6 +36,24 @@ class NoticeTest {
         assertEquals("表格", full.resources.last().name)
         assertFalse(parsePage(JSONObject("""{"notices":{"list":[],"lastGetId":1}}""")).next.isNotEmpty())
     }
+
+    @Test fun noticeTargetsAndRepairProgress() {
+        val row = parseNotice(JSONObject("""{"uuid":"n","title":"放假问卷","sender":"学工系统",
+            "content":"**重点** [作业](https://example.org/view)",
+            "attachment":[{"attCloudDisk":{"fileName":"作业说明.pdf","objectId":"example"}}]}"""))
+        assertTrue(row.survey)
+        assertEquals(2, row.resources.size)
+        assertTrue(row.resources.single { it.file }.extension == "pdf")
+        assertTrue(row.resources.single { it.homework }.name == "作业")
+        assertEquals("重点 作业", formattedNotice(row).text)
+        val log = JSONObject("""{"description":"维修完成","chljg":"已更换配件<</file/download?id=demo>>"}""")
+        assertEquals("维修完成\n已更换配件", com.campusbox.hunau.feature.repair.progressText(log))
+    }
+
+}
+
+class NoticeTest {
+    @get:Rule val compose = createComposeRule()
 
     @Test fun narrowScreenFiltersDetailAndBack() {
         val title = "关于本学期期末考试时间安排及考场注意事项的通知"

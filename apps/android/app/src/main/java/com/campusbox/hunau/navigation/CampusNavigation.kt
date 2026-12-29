@@ -13,9 +13,6 @@ import androidx.compose.animation.*
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
 import com.campusbox.hunau.ui.*
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -87,6 +84,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
         if (dockItems.any { it.destination == destination }) nav.selectTab(destination)
         else nav.openPage(destination)
     }
+    var surveyTitle by remember(account) { mutableStateOf<String?>(null) }
     val homeworkLink = LocalHomeworkLink.current
     LaunchedEffect(homeworkLink.value) {
         if (homeworkLink.value != null) openFromMore(Destination.Homework)
@@ -190,7 +188,14 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             if (session.current === account) session.bind(null)
                         }
                     }
-                    NoticeScreen(model, bottomClearance, secondary) { nav.popBackStack() }
+                    NoticeScreen(model, bottomClearance, secondary,
+                        onHomework = { openFromMore(Destination.Homework) },
+                        onSurvey = { title ->
+                            surveyTitle = title
+                            // 从更多进入时先移除通知页，底栏入口本身已在根层。
+                            if (secondary) nav.popBackStack()
+                            openFromMore(Destination.Survey)
+                        }) { nav.popBackStack() }
                 }
                 composable(prefix + Destination.Score.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
@@ -205,7 +210,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                 }
                 composable(prefix + Destination.Survey.route) {
                     key(account.account, session.generation) {
-                        SurveyScreen(account, secondary, bottomClearance) { nav.popBackStack() }
+                        SurveyScreen(account, secondary, bottomClearance, surveyTitle, { surveyTitle = null }) { nav.popBackStack() }
                     }
                 }
                 composable(prefix + Destination.Bus.route) { page ->
@@ -276,12 +281,10 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
 }
 
 @Composable
-private fun ChildBack(enabled: Boolean, writing: Boolean, back: () -> Unit, content: @Composable () -> Unit) {
+internal fun ChildBack(enabled: Boolean, writing: Boolean, back: () -> Unit, content: @Composable () -> Unit) {
     var progress by remember { mutableFloatStateOf(0f) }
     var tracking by remember { mutableStateOf(false) }
-    val animated = if (enabled) {
-        animateFloatAsState(progress, tween(if (tracking) 0 else 150), label = "返回进度")
-    } else null
+    val animated by animateFloatAsState(progress, tween(if (tracking) 0 else 150), label = "返回进度")
     PredictiveBackHandler(enabled) { events ->
         tracking = true
         try {
@@ -292,27 +295,8 @@ private fun ChildBack(enabled: Boolean, writing: Boolean, back: () -> Unit, cont
             progress = 0f
         }
     }
-    // Keep the last parent frame, including its scroll position, for predictive back.
-    val parentFrame = rememberGraphicsLayer()
-    val gestureLayer = if (animated == null) {
-        Modifier.drawWithContent {
-            parentFrame.alpha = 1f
-            parentFrame.record { this@drawWithContent.drawContent() }
-            drawLayer(parentFrame)
-        }
-    } else {
-        Modifier.drawWithContent {
-            val fraction = animated.value
-            if (fraction > 0f && parentFrame.size.width == size.width.toInt() &&
-                parentFrame.size.height == size.height.toInt()) {
-                parentFrame.alpha = fraction
-                drawLayer(parentFrame)
-            }
-            drawContent()
-        }.graphicsLayer {
-            translationX = size.width * .12f * animated.value
-            alpha = 1f - animated.value
-        }
-    }
-    Box(Modifier.fillMaxSize().then(gestureLayer)) { content() }
+    Box(Modifier.fillMaxSize().graphicsLayer {
+        translationX = size.width * .12f * animated
+        alpha = 1f - .45f * animated
+    }) { content() }
 }

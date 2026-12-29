@@ -122,8 +122,9 @@ internal fun HomeworkScreen(account: CampusSession, lifecycle: Lifecycle, second
         scope.launch {
             try {
                 rows = HomeworkAlerts.refresh(ctx.applicationContext,account)
-            } catch (e: CancellationException) { throw e }
-            catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
                 message = (if (e is CampusException) e.reason else "作业同步失败，请检查网络") +
                     if (rows.isEmpty()) "" else "，当前显示缓存"
             } finally { busy = false; now = System.currentTimeMillis() }
@@ -150,14 +151,7 @@ internal fun HomeworkScreen(account: CampusSession, lifecycle: Lifecycle, second
             if (row == null) {
                 if (!busy) Text("暂时找不到这项作业")
             } else HomeworkDetails(row,now) {
-                val pkg = "com.chaoxing.mobile"
-                val link = Intent(Intent.ACTION_VIEW, Uri.parse(row.url)).setPackage(pkg)
-                runCatching { ctx.startActivity(link) }.onFailure {
-                    val launch = ctx.packageManager.getLaunchIntentForPackage(pkg)
-                    if (launch == null || runCatching { ctx.startActivity(launch) }.isFailure) {
-                        message = "无法打开学习通，请检查是否已安装并启用"
-                    }
-                }
+                if (!openStudyApp(ctx, row.url)) message = "无法打开学习通，请检查是否已安装并启用"
             }
         } else PullToRefreshBox(busy,::refresh,Modifier.fillMaxSize()) {
             val visible = rows.filter { it.status(now).ordinal == tab }.sortedBy { it.due ?: Long.MAX_VALUE }
@@ -196,4 +190,15 @@ internal fun HomeworkDetails(row: Homework, now: Long, open: () -> Unit) {
         if (row.url.isNotBlank()) CampusOutlinedButton(open, Modifier.fillMaxWidth()) { Text("前往学习通") }
         else Text("请在学习通中查看该作业")
     }
+}
+
+// 限定学习通处理链接，旧客户端不支持页面链接时仅启动应用。
+internal fun openStudyApp(context: android.content.Context, url: String?): Boolean {
+    val pkg = "com.chaoxing.mobile"
+    if (!url.isNullOrBlank()) {
+        val link = Intent(Intent.ACTION_VIEW, Uri.parse(url)).setPackage(pkg)
+        if (runCatching { context.startActivity(link) }.isSuccess) return true
+    }
+    val launch = context.packageManager.getLaunchIntentForPackage(pkg) ?: return false
+    return runCatching { context.startActivity(launch) }.isSuccess
 }

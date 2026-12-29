@@ -353,16 +353,18 @@ nonisolated struct RepairAPI: Sendable {
             let config = try await construct(catalog,id:item.id,creator:raw.ref("create_user"))
             return repairRows(config["components"])
         }
-        let visible = fields.map(RepairField.init).filter { !$0.id.isEmpty && !$0.hidden }
-        let uploads = visible.filter(\.upload).map(\.id)
+        // 维修完成字段在申请表可能隐藏，仍需读取到详情中。
+        let visible = fields.map(RepairField.init).filter { !$0.id.isEmpty && (!$0.hidden || $0.label.contains("处理完成")) }
+        let uploads = visible.filter { $0.upload || $0.label.contains("处理完成图片") }.map(\.id)
         var attachments = [CampusJSON]()
         var keys = Set<String>()
-        for key in ["scwttp","zjsmj","uploadimage","wxtp","cltp","wxjg_tp"] + uploads {
-            guard keys.insert(key).inserted, key == "scwttp" || raw.integer(key) > 0 || uploads.contains(key) else { continue }
+        let completedKeys = ["scclwctp","scchlwchtp","clwctp","scchlwctp","scclwchtp","上传处理完成图片"]
+        for key in completedKeys + ["scwttp","zjsmj","uploadimage","wxtp","cltp","wxjg_tp"] + uploads {
+            guard keys.insert(key).inserted, key == "scwttp" || !repairRows(raw[key]).isEmpty || raw.integer(key) > 0 || uploads.contains(key) else { continue }
             let fetched = try await optional { try await files(item.id,key) }
             for var file in repairRows(raw[key]) + fetched {
                 file["_field"] = key
-                file["_label"] = visible.first { $0.id == key }?.label
+                file["_label"] = visible.first { $0.id == key }?.label ?? (completedKeys.contains(key) ? "上传处理完成图片" : "")
                 attachments.append(file)
             }
         }

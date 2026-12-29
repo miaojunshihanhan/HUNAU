@@ -1,39 +1,12 @@
 import SwiftUI
 import UIKit
 
-// Attachment hosts receive the same UA as the notice API, but no campus cookies.
-private struct NoticeImage: View {
-    let url: URL
-    @State private var image: UIImage?
-    private static let session: URLSession = {
-        let configuration = URLSessionConfiguration.ephemeral
-        configuration.httpShouldSetCookies = false
-        configuration.httpCookieStorage = nil
-        return URLSession(configuration: configuration)
-    }()
-
-    var body: some View {
-        Group {
-            if let image {
-                Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 300)
-            } else {
-                Color.clear.frame(height: 0)
-            }
-        }
-        .task(id: url) {
-            image = nil
-            var request = URLRequest(url: url)
-            request.setValue(CampusHTTPDefaults.userAgent, forHTTPHeaderField: "User-Agent")
-            guard let (data, response) = try? await Self.session.data(for: request),
-                  let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
-                  !Task.isCancelled else { return }
-            image = UIImage(data: data)
-        }
-    }
-}
-
 struct NoticeView: View {
     let client: ServiceClient
+    let homework: () -> Void
+    let survey: (String) -> Void
+    @State private var pendingSurvey: String?
+    @State private var pendingHomework = false
     private let year = CampusClock.calendar.component(.year, from: Date())
     @State private var tab = 0
     @State private var feed = NoticeFeed()
@@ -88,8 +61,22 @@ struct NoticeView: View {
             feed = NoticeFeed()
             await load()
         }
-        .sheet(item: $selected) { row in
-            NoticeDetail(client: client, original: row) { feed.mark(row.id) }
+        .sheet(item: $selected, onDismiss: {
+            if let title = pendingSurvey {
+                pendingSurvey = nil
+                survey(title)
+            } else if pendingHomework {
+                pendingHomework = false
+                homework()
+            }
+        }) { row in
+            NoticeDetail(client: client, original: row, homework: {
+                pendingHomework = true
+                selected = nil
+            }, survey: { title in
+                pendingSurvey = title
+                selected = nil
+            }) { feed.mark(row.id) }
         }
     }
 
@@ -110,6 +97,9 @@ struct NoticeView: View {
 private struct NoticeDetail: View {
     let client: ServiceClient
     let original: Notice
+    let homework: () -> Void
+    @State private var feedback: CampusFeedback?
+    let survey: (String) -> Void
     let marked: () -> Void
     @State private var detail: Notice?
     @State private var failed = false
@@ -125,19 +115,23 @@ private struct NoticeDetail: View {
                     LabeledContent("发送人", value: row.sender.or("—"))
                     LabeledContent("发送时间", value: row.time.or("—"))
                     Section("正文") {
-                        Text(verbatim: row.body.or("暂无正文")).textSelection(.enabled).lineSpacing(5)
+                        Text(row.body.isEmpty ? AttributedString("暂无正文") : row.formatted).textSelection(.enabled).lineSpacing(5)
                     }
                     if !row.resources.isEmpty {
                         Section("相关附件与链接") {
                             ForEach(row.resources) { resource in
-                                Link(destination: resource.id) {
-                                    VStack(alignment: .leading) {
-                                        if resource.image && resource.id.scheme == "https" {
-                                            NoticeImage(url: resource.id)
-                                        }
-                                        Label(resource.name, systemImage: resource.image ? "photo" : "link")
-                                            .foregroundStyle(HUNAUColors.primary)
+                                if resource.homework {
+                                    Button("前往课程作业", action: homework)
+                                } else if resource.file || resource.image {
+                                    Button { Task { await openStudyApp(row) } } label: {
+                                        Label(resource.name, systemImage: resource.image ? "photo" : "doc")
                                     }
+                                } else if row.opensSurvey(resource) || original.opensSurvey(resource) {
+                                    Button { survey(row.survey ? row.title : original.title) } label: {
+                                        Label(resource.name, systemImage: "link")
+                                    }
+                                } else {
+                                    Link(destination: resource.id) { Label(resource.name, systemImage: "link") }
                                 }
                             }
                         }
@@ -152,6 +146,7 @@ private struct NoticeDetail: View {
                 } else { ProgressView() }
             }
         }
+        .campusFeedback($feedback, alignment: .top)
         .task(id: retry) {
             failed = false
             do {
@@ -161,6 +156,14 @@ private struct NoticeDetail: View {
                 await mark(row)
             } catch { failed = true }
         }
+    }
+
+    private func openStudyApp(_ row: Notice) async {
+        // 限定通用链接由已安装的应用处理，避免失败时打开 Safari。
+        if let link = row.studyLink,
+           await UIApplication.shared.open(link, options: [.universalLinksOnly: true]) { return }
+        if let home = URL(string: "chaoxings://"), await UIApplication.shared.open(home, options: [:]) { return }
+        feedback = CampusFeedback("无法打开学习通，请检查是否已安装并启用", .failure)
     }
 
     private func mark(_ row: Notice) async {

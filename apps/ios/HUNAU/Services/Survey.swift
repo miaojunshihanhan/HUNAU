@@ -6,14 +6,15 @@ private nonisolated let surveyPage = "https://xgxt.hunau.edu.cn/wap/menu/fwk/wjd
 
 nonisolated struct SurveyRow: Sendable {
     let task, title, start, end: String
-    let done: Bool
-    var status: Int {
-        if done { return 2 }
+    var done: Bool
+    // 提交状态用于展示，能否重新提交取决于截止时间和服务端权限。
+    var status: Int { done ? 2 : (expired ? 3 : 1) }
+    var expired: Bool {
         let clock = DateFormatter()
         clock.locale = Locale(identifier: "en_US_POSIX")
         clock.timeZone = TimeZone(identifier: "Asia/Shanghai")
         clock.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        return !end.isEmpty && String(end.replacingOccurrences(of: "T", with: " ").prefix(19)) < clock.string(from: Date()) ? 3 : 1
+        return !end.isEmpty && String(end.replacingOccurrences(of: "T", with: " ").prefix(19)) <= clock.string(from: Date())
     }
 }
 
@@ -56,7 +57,8 @@ nonisolated struct SurveyField: Identifiable, Sendable {
 private nonisolated struct SurveyPaper: Sendable {
     let row: SurveyRow
     let key: String
-    let editable: Bool
+    let allowed: Bool
+    var editable: Bool { allowed && !row.expired }
     var fields: [SurveyField]
 }
 
@@ -85,7 +87,7 @@ private extension LeaveAPI {
         guard let list = data["aaData"] as? [CampusJSON] else { throw CampusError.invalidResponse }
         return list.map { r in
             SurveyRow(task: r.field("TASK_TIME_M"), title: r.field("MC"), start: r.field("KSSJ"), end: r.field("JSSJ"),
-                      done: ["ZT","SHZT","DONE_IND"].contains { r.field($0) == "1" })
+                      done: ["ZT","SHZT","DONE_IND"].contains { ["1","true","y","已提交"].contains(r.field($0).lowercased()) })
         }
     }
 
@@ -100,11 +102,11 @@ private extension LeaveAPI {
         guard let list = data["stList"] as? [CampusJSON], !list.isEmpty else { throw CampusError.invalidResponse }
         let fields = try list.map(SurveyField.init)
         guard Set(fields.map(\.id)).count == fields.count else { throw CampusError.invalidResponse }
-        return SurveyPaper(row: row, key: data.field("jgM"), editable: row.status == 1 && data.field("canSubmit").or("1") == "1", fields: fields)
+        return SurveyPaper(row: row, key: data.field("jgM"), allowed: ["1","true"].contains(data.field("canSubmit").or("1")), fields: fields)
     }
 
     func submit(_ paper: SurveyPaper) async throws -> Bool {
-        guard paper.editable, paper.row.status == 1, !paper.key.isEmpty else { throw CampusError.invalidResponse }
+        guard paper.editable, !paper.key.isEmpty else { throw CampusError.invalidResponse }
         // 多选必须重复题目字段，不能用字典编码。
         var pairs = [String]()
         for field in paper.fields {
@@ -124,12 +126,16 @@ private extension LeaveAPI {
 
 struct SurveyView: View {
     let client: ServiceClient
+    @Binding var noticeTitle: String?
     private var api: LeaveAPI { LeaveAPI(client: client) }
     @StateObject private var action = ServiceAction()
     @State private var rows: [SurveyRow]?
     @State private var filter = 0
     @State private var paper: SurveyPaper?
     @State private var confirm = false
+    @State private var detailFeedback: CampusFeedback?
+    @State private var listFeedback: CampusFeedback?
+    @State private var afterDismiss: CampusFeedback?
     private let states = ["全部","待填写","已提交","已截止"]
     private var visible: [SurveyRow] { (rows ?? []).filter { filter == 0 || $0.status == filter } }
 
@@ -143,7 +149,18 @@ struct SurveyView: View {
         }
     }
 
-    private func refresh() { action.run { rows = try await api.surveys() } }
+    private func refresh() {
+        action.run {
+            let list = try await api.surveys()
+            rows = list
+            if let title = noticeTitle {
+                noticeTitle = nil
+                let exact = list.filter { $0.title == title }
+                let matches = exact.isEmpty ? list.filter { $0.title.count >= 4 && title.contains($0.title) } : exact
+                if matches.count == 1 { paper = try await api.paper(matches[0]) }
+            }
+        }
+    }
 
     var body: some View {
         ScrollView {
@@ -167,7 +184,12 @@ struct SurveyView: View {
             ServiceTopBar { CampusRefreshAction(label: "刷新假期去向问卷", enabled: !action.busy, action: refresh) }.padding(.horizontal,16)
         }
         .task { if rows == nil { refresh() } }
-        .sheet(isPresented: Binding(get: { paper != nil }, set: { if !$0 { paper = nil } })) {
+        .campusFeedback($listFeedback)
+        .sheet(isPresented: Binding(get: { paper != nil }, set: { if !$0 { paper = nil } }), onDismiss: {
+            detailFeedback = nil
+            listFeedback = afterDismiss
+            afterDismiss = nil
+        }) {
             if let draft = Binding($paper) {
                 let row = draft.wrappedValue.row
                 let status = row.status
@@ -188,18 +210,9 @@ struct SurveyView: View {
                                 LabeledContent("截止时间") { Text(row.end).foregroundStyle(.red) }
                             }
                         }
-                        ForEach(draft.wrappedValue.fields.indices, id: \.self) { index in
-                            let field = draft.wrappedValue.fields[index]
-                            Section {
-                                if draft.wrappedValue.editable {
-                                    SurveyInput(field: draft.fields[index])
-                                } else {
-                                    let answer = field.answers.map { value in
-                                        field.options.first { $0.0 == value }?.1 ?? value
-                                    }.joined(separator: "、")
-                                    Text(answer.isEmpty ? "未填写" : answer).textSelection(.enabled)
-                                }
-                            } header: {
+                        Section {
+                            ForEach(draft.wrappedValue.fields.indices, id: \.self) { index in
+                                let field = draft.wrappedValue.fields[index]
                                 HStack(alignment: .firstTextBaseline) {
                                     Text("\(index + 1).").font(.headline).foregroundStyle(.blue)
                                     Text(field.title).font(.headline).foregroundStyle(.primary)
@@ -208,6 +221,14 @@ struct SurveyView: View {
                                         Text("必填").foregroundStyle(.red).fixedSize()
                                     }
                                 }.textCase(nil)
+                                if draft.wrappedValue.editable {
+                                    SurveyInput(field: draft.fields[index])
+                                } else {
+                                    let answer = field.answers.map { value in
+                                        field.options.first { $0.0 == value }?.1 ?? value
+                                    }.joined(separator: "、")
+                                    Text(answer.isEmpty ? "未填写" : answer).textSelection(.enabled)
+                                }
                             }
                         }
                         if draft.wrappedValue.editable && draft.wrappedValue.key.isEmpty {
@@ -215,17 +236,18 @@ struct SurveyView: View {
                         }
                     }
                     .scrollDismissesKeyboard(.interactively)
-                    .safeAreaInset(edge: .bottom) {
+                    // 只预留滚动末尾的空间，按钮四周保持透明。
+                    .safeAreaInset(edge: .bottom, spacing: 0) {
                         if draft.wrappedValue.editable {
-                            CampusActionButton(label: "提交问卷", action: { confirm = true },
+                            CampusActionButton(label: row.done ? "重新提交" : "提交问卷", action: { confirm = true },
                                                enabled: !draft.wrappedValue.key.isEmpty && draft.wrappedValue.fields.allSatisfy(\.valid))
                                 .padding(.horizontal, 16).padding(.vertical, 8)
-                                .background(.ultraThinMaterial)
                         }
                     }.disabled(action.busy)
                 }
+                .campusFeedback($detailFeedback, alignment: .top)
                 .interactiveDismissDisabled(action.busy)
-                .alert("确认提交问卷？", isPresented: $confirm) {
+                .alert(row.done ? "确认重新提交问卷？" : "确认提交问卷？", isPresented: $confirm) {
                     Button("取消", role: .cancel) {}
                     Button("确认") { send(draft.wrappedValue) }
                 }
@@ -235,14 +257,32 @@ struct SurveyView: View {
 
     private func send(_ draft: SurveyPaper) {
         action.run {
+            guard draft.editable else {
+                detailFeedback = CampusFeedback("问卷已截止", .failure)
+                return
+            }
             let result = try? await api.submit(draft)
-            if result == false { throw ServiceMessage("提交失败，请检查答案") }
-            // 写入超时仅查列表，不自动重新提交。
-            rows = try? await api.surveys()
+            if result == false {
+                detailFeedback = CampusFeedback("提交失败，请检查答案", .failure)
+                return
+            }
+            // 重新提交前已经是已提交状态，不能用旧状态推断本次写入成功。
+            let latest = try? await api.surveys()
+            let confirmed = result == true || (!draft.row.done && latest?.contains {
+                $0.task == draft.row.task && $0.done
+            } == true)
+            guard confirmed else {
+                detailFeedback = CampusFeedback("提交结果未确认，请刷新核对", .pending)
+                return
+            }
+            rows = (latest ?? rows ?? []).map { value in
+                var row = value
+                if row.task == draft.row.task { row.done = true }
+                return row
+            }
+            let title = draft.row.done ? "问卷已重新提交" : "问卷已提交"
+            afterDismiss = CampusFeedback(title + (latest == nil ? "，列表刷新失败" : ""))
             paper = nil
-            let done = rows?.contains { $0.task == draft.row.task && $0.done } == true
-            action.message = result == true || done ? "问卷已提交" : "提交结果未确认，请刷新核对"
-            if rows == nil { action.message += "，列表刷新失败" }
         }
     }
 }

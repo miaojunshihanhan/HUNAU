@@ -36,6 +36,10 @@ class SurveyBusTest {
         val row=SurveyRow("id","问卷","","2000-01-01 00:00:00",false)
         assertEquals(3,row.status)
         assertEquals(2,row.copy(done=true).status)
+        assertTrue(row.copy(done=true).expired)
+        val submitted = row.copy(done=true, end="2099-12-31 23:59:59")
+        assertEquals(2,submitted.status)
+        assertFalse(submitted.expired)
         assertEquals(1,row.copy(end="").status)
     }
     @Test fun campusAndOffRoute() {

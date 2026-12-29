@@ -3,6 +3,13 @@ import Testing
 @testable import HUNAU
 
 @MainActor struct SurveyBusTests {
+    @Test func submittedSurveyDeadline() {
+        let active = SurveyRow(task:"a", title:"问卷", start:"", end:"2099-12-31 23:59:59", done:true)
+        let closed = SurveyRow(task:"b", title:"问卷", start:"", end:"2000-01-01 00:00:00", done:true)
+        #expect(active.status == 2 && !active.expired)
+        #expect(closed.status == 2 && closed.expired)
+    }
+
     @Test func questions() throws {
         var q = try SurveyField(["dm":"x","stType":"2","btInd":"1","jg":"a，b",
                                  "stxxList":[["dm":"a","mc":"甲"],["dm":"b","mc":"乙"]]])

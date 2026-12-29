@@ -256,12 +256,17 @@ internal class RepairApi(private val session: CampusSession, private val holder:
             val result = rpc("/v2/workorder/view/form/getNotRelationOrderForm",
                 arr(catalog,"apply",obj("id" to item.id,"service_catalog" to catalog,"create_user" to raw.ref("create_user"))))
             JSONObject(result.rows().first().get("constructData").toString()).opt("components").rows()
-        }.map(::Field).filter { it.key.isNotBlank() && !it.hidden }
-        val keys = (listOf("scwttp","zjsmj","uploadimage","wxtp","cltp","wxjg_tp") +
+        }.map(::Field).filter { it.key.isNotBlank() && (!it.hidden || "处理完成" in it.label) }
+        // 申请表常把维修人员填写的字段隐藏，详情仍需按实际字段名查询附件。
+        val completedPhotos = fields.filter { "处理完成图片" in it.label }.map { it.key }
+        val completionKeys = listOf("scclwctp","scchlwchtp","clwctp","scchlwctp","scclwchtp","上传处理完成图片")
+        val keys = (completedPhotos + completionKeys + listOf("scwttp","zjsmj","uploadimage","wxtp","cltp","wxjg_tp") +
             fields.filter { it.upload }.map { it.key }).distinct()
-        val attachments = keys.filter { it == "scwttp" || raw.optInt(it) > 0 || fields.any { f -> f.upload && f.key == it } }
+        val attachments = keys.filter { it == "scwttp" || it in completedPhotos || raw.opt(it).rows().isNotEmpty() || raw.optInt(it) > 0 || fields.any { f -> f.upload && f.key == it } }
             .flatMap { key ->
-                val label = fields.find { it.key == key }?.label.orEmpty()
+                val label = fields.find { it.key == key }?.label.orEmpty().ifBlank {
+                    if (key in completionKeys) "上传处理完成图片" else ""
+                }
                 (raw.opt(key).rows() + optional { files(item.id,key) }).map { file ->
                     obj().merge(file).put("_field",key).put("_label",label)
                 }

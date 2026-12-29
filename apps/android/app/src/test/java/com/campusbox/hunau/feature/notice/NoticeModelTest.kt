@@ -32,6 +32,22 @@ class NoticeModelTest {
             marked = id
         }
     }
+    @Test fun noticeTargetsAndFormatting() {
+        val survey = a.copy(sender = "学工系统", title = "假期问卷")
+        assertTrue(survey.survey)
+        assertFalse(survey.copy(sender = "学院").survey)
+        assertFalse(survey.copy(title = "放假通知").survey)
+        assertTrue(homeworkLink("附件", "https://example.org/mooc-ans/work/view"))
+        assertTrue(homeworkLink("课程作业", "https://example.org/detail"))
+        assertFalse(homeworkLink("说明", "https://example.org/network/index"))
+        val rich = noticeHtml(org.jsoup.Jsoup.parseBodyFragment(
+            """**重点**<br><u style="color:rgb(255,0,0)">提醒</u>"""
+        ).body())
+        assertTrue(rich.contains("<b>重点</b>"))
+        assertTrue(rich.contains("#ff0000"))
+        assertTrue(rich.contains("<u>"))
+    }
+
     private fun model() = NoticeModel(source, dispatcher) { expired = true }
     @Before fun setup() = Dispatchers.setMain(dispatcher)
     @After fun reset() = Dispatchers.resetMain()

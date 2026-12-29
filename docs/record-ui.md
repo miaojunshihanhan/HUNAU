@@ -1,194 +1,398 @@
 # HUNAU 界面组件复用指南
 
-新页面需要筛选时，先用 RecordFilter 管理弹窗和草稿，再用 FilterOptions 展示单选项。页面持有已生效的条件，负责查询和统计。下面的链接均从本文件跳转到源码。
+Android 示例放在 `@Composable` 函数内，导入 `com.campusbox.hunau.ui.*` 和对应的 Compose 类型。iOS 示例放在 SwiftUI 的 `body` 内，`@State` 属性写在视图类型中。将示例里的数据、状态和回调换成页面提供的值。
 
-| 用途 | Android · Jetpack Compose | iOS · SwiftUI |
-| --- | --- | --- |
-| 筛选入口、弹窗、单选组 | [RecordFilter、FilterOptions](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) | [RecordFilter、FilterOptions](../apps/ios/HUNAU/Services/RecordFilters.swift) |
-| 刷新按钮 | [CampusRefreshAction](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusIconAction.kt) | [CampusRefreshAction](../apps/ios/HUNAU/HUNAUTheme.swift) |
-| 列表空状态 | [RecordEmpty、recordSpacing](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) | [View.recordEmpty](../apps/ios/HUNAU/Services/RecordFilters.swift) |
-| 玻璃效果 | [CampusGlassAlertDialog、CampusGlassDatePickerDialog](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusDialogs.kt) | [View.campusGlass](../apps/ios/HUNAU/HUNAUTheme.swift) |
-| 选中态 | [campusChoiceColors](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) 复用 [CampusActionGreen](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) | [HUNAUColors.action](../apps/ios/HUNAU/HUNAUTheme.swift) |
+## CampusActionButton · 主操作按钮
 
-## 1. 为新页面添加筛选
+[Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
 
-以下示例给课程列表加一个学期筛选。示例学期可以替换成教务返回的选项。current 是当前值，defaults 是重置目标，两者不同时图标显示筛选已生效。打开弹窗后只编辑草稿，点击「应用筛选」才调用 apply。关闭弹窗会丢弃草稿。
+`enabled` 控制可用状态，`destructive = true` 使用危险操作配色。
 
-### Android
+### 复用示例
 
-在 app 模块内导入 com.campusbox.hunau.ui.* 和 androidx.compose.runtime.*。多个字段可以放进同一个不可变 data class，修改时用 copy 保留其他条件。
+**Android**
 
-~~~kotlin
-@Composable
-private fun TermSelector(onApply: (String) -> Unit) {
-    // 空字符串表示全部学期，键用于查询，值用于显示。
-    val terms = linkedMapOf("" to "全部学期", "2026-2027-1" to "2026 秋季")
-    var term by remember { mutableStateOf("") }
-    RecordFilter(
-        title = "筛选课程", current = term, defaults = "",
-        apply = { id ->
-            term = id
-            onApply(id) // 在此更新列表，避免每次点选都发请求。
-        }
-    ) { draft, update ->
-        FilterOptions("学期", terms, draft, update) // 只更新弹窗中的草稿。
+```kotlin
+// 提交期间防止重复点击。
+CampusActionButton("提交", onSubmit, Modifier.fillMaxWidth(), enabled = !busy)
+```
+
+**iOS**
+
+```swift
+// onSubmit 由调用方提供。
+CampusActionButton(label: "提交", action: onSubmit, enabled: !busy)
+```
+
+### 复用示例 · 透明悬浮提交区
+
+**Android**
+
+```kotlin
+// 只给列表末尾留出操作区高度，滚动时内容能从按钮后方经过。
+val density = LocalDensity.current
+var height by remember { mutableStateOf(64.dp) }
+Box(Modifier.fillMaxSize().imePadding()) {
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = height + 12.dp)) {
+        items(rows) { row -> Text(row.title) }
+    }
+    CampusActionButton("提交", onSubmit,
+        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            .onSizeChanged { height = with(density) { it.height.toDp() } }
+            .navigationBarsPadding().padding(8.dp),
+        enabled = !busy)
+}
+```
+
+**iOS**
+
+```swift
+// 只给按钮留透明边距，底部安全区随键盘调整。
+List(rows) { row in Text(row.title) }
+    .safeAreaInset(edge: .bottom, spacing: 0) {
+        CampusActionButton(label: "提交", action: onSubmit, enabled: !busy)
+            .padding(.horizontal, 16).padding(.vertical, 8)
+    }
+```
+
+## CampusGlassButton · 玻璃按钮
+
+[Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+
+### 复用示例
+
+**Android**
+
+```kotlin
+// compact 控制紧凑布局，checked 可选。
+CampusGlassButton("加载更多", loadMore, enabled = !busy, compact = true)
+```
+
+**iOS**
+
+```swift
+// 列表为空时隐藏分页入口。
+if !rows.isEmpty && hasMore {
+    CampusGlassButton(label: "加载更多", action: loadMore, enabled: !busy, compact: true)
+}
+```
+
+## CampusRefreshAction · 刷新按钮
+
+[Android · CampusIconAction.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusIconAction.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+
+### 复用示例
+
+**Android**
+
+```kotlin
+// 标签供屏幕阅读器使用，请求期间禁用。
+CampusRefreshAction("刷新列表", refresh, enabled = !refreshing)
+```
+
+**iOS**
+
+```swift
+// refresh 负责更新刷新状态。
+CampusRefreshAction(label: "刷新列表", enabled: !refreshing, action: refresh)
+```
+
+## RecordFilter · 筛选弹窗
+
+[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · RecordFilters.swift](../apps/ios/HUNAU/Services/RecordFilters.swift)
+
+`current` 传入已生效条件，`defaults` 指定重置值。打开时同步草稿，选择和重置只修改草稿，关闭时丢弃草稿。仅在 `apply` 中更新列表。
+
+### 复用示例
+
+**Android**
+
+```kotlin
+// 多条件可将 current 换成不可变数据类，使用 copy 更新单个字段。
+var current by remember { mutableStateOf("") }
+RecordFilter("筛选", current, defaults = "", apply = { current = it }) { draft, update ->
+    FilterOptions("状态", linkedMapOf("" to "全部", "open" to "进行中"), draft, update)
+}
+```
+
+**iOS**
+
+```swift
+// 多条件可使用遵循 Equatable 的结构体，将字段绑定到 draft 的对应属性。
+@State private var current = ""
+
+var body: some View {
+    RecordFilter(title: "筛选", current: current, defaults: "", apply: { current = $0 }) { draft in
+        FilterOptions(title: "状态", keys: ["", "open"],
+                      labels: ["": "全部", "open": "进行中"], selection: draft)
     }
 }
-~~~
+```
 
-### iOS
+## FilterOptions · 单选组
 
-在 HUNAU 应用目标中导入 SwiftUI。RecordFilter 的值须遵循 Equatable。keys 控制排列顺序，labels 提供显示名称，缺少名称时显示键本身。
+[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · RecordFilters.swift](../apps/ios/HUNAU/Services/RecordFilters.swift)
 
-~~~swift
-struct TermSelector: View {
-    @State private var term = ""
-    let onApply: (String) -> Void
+### 复用示例
 
-    var body: some View {
-        RecordFilter(title: "筛选课程", current: term, defaults: "", apply: { id in
-            term = id
-            onApply(id) // 仅提交确认后的学期。
-        }) { draft in
-            // 单字段直接绑定草稿，多字段可以传 draft.term。
-            FilterOptions(title: "学期", keys: ["", "2026-2027-1"],
-                          labels: ["": "全部学期", "2026-2027-1": "2026 秋季"],
-                          selection: draft)
-        }
-    }
+**Android**
+
+```kotlin
+// 键用于保存选择，值用于显示，按插入顺序排列。
+var selected by remember { mutableStateOf("a") }
+FilterOptions("类型", linkedMapOf("a" to "类型一", "b" to "类型二"), selected) { selected = it }
+```
+
+**iOS**
+
+```swift
+// keys 控制顺序，selection 绑定当前选项。
+@State private var selected = "a"
+
+var body: some View {
+    FilterOptions(title: "类型", keys: ["a", "b"],
+                  labels: ["a": "类型一", "b": "类型二"], selection: $selected)
 }
-~~~
+```
 
-### 在项目中查看多条件组合
+## campusChoiceColors / HUNAUColors.action · 选中配色
 
-- [Android 消费](../apps/android/app/src/main/java/com/campusbox/hunau/feature/payment/Transactions.kt) 和 [iOS 消费](../apps/ios/HUNAU/Services/Transactions.swift) 用 TradeFilter 一次提交起止日期和交易类型。日期决定查询范围，类型从已加载的 TradeStats 中筛选。
-- [Android 成绩页](../apps/android/app/src/main/java/com/campusbox/hunau/feature/score/ScoreScreen.kt) 将学期 ID 与 [CourseFilter](../apps/android/app/src/main/java/com/campusbox/hunau/feature/score/ScoreModel.kt) 配对。[iOS 成绩页](../apps/ios/HUNAU/Services/ScoreView.swift) 在草稿中存放学期。两端都用已有学期选择逻辑切换数据，再按课程名或编号、课程性质和考试性质筛选。筛选后按可见行统计课程数和学分，避免把全量平均成绩显示为筛选结果。
-- TradeFilter 和 CourseFilter 包含业务规则。新页面可以定义自己的条件类型，继续使用相同的 RecordFilter 和 FilterOptions。
+[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
 
-## 2. 统一列表空状态
+### 复用示例
 
-空状态用于数据加载成功且当前列表为空的场景。保留页面标题和筛选入口，图标下方使用含「暂无」在内的 4 至 5 个字。加载中、请求失败时分别显示进度或错误信息。以下片段放入已有页面，loaded、busy、error、visible 和 hasMore 由页面提供，error 为空值表示没有错误。
+**Android**
 
-~~~kotlin
-// Android：列表占满可用区域，空状态作为最后一项参与布局。
-val empty = loaded && !busy && error == null && visible.isEmpty()
-LazyColumn(Modifier.fillMaxSize(), verticalArrangement = recordSpacing(empty)) {
-    item { CampusHeader("学习通知") }
-    if (empty) item { RecordEmpty(R.drawable.ic_service_bell, "暂无通知") }
-    items(visible) { row -> Text(row.title) }
-    // 空列表保留居中提示，隐藏分页按钮。
-    if (visible.isNotEmpty() && hasMore && !busy && error == null) {
-        item { CampusGlassButton("加载更多", { loadMore() }) }
-    }
-}
-~~~
+```kotlin
+// 选中时使用绿色背景和白字，未选中时保留默认配色。
+FilterChip(selected = selected, onClick = choose,
+    label = { Text("选项") }, colors = campusChoiceColors())
+```
 
-Android 需要导入 androidx.compose.foundation.lazy.items 及项目的 R。recordSpacing 默认间距为 12.dp，可传第二个参数调整。空间足够时最后一项居中，空间不足时排在标题下方，可随列表滚动。
+**iOS**
 
-~~~swift
-// iOS：将修饰器挂到整个滚动区域，避免只在某一行内居中。
-ScrollView {
-    LazyVStack {
-        ForEach(visible) { row in Text(row.title) }
-        if !visible.isEmpty && hasMore && !busy && error == nil {
-            Button("加载更多") { loadMore() }
-        }
-    }
-}
-.recordEmpty(loaded && !busy && error == nil && visible.isEmpty, "bell", "暂无通知")
-~~~
-
-实际通知分页逻辑见 [NoticeScreen.kt](../apps/android/app/src/main/java/com/campusbox/hunau/feature/notice/NoticeScreen.kt) 和 [NoticeView.swift](../apps/ios/HUNAU/Services/NoticeView.swift)。
-
-| 页面 | Android 图标资源（R.drawable） | iOS 系统图标 | 文案 |
-| --- | --- | --- | --- |
-| 课程作业 | ic_service_book | book | 暂无作业 |
-| 学习通知 | ic_service_bell | bell | 暂无通知 |
-| 请假申请 | ic_service_leave | doc.text | 暂无申请 |
-| 后勤报修 | ic_service_wrench | wrench.and.screwdriver | 暂无工单 / 暂无草稿 |
-| 消费记录 | ic_service_receipt | receipt | 暂无交易 |
-| 课程成绩 | ic_service_book | graduationcap | 暂无成绩 |
-| 等级考试 | ic_service_medal | medal | 暂无考试 |
-
-## 3. 单独复用选中颜色
-
-FilterOptions 已使用充值按钮的绿色和白色文字。独立切换按钮可参考 [Android 电表切换](../apps/android/app/src/main/java/com/campusbox/hunau/feature/electricity/ElectricityScreen.kt) 和 [iOS 电表切换](../apps/ios/HUNAU/Services/Electricity.swift)。
-
-~~~kotlin
-// 仅指定选中颜色，未选中时使用 Material 默认配色。
-FilterChip(selected = selected, onClick = { choose() },
-    label = { Text("照明") }, colors = campusChoiceColors())
-~~~
-
-~~~swift
-// 保留电表按钮原有的未选中背景与前景色。
-Button("照明") { choose() }
+```swift
+// 仅切换选中态的前景色和背景色。
+Button("选项", action: choose)
     .buttonStyle(.borderedProminent)
     .tint(selected ? HUNAUColors.action : HUNAUColors.glassTint)
     .foregroundStyle(selected ? Color.white : HUNAUColors.onSurface)
-~~~
+```
 
-## 4. 单独复用玻璃弹窗
+## RecordEmpty、recordSpacing / recordEmpty · 列表空状态
 
-Android 的 RecordFilter 已调用成绩详情使用的 CampusGlassAlertDialog。需要普通详情弹窗时直接调用它，正文区域内置纵向滚动。日期选择可参照消费页的 TradeFields，将 DatePicker 放入 CampusGlassDatePickerDialog。
+[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · RecordFilters.swift](../apps/ios/HUNAU/Services/RecordFilters.swift)
 
-~~~kotlin
-// visible 由调用页面维护，点外部和点关闭都收起弹窗。
-if (visible) CampusGlassAlertDialog(
-    onDismissRequest = { visible = false },
-    title = { Text("课程详情") },
-    confirmButton = { TextButton({ visible = false }) { Text("关闭") } },
-    text = { Text(courseName) }
-)
-~~~
+只在加载成功且结果为空时显示。文案以「暂无」开头，共 4 至 5 个字。加载和失败状态分别处理。
 
-iOS 的 RecordFilter 负责遮罩和居中布局，campusGlass 只提供玻璃外观。要让自定义内容也使用该外观，可将修饰器放在内边距之后。
+### 复用示例
 
-~~~swift
-// 先给内容留白，再绘制玻璃背景，最后留出屏幕边距。
-VStack(alignment: .leading, spacing: 12) {
-    Text("课程详情").font(.headline)
-    Text(courseName)
-}
-.padding(20)
-.campusGlass()
-.padding(20)
-~~~
-
-
-## 5. 复用刷新按钮
-
-课程作业、校园巴士都使用 `CampusRefreshAction`。组件提供 48 dp / 48 pt 的居中点击区域、无障碍标签和禁用态。页面负责请求、背景和刷新反馈。校园巴士手动刷新时，Android 用 `PullToRefreshBox`，iOS 在滚动区顶部叠加 `ProgressView`。定时轮询不触发顶部动画。
+**Android**
 
 ```kotlin
-// 请求期间禁用按钮，成功和失败时都要结束刷新状态。
-CampusRefreshAction("刷新校车位置", requestRefresh, enabled = !refreshing)
+// recordSpacing 在空间充足时将最后一项居中，第二个参数是行间距。
+val empty = loaded && !busy && error == null && rows.isEmpty()
+LazyColumn(Modifier.fillMaxSize(), verticalArrangement = recordSpacing(empty, 12.dp)) {
+    items(rows) { row -> Text(row.title) }
+    if (empty) item { RecordEmpty(R.drawable.ic_service_receipt, "暂无记录") }
+}
 ```
+
+**iOS**
 
 ```swift
-// 用页面状态驱动顶部进度圈，刷新序号变化时重启请求。
-CampusRefreshAction(label: "刷新校车位置", enabled: !refreshing) {
-    refreshing = true
-    refresh += 1
+// 将空状态挂在整个滚动区域。
+ScrollView {
+    LazyVStack { ForEach(rows) { row in Text(row.title) } }
+}
+.recordEmpty(loaded && !busy && error == nil && rows.isEmpty, "doc.text", "暂无记录")
+```
+
+## campusGlass · 玻璃背景
+
+[Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+
+### 复用示例
+
+**Android**
+
+```kotlin
+// 先设置外边距，再绘制背景和内容内边距。
+Text("内容", Modifier.padding(16.dp).campusGlass().padding(20.dp))
+```
+
+**iOS**
+
+```swift
+// 先设置内容内边距，再绘制背景和外边距。
+Text("内容").padding(20).campusGlass().padding(16)
+```
+
+## CampusGlassAlertDialog · 玻璃弹窗
+
+[Android · CampusDialogs.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusDialogs.kt)
+
+### 复用示例
+
+**Android**
+
+```kotlin
+// 外部点击和关闭按钮共用关闭回调。
+if (visible) CampusGlassAlertDialog(
+    onDismissRequest = close,
+    title = { Text("详情") },
+    confirmButton = { TextButton(onClick = close) { Text("关闭") } },
+    text = { Text(content) }
+)
+```
+
+## CampusGlassDatePickerDialog · 日期选择弹窗
+
+[Android · CampusDialogs.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusDialogs.kt)
+
+### 复用示例
+
+**Android**
+
+```kotlin
+// 在启用 ExperimentalMaterial3Api 的组合函数中调用，选中值为 UTC 毫秒。
+if (visible) {
+    val picker = rememberDatePickerState()
+    CampusGlassDatePickerDialog(
+        onDismissRequest = close,
+        confirmButton = {
+            TextButton(enabled = picker.selectedDateMillis != null, onClick = {
+                picker.selectedDateMillis?.let(onDateSelected)
+                close()
+            }) { Text("确定") }
+        },
+        dismissButton = { TextButton(onClick = close) { Text("取消") } }
+    ) { DatePicker(state = picker) }
 }
 ```
 
-## 6. 系统栏与滚动内容
+## LocalFeedback / campusFeedback · 倒计时悬浮提示
 
-Android 的 [CampusApp](../apps/android/app/src/main/java/com/campusbox/hunau/app/CampusApp.kt) 绘制全屏背景，[CampusNavigation](../apps/android/app/src/main/java/com/campusbox/hunau/navigation/CampusNavigation.kt) 统一处理左右安全区。iOS 的 [View.hunauBackground](../apps/ios/HUNAU/HUNAUTheme.swift) 只让背景延伸至屏幕边缘。固定控件应留在安全区内。
+[Android · CampusFeedback.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusFeedback.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+
+成功显示 3 秒，失败和待确认显示 4.5 秒。进度条表示剩余时间，新事件替换旧提示并重新计时。
+
+### 复用示例
+
+**Android**
 
 ```kotlin
-// 在滚动修饰符之后添加安全距离，让首屏标题和末尾操作可见。
+// 在组合函数中获取宿主，在点击或请求完成回调中触发。
+val feedback = LocalFeedback.current
+Button(onClick = { feedback.show("操作成功", FeedbackKind.Success) }) { Text("显示提示") }
+// 失败回调中调用 feedback.show("操作失败", FeedbackKind.Failure)
+// 结果未知时调用 feedback.show("请核对结果", FeedbackKind.Pending)
+```
+
+**iOS**
+
+```swift
+// 每次创建新的 CampusFeedback，重复文案也会重新计时。
+@State private var event: CampusFeedback?
+
+var body: some View {
+    Button("显示提示") { event = CampusFeedback("操作成功", .success) }
+        .campusFeedback($event)
+}
+// 失败回调中调用 event = CampusFeedback("操作失败", .failure)
+// 结果未知时调用 event = CampusFeedback("请核对结果", .pending)
+```
+
+## CampusFeedbackHost / CampusFeedbackBanner · 弹层提示
+
+[Android · CampusFeedback.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusFeedback.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+
+### 复用示例
+
+**Android**
+
+```kotlin
+// 在弹层内创建独立状态，将宿主放在内容上方。
+val feedback = remember { FeedbackState() }
+Box(Modifier.fillMaxSize()) {
+    Button(onClick = { feedback.show("操作失败", FeedbackKind.Failure) }) { Text("显示提示") }
+    CampusFeedbackHost(feedback, Modifier.align(Alignment.TopCenter).statusBarsPadding())
+}
+```
+
+**iOS**
+
+```swift
+// 在弹层根视图挂载横幅。关闭后要显示的提示在父视图 onDismiss 中触发。
+@State private var event: CampusFeedback?
+
+var body: some View {
+    Button("显示提示") { event = CampusFeedback("操作失败", .failure) }
+        .campusFeedback($event, alignment: .top)
+}
+```
+
+## RepairAttachment · 附件图片
+
+[iOS · RepairDetails.swift](../apps/ios/HUNAU/Services/RepairDetails.swift)
+
+### 复用示例
+
+**iOS**
+
+```swift
+// 传入 RepairAPI 和文件原始元数据。证件图片仅在点击后加载。
+RepairAttachment(api: api, file: file, showThumbnail: true)
+// 需要删除操作时传入回调。
+RepairAttachment(api: api, file: file, remove: onRemove)
+```
+
+## ChildBack / NavigationStack · 预测性返回
+
+[Android · CampusNavigation.kt](../apps/android/app/src/main/java/com/campusbox/hunau/navigation/CampusNavigation.kt) · [iOS · CampusNavigationView.swift](../apps/ios/HUNAU/CampusNavigationView.swift)
+
+保留二级页面预测性返回手势。Android 路由返回交给 `NavHost`，页内详情使用 `ChildBack`，避免普通 `BackHandler` 截断手势进度。iOS 保留原生侧滑。取消手势时停留在当前页，完成时只退一级。
+
+### 复用示例
+
+**Android**
+
+```kotlin
+// 导入 com.campusbox.hunau.navigation.ChildBack。仅详情接管手势，写入期间保护操作。
+ChildBack(enabled = detail != null, writing = submitting, back = { detail = null }) {
+    if (detail == null) ListContent() else DetailContent()
+}
+```
+
+**iOS**
+
+```swift
+// 在已有 NavigationStack 内使用系统导航入口。
+NavigationLink("查看详情") { DetailContent() }
+```
+
+## WindowInsets 与 hunauBackground
+
+[Android · CampusNavigation.kt](../apps/android/app/src/main/java/com/campusbox/hunau/navigation/CampusNavigation.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+
+背景铺至屏幕边缘，固定操作留在安全区内。由一层容器处理键盘避让。
+
+### 复用示例
+
+**Android**
+
+```kotlin
+// 将安全距离放在滚动区域内，内容可滚过系统栏下方。
 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical))) {
-    CampusHeader("用水服务")
+    Text("内容")
 }
 ```
 
+**iOS**
+
 ```swift
-// 保留 ScrollView 自动调整的内容边距，固定底栏使用 safeAreaInset。
-ScrollView {
-    CampusHeader(title: "用水服务").padding(16)
-}
-.hunauBackground()
+// 保留系统安全区，让背景延伸至屏幕边缘。
+ScrollView { Text("内容").padding(16) }
+    .hunauBackground()
 ```

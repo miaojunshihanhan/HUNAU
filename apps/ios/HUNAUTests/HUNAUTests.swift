@@ -154,6 +154,17 @@ struct HUNAUTests {
         #expect(throws: CampusError.sessionExpired) { try Homework.parse("<form>登录</form>", now: now) }
     }
 
+    @Test func noticeTargetsAndFormatting() throws {
+        let row = try Notice.parse(["uuid":"n","title":"放假问卷","sender":"学工系统",
+            "content":"**重点** [作业](https://example.org/view)",
+            "attachment":[["attCloudDisk":["fileName":"作业说明.pdf","objectId":"example"]]]])
+        #expect(row.survey)
+        #expect(row.resources.count == 2)
+        #expect(row.resources.contains { $0.file && $0.suffix == "pdf" })
+        #expect(row.resources.contains { $0.homework })
+        #expect(String(row.formatted.characters) == "重点 作业")
+    }
+
     @Test func noticePaginationAndHTML() throws {
         let a = try Notice.parse(["uuid":"a","idCode":"11","title":"标题","content":"摘要"])
         let b = try Notice.parse(["uuid":"b","idCode":"12"])

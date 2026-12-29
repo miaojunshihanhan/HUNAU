@@ -108,6 +108,7 @@ struct CampusNavigationView: View {
     let session: CampusSession
     let onSignOut: () -> Void
 
+    @State private var surveyTitle: String?
     @State private var selectedDock: CampusDestination?
     @State private var navigationPath = [CampusDestination]()
     @State private var shortcuts = [CampusDestination]()
@@ -181,13 +182,24 @@ struct CampusNavigationView: View {
         case .score:
             ScoreView(client: client, model: scores)
         case .notices:
-            NoticeView(client: client)
+            NoticeView(client: client, homework: {
+                if dockItems.contains(.homework) { navigationPath.removeAll() }
+                open(.homework)
+            }, survey: { title in
+                surveyTitle = title
+                // 先退回上一级，等导航栈更新后再打开问卷，避免返回时再次进入通知。
+                if navigationPath.last == .notices { navigationPath.removeLast() }
+                Task { @MainActor in
+                    await Task.yield()
+                    open(.survey)
+                }
+            })
         case .homework:
             HomeworkView()
         case .leave:
             LeaveView(client: client)
         case .survey:
-            SurveyView(client: client).id(session.account)
+            SurveyView(client: client, noticeTitle: $surveyTitle).id(session.account)
         case .bus:
             BusView()
         case .water:

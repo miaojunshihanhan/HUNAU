@@ -91,6 +91,8 @@ struct RepairAttachment: View {
     let api: RepairAPI
     let file: CampusJSON
     var remove: (() -> Void)?
+    var showThumbnail = false
+    @State private var thumbnail: UIImage?
     @State private var preview = false
     @State private var deleting = false
     @State private var image: UIImage?
@@ -103,10 +105,22 @@ struct RepairAttachment: View {
         let sensitive = file.field("_field") == "zjsmj" || !(file.field("_label") + name).captures("证件|身份证|学生证|教工卡|扫描件").isEmpty
         HStack {
             Button { preview = true } label: {
-                Label(sensitive ? "证件图片" : name.or("查看附件图片"), systemImage:"photo").lineLimit(2)
+                if let thumbnail, showThumbnail && !sensitive {
+                    Image(uiImage:thumbnail).resizable().scaledToFit().frame(maxHeight:180)
+                        .accessibilityLabel(name.or("查看附件图片"))
+                } else {
+                    Label(sensitive ? "证件图片" : name.or("查看附件图片"), systemImage:"photo").lineLimit(2)
+                }
             }.disabled(id.isEmpty)
             Spacer()
             if remove != nil { Button("删除",role:.destructive) { deleting = true } }
+        }
+        .task(id:id) {
+            thumbnail = nil
+            guard showThumbnail, !sensitive, !id.isEmpty,
+                  let data = try? await api.read({ try await $0.image(id) }),
+                  let original = UIImage(data:data) else { return }
+            thumbnail = await original.byPreparingThumbnail(ofSize:CGSize(width:600,height:600))
         }
         .alert("确认删除附件？",isPresented:$deleting) {
             Button("取消",role:.cancel) {}
@@ -144,14 +158,44 @@ struct RepairDetails: View {
     private var order: RepairOrder { detail.order }
     private var raw: CampusJSON { order.raw }
     private static let link = #"<<[^>]*?/file/download[^>]*?[?&]id=([A-Za-z0-9_.-]+)[^>]*>>"#
-    private var attachments: [CampusJSON] {
-        var items = detail.files
-        for log in detail.logs {
-            items += repairRows(log["attachments"])
-            for match in log.display("description").captures(Self.link) { items.append(["id":match[1]]) }
+    private var explanation: String {
+        let key = detail.fields.first { $0.label.contains("处理完成说明") }?.id ?? ""
+        return raw.display(key,"clwcsm","chlwchshm","clwcshm","chlwcsm","chlwcshm","clwchshm","处理完成说明")
+    }
+    private var completedPhotos: [CampusJSON] {
+        attachments.filter {
+            ["wxtp","cltp","wxjg_tp"].contains($0.field("_field")) ||
+            !$0.field("_label").captures("处理完成图片|维修结果|维修完成|维修后|处理结果|完工").isEmpty
         }
+    }
+    private var result: String {
+        let field = detail.fields.first { !$0.upload && !$0.label.captures("处理结果|维修结果|维修完成描述").isEmpty }
+        return raw.display("chljg","wxjg","repair_result",field?.id ?? "")
+    }
+    // 返修会有多条完成记录，工单级结果只补到最近一次。
+    private var completion: Int? {
+        detail.logs.firstIndex {
+            !($0.display("action_name","action","node_name") + $0.display("description"))
+                .captures("维修完成|完成维修|完工|处理完成").isEmpty
+        }
+    }
+    private func progress(_ log: CampusJSON, completed: Bool) -> String {
+        var entries = [log.display("description"), log.display("chljg","wxjg","repair_result","result","content","remark")]
+        if completed {
+            if !entries.joined().contains(result) { entries.append(result) }
+            if !entries.joined().contains(explanation) { entries.append(explanation) }
+        }
+        var lines = [String]()
+        for value in entries {
+            let line = value.replacingOccurrences(of:Self.link,with:"",options:.regularExpression)
+                .replacingOccurrences(of:"$$",with:"").serviceTrim
+            if !line.isEmpty && !lines.contains(line) { lines.append(line) }
+        }
+        return lines.joined(separator:"\n")
+    }
+    private var attachments: [CampusJSON] {
         var seen = Set<String>()
-        return items.filter { seen.insert($0.field("id","file_id")).inserted }
+        return detail.files.filter { seen.insert($0.field("id","file_id")).inserted }
     }
     var body: some View {
         if detail.incomplete {
@@ -187,7 +231,7 @@ struct RepairDetails: View {
             info("问题描述",order.description)
             info("补充说明",raw.display("bchshm"))
             ForEach(Array(detail.fields.enumerated()),id:\.offset) { _, field in
-                if !field.upload && !["xm","xgh","lxfs","wtmsh","bchshm","yywxsj","yyrq","bxdd","classify"].contains(field.id) {
+                if !field.upload && !field.label.contains("处理完成") && !["xm","xgh","lxfs","wtmsh","bchshm","yywxsj","yyrq","bxdd","classify"].contains(field.id) {
                     let text = raw.display(field.id)
                     info(field.label,field.date ? SchoolDate.display(text) : text)
                 }
@@ -196,30 +240,38 @@ struct RepairDetails: View {
         Section("维修结果与评价") {
             info("维修人员",raw.display("actual_handler"))
             info("维修部门",raw.display("actual_handler_department"))
-            info("处理结果",raw.display("chljg"))
+            if result != explanation { info("处理结果",result) }
+            info("处理完成说明",explanation)
+            if !completedPhotos.isEmpty {
+                Text("处理完成图片").font(.headline)
+                ForEach(Array(completedPhotos.enumerated()),id:\.offset) { _, file in
+                    RepairAttachment(api:model.api,file:file,showThumbnail:true)
+                }
+            }
             info("完成时间",SchoolDate.display(raw.display("complete_time")))
             info("评分",raw.display("score").or("暂未评价"))
             info("评价类型",raw.display("评价类型","evaluate_type"))
             info("评价时间",SchoolDate.display(raw.display("evaluate_time","evaluation_time","pjshj")))
             info("评价内容",raw.display("user_response"))
         }
-        if !attachments.isEmpty {
+        let photoIDs = Set(completedPhotos.map { $0.field("id","file_id") })
+        let otherFiles = attachments.filter { !photoIDs.contains($0.field("id","file_id")) }
+        if !otherFiles.isEmpty {
             Section("相关附件") {
-                ForEach(Array(attachments.enumerated()),id:\.offset) { _, file in
+                ForEach(Array(otherFiles.enumerated()),id:\.offset) { _, file in
                     RepairAttachment(api:model.api,file:file)
                 }
             }
         }
         Section("处理进度") {
             if detail.logs.isEmpty { Text("暂无处理记录") }
-            ForEach(Array(detail.logs.enumerated()),id:\.offset) { _, log in
-                let description = log.display("description").replacingOccurrences(of:Self.link,with:"",options:.regularExpression)
-                    .replacingOccurrences(of:"$$",with:"").serviceTrim
+            ForEach(Array(detail.logs.enumerated()),id:\.offset) { index, log in
+                let entry = progress(log, completed: index == completion)
                 VStack(alignment:.leading,spacing:4) {
                     Text(log.display("action_name","action","node_name").or("处理记录")).font(.headline)
                     Text(SchoolDate.display(log.display("create_time","modify_time"))).font(.caption)
                     Text(log.display("create_user","modify_user").or("系统") + "  " + log.display("create_department","department"))
-                    Text(description)
+                    if !entry.isEmpty { Text(entry) }
                 }.textSelection(.enabled)
             }
         }

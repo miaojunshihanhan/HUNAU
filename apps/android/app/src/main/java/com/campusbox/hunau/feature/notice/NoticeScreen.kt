@@ -1,6 +1,6 @@
 package com.campusbox.hunau.feature.notice
 
-import android.graphics.ImageDecoder
+import com.campusbox.hunau.feature.homework.openStudyApp
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -11,8 +11,6 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -23,17 +21,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import com.campusbox.hunau.R
-import com.campusbox.hunau.app.appHttpClientBuilder
 import com.campusbox.hunau.ui.*
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import okhttp3.Request
-import java.nio.ByteBuffer
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean, back: () -> Unit) {
+internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean,
+    onHomework: () -> Unit = {}, onSurvey: (String) -> Unit = {}, back: () -> Unit) {
     val state = rememberLazyListState()
     val scope = rememberCoroutineScope()
     val visible = remember(model.rows, model.filter) {
@@ -70,7 +64,8 @@ internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean, 
             }
         }
     }
-    model.selected?.let { NoticeDialog(model, it) }
+    model.selected?.let { row ->
+        NoticeDialog(model, row, { model.close(); onHomework() }, { model.close(); onSurvey(row.title) }) }
 }
 
 @Composable
@@ -96,7 +91,8 @@ private fun NoticeCard(row: Notice, open: () -> Unit) {
 }
 
 @Composable
-private fun NoticeDialog(model: NoticeModel, row: Notice) {
+private fun NoticeDialog(model: NoticeModel, row: Notice, homework: () -> Unit, survey: () -> Unit) {
+    val feedback = remember(row.uuid) { FeedbackState() }
     Dialog(model::close) {
         Box(Modifier.fillMaxWidth().padding(vertical = 24.dp)) {
             val colors = MaterialTheme.colorScheme
@@ -121,10 +117,10 @@ private fun NoticeDialog(model: NoticeModel, row: Notice) {
                     }
                     else -> {
                         if (row.body.isNotBlank()) CampusSection("通知正文") {
-                            SelectionContainer { Text(row.body, style = MaterialTheme.typography.bodyLarge) }
+                            SelectionContainer { Text(remember(row.html, row.body) { formattedNotice(row) }, style = MaterialTheme.typography.bodyLarge) }
                         }
                         if (row.resources.isNotEmpty()) CampusSection("相关附件与链接") {
-                            row.resources.forEach { ResourceLink(it) }
+                            row.resources.forEach { ResourceLink(row, it, homework, survey, feedback) }
                         } else if (row.body.isBlank()) Text("暂无正文")
                         if (model.readError) {
                             Text("已读同步失败", color = colors.error)
@@ -134,40 +130,30 @@ private fun NoticeDialog(model: NoticeModel, row: Notice) {
                 }
                 TextButton(model::close, Modifier.fillMaxWidth()) { Text("关闭") }
             }
+            CampusFeedbackHost(feedback, Modifier.align(Alignment.TopCenter))
         }
     }
 }
 
-private val images by lazy { appHttpClientBuilder().build() }
-
 @Composable
-private fun ResourceLink(item: Resource) {
+private fun ResourceLink(row: Notice, item: Resource, homework: () -> Unit,
+                         survey: () -> Unit, feedback: FeedbackState) {
+    val context = LocalContext.current
     val handler = LocalUriHandler.current
-    val feedback = com.campusbox.hunau.ui.LocalFeedback.current
-    val preview by produceState<ImageBitmap?>(null, item) {
-        value = null
-        if (item.image && item.url.startsWith("https://")) value = withContext(Dispatchers.IO) {
-            runCatching {
-                images.newCall(Request.Builder().url(item.url).build()).execute().use { response ->
-                    val source = response.body?.source() ?: return@use null
-                    if (!response.isSuccessful || source.request(6L * 1024 * 1024)) return@use null
-                    val input = ImageDecoder.createSource(ByteBuffer.wrap(source.readByteArray()))
-                    ImageDecoder.decodeBitmap(input) { decoder, info, _ ->
-                        decoder.setTargetSampleSize(1 + maxOf(info.size.width, info.size.height) / 1200)
-                    }.asImageBitmap()
-                }
-            }.getOrNull()
-        }
-    }
     TextButton({
-        runCatching { handler.openUri(item.url) }.onFailure {
-            feedback.show("无法打开该链接", com.campusbox.hunau.ui.FeedbackKind.Failure)
+        when {
+            item.homework -> homework()
+            row.opensSurvey(item) -> survey()
+            item.image || item.file -> if (!openStudyApp(context, row.studyLink)) {
+                feedback.show("无法打开学习通，请检查是否已安装并启用", FeedbackKind.Failure)
+            }
+            else -> runCatching { handler.openUri(item.url) }.onFailure {
+                feedback.show("无法打开该链接", FeedbackKind.Failure)
+            }
         }
     }, Modifier.fillMaxWidth()) {
-        preview?.let { Image(it, item.name, Modifier.fillMaxWidth().heightIn(max = 360.dp)) } ?: run {
-            Icon(painterResource(R.drawable.ic_service_receipt), null, Modifier.size(20.dp))
-            Spacer(Modifier.width(8.dp))
-            Text(item.name, Modifier.weight(1f))
-        }
+        Icon(painterResource(R.drawable.ic_service_receipt), null, Modifier.size(20.dp))
+        Spacer(Modifier.width(8.dp))
+        Text(if (item.homework) "前往课程作业" else item.name, Modifier.weight(1f))
     }
 }

@@ -98,7 +98,8 @@ internal class NoticeModel(
         detailJob = viewModelScope.launch {
             try {
                 val detail = withContext(io) { readRequest { api.detail(row) } }
-                selected = detail.copy(read = rows.firstOrNull { it.uuid == row.uuid }?.read ?: detail.read)
+                selected = detail.copy(title = if (row.survey && !detail.survey) row.title else detail.title,
+                    sender = if (row.survey && detail.sender.isBlank()) row.sender else detail.sender, read = rows.firstOrNull { it.uuid == row.uuid }?.read ?: detail.read)
                 mark()
             } catch (e: CancellationException) {
                 throw e
@@ -114,7 +115,7 @@ internal class NoticeModel(
 
     fun mark() {
         val row = selected ?: return
-        if (row.read || marking) return
+        if (row.read || row.uuid in syncing) return
         syncing.add(row.uuid)
         readError = false
         viewModelScope.launch {
