@@ -55,11 +55,7 @@ internal class ShuttlePaint {
         box(10.02f, 12.87f, 3.56f, 3.56f, 1.78f, 0xFFF4F5F2, 0xFF7D888B),
         box(10.95f, 13.8f, 1.7f, 1.7f, 0.85f, 0xFF4B5557),
         box(11.42f, 14.27f, 0.76f, 0.76f, 0.38f, 0xFFCFD6D6, detail=true),
-        // 车尾用竖向红灯，车头用斜风挡、外伸后视镜和暖色前灯，缩小时也保留。
-        box(-18.8f, 8.2f, 2.8f, 5.35f, 1.05f, 0xFF952934),
-        box(-18.65f, 8.3f, 2.2f, 3.9f, 0.9f, 0xFFFF6950, 0xFFE32325),
-        box(-18.4f, 11.95f, 1.85f, 0.7f, 0.25f, 0xFFFFC49A),
-        box(-17.1f, 1.05f, 3.2f, 0.96f, 0.42f, 0xFFFF5845),
+        // 缩小时保留斜风挡、后视镜和前灯，方便辨认车头方向。
         poly(floatArrayOf(10.1f, 0.35f, 16f, 0.35f, 18.3f, 4.3f, 19.8f, 9.1f, 19.8f, 12.6f, 18.4f, 14.3f, 15f, 14.3f, 15f, 9.1f, 10.1f, 9.1f), 0xFFFAFCF9, 0xFFCFDCDC),
         poly(floatArrayOf(11f, 0.9f, 15.55f, 0.9f, 18.9f, 8.6f, 11f, 8.6f), 0xFF16323E),
         poly(floatArrayOf(11.85f, 1.6f, 15.2f, 1.6f, 17.8f, 7.8f, 11.85f, 7.8f), 0xFF70C4D3, 0xFF274654),
