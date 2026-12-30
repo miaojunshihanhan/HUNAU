@@ -32,14 +32,17 @@ private struct LibrarySoftware:View {
             for (k,group) in frame.groups(simple:true).enumerated() where !group.isEmpty {
                 let m = mesh.parts[k]
                 for v in group {
-                    let cs = cos(v.w), sn = sin(v.w)
+                    let cs:Float = cos(v.w), sn:Float = sin(v.w)
                     for i in stride(from:0,to:m.count,by:30) {
                         var p = Path(),depth:CGFloat = 0
                         for j in stride(from:i,to:i+30,by:10) {
-                            let localX = m[j]*(v.y > 0 ? v.y : 1)
-                            let x = CGFloat(localX*cs+m[j+2]*sn+v.x)
+                            let localX:Float = m[j]*(v.y > 0 ? v.y : 1)
+                            let localZ:Float = m[j+2]
+                            let rotatedX:Float = localX*cs + localZ*sn
+                            let rotatedZ:Float = localZ*cs - localX*sn
+                            let x = CGFloat(rotatedX + v.x)
                             let y = CGFloat(m[j+1]+min(v.y,0))
-                            let z = CGFloat(m[j+2]*cs-localX*sn+v.z)
+                            let z = CGFloat(rotatedZ + v.z)
                             let point = frame.project(x,y,z)
                             if i == j { p.move(to:point) } else { p.addLine(to:point) }
                             depth += (z*cos(a.yaw)-x*sin(a.yaw))*cos(a.pitch)+y*sin(a.pitch)

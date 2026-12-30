@@ -13,7 +13,8 @@ struct ServicePortTests {
             "NSAppTransportSecurity": ["NSAllowsArbitraryLoads": false]
         ]
         let diagnostics = CampusReleaseDiagnostics.run(info: info)
-        #expect(diagnostics.allSatisfy(\.passed))
+        let allPassed = diagnostics.allSatisfy(\.passed)
+        #expect(allPassed)
         #expect(CampusPermission.allCases.count == 3)
     }
 
