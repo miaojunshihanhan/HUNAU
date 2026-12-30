@@ -3,6 +3,21 @@ import Testing
 @testable import HUNAU
 
 @MainActor struct LibraryTests {
+    @Test func libraryInlineStepsAndScene() {
+        let quick = LibraryPage(tab:0,stage:2,history:false)
+        #expect(quick == .match)
+        #expect(quick.showsRoom && quick.isResult)
+        let time = LibraryPage(tab:1,stage:1,history:false)
+        #expect(time == .time)
+        #expect(time.showsRoom && !time.isResult)
+        #expect(LibraryPage(tab:1,stage:2,history:false) == .seats)
+        for tab in 0...2 {
+            let home = LibraryPage(tab:tab,stage:0,history:false)
+            let history = LibraryPage(tab:tab,stage:0,history:true)
+            #expect(home == .home && !home.showsRoom)
+            #expect(history == .history && !history.showsRoom)
+        }
+    }
     @Test func orbitAroundEdgeSeat() {
         let rows:[CampusJSON] = [["x":1,"y":1,"seatNum":"A"],["x":64,"y":1,"seatNum":"B"],
                                  ["x":64,"y":40,"seatNum":"C"],["x":1,"y":40,"seatNum":"D"]]

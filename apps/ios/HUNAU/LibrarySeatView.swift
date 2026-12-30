@@ -2,7 +2,7 @@ import SwiftUI
 import MetalKit
 
 // 每段动画使用独立的显示时钟，取消或切换场景时释放回调。
-@MainActor private final class LibraryDisplayClock:NSObject {
+@MainActor final class LibraryDisplayClock:NSObject {
     private var link:CADisplayLink?
     private var continuation:AsyncStream<Double>.Continuation?
     func ticks(_ fps:Int) -> AsyncStream<Double> {
@@ -79,14 +79,29 @@ struct LibrarySeatView:View {
     @State private var ready = false
     @State private var retry = 0
     @State private var paused = false
-    @State private var shown:LibraryGrid?
+    // 网格只由页面决定，旧动画完成时不得再把上一个房间写回当前画面。
+    private var grid:LibraryGrid? { map?.valid == true ? map : nil }
+    // 入场先推进建筑镜头；只保存动画阶段，不缓存上一次的房间。
+    @State private var roomVisible = false
+    private var shown:LibraryGrid? { roomVisible ? grid : nil }
+    private struct SceneKey:Equatable {
+        let room:String
+        let floor:String
+        let flat:Bool
+        let valid:Bool
+        let focus:String
+    }
+    private var sceneKey:SceneKey {
+        SceneKey(room:room,floor:floor,flat:flat,valid:grid != nil,focus:focus)
+    }
+    @State private var previousScene:SceneKey?
     @State private var cam = LibraryCamera()
-    @State private var alpha = 1.0
     @State private var previous = CGSize.zero
     @State private var magnification:CGFloat = 1
     @State private var motion:Task<Void,Never>?
     @State private var size = CGSize.zero
     @State private var moving = false
+    @State private var opacity = 1.0
     private var level:Float {
         let n = floorNumber(floor)
         return (1...4).contains(n) ? Float(n) : 0
@@ -105,11 +120,11 @@ struct LibrarySeatView:View {
                             if ok { if !ready { ready = true } } else { fallback = true }
                         }
                     }
-                    if live { labels }
+                    if live && shown != nil { labels.transition(.identity) }
                     if failed { Button("重新加载模型"){ retry += 1 } }
                     else if !ready && !fallback { ProgressView() }
                 }
-                .frame(maxWidth:.infinity,maxHeight:.infinity).clipped().opacity(alpha)
+                .frame(maxWidth:.infinity,maxHeight:.infinity).clipped().opacity(opacity)
                 .contentShape(Rectangle())
                 .gesture(SpatialTapGesture(count:2).exclusively(before:SpatialTapGesture()).onEnded { event in
                     switch event {
@@ -138,7 +153,7 @@ struct LibrarySeatView:View {
                     cam.zoom = next
                     magnification = amount
                 }.onEnded { _ in magnification = 1 })
-                if full && live && threeD && !failed && (ready || fallback),let grid = shown {
+                if full && live && threeD && !moving && !failed && (ready || fallback),let grid = shown {
                     VStack(alignment:.leading,spacing:8) {
                         HStack(spacing:7) {
                             Circle().fill(Color(red:0.67,green:0.94,blue:0.74)).frame(width:18,height:18)
@@ -157,7 +172,7 @@ struct LibrarySeatView:View {
                         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing).allowsHitTesting(false)
                 }
                 HStack(spacing:0) {
-                    if shown == nil && !reduced && level == 0 {
+                    if grid == nil && !reduced && level == 0 {
                         CampusIconAction(label:paused ? "继续旋转" : "暂停旋转",action:{paused.toggle()}) {
                             Image(systemName:paused ? "play.fill" : "pause.fill")
                         }
@@ -168,16 +183,20 @@ struct LibrarySeatView:View {
                     }
                 }.font(.system(size:17,weight:.medium)).campusGlass(radius:24).padding(4)
             }
-            .onAppear { size = geo.size; transition() }
+            .onAppear { size = geo.size }
             .onChange(of:geo.size) { size = $0 }
         }
         .task(id:retry) { await load() }
-        .onChange(of:map?.valid) { _ in transition() }
-        .onChange(of:room) { _ in transition() }
-        .onChange(of:floor) { _ in transition() }
-        .onChange(of:flat) { _ in transition() }
-        .onChange(of:live) { _ in if moving { transition() } else { shown = map?.valid == true ? map : nil } }
-        .onChange(of:focus) { _ in if !moving { locate() } }
+        // 以当前场景启动任务，避免单参数 onChange 的闭包拿到切换前的房间和焦点。
+        .task(id:sceneKey) {
+            guard !Task.isCancelled else { return }
+            let old = previousScene
+            previousScene = sceneKey
+            if let old,old.focus != focus && old.room == room && old.valid == sceneKey.valid &&
+                old.flat == flat && !moving {
+                locate()
+            } else { transition(immediate:old == nil) }
+        }
         .onChange(of:phase) { state in
             if state == .active { if moving { transition() } }
             else { motion?.cancel() }
@@ -242,38 +261,51 @@ struct LibrarySeatView:View {
         guard f.grid != nil,f.unit > 0 else { return }
         let dest = f.focused(c,zoom:cam.zoom*max(1,70/f.unit))
         motion?.cancel()
-        motion = Task { await move(dest,0.35,1) }
+        motion = Task { await move(dest,0.35) }
     }
-    private func transition(reset:Bool = false) {
+    private func transition(reset:Bool = false,immediate:Bool = false) {
         motion?.cancel()
+        let entering = grid != nil
+        let target = entering ? LibraryCamera(yaw:flat ? 0 : -0.22,pitch:flat ? .pi/2 : 0.94) :
+            LibraryCamera(yaw:level > 0 ? 0 : -0.31)
+        if immediate || reduced || reset && roomVisible != entering {
+            moving = false
+            roomVisible = entering
+            cam = target
+            opacity = 1
+            if !reset { locate() }
+            return
+        }
         moving = true
-        let next = map?.valid == true ? map : nil
-        let target = next == nil ? LibraryCamera(yaw:level > 0 ? 0 : -0.31) :
-            LibraryCamera(yaw:flat ? 0 : -0.22,pitch:flat ? .pi/2 : 0.94)
+        if !entering && roomVisible {
+            // 退出时立即解除座位焦点，从建筑特写拉回全景。
+            roomVisible = false
+            cam = target
+            cam.zoom = 2.5
+            opacity = 0.45
+        }
         motion = Task {
-            if (shown == nil) != (next == nil) {
-                var close = cam
-                close.zoom = next == nil ? 0.7 : 2.5
-                close.pan = .zero
-                close.pivot = .zero
-                close.pivotHeight = 0
-                await move(close,0.45,0.38)
-                guard !Task.isCancelled else { return }
-                cam = target
-                cam.zoom = next == nil ? 2.5 : 0.65
-            }
-            shown = next
-            await move(target,0.45,1)
             guard !Task.isCancelled else { return }
-            shown = map?.valid == true ? map : nil
+            if entering && !roomVisible {
+                var close = cam
+                close.zoom = max(2.5,cam.zoom*1.25)
+                close.pan = .zero
+                await move(close,0.42,fade:0.4)
+                guard !Task.isCancelled else { return }
+                roomVisible = true
+                cam = target
+                cam.zoom = 0.7
+            }
+            await move(target,0.4)
+            guard !Task.isCancelled else { return }
             moving = false
             if !reset { locate() }
         }
     }
-    private func move(_ dest:LibraryCamera,_ duration:Double,_ opacity:Double) async {
+    private func move(_ dest:LibraryCamera,_ duration:Double,fade:Double = 1) async {
         guard !Task.isCancelled else { return }
-        if reduced { cam = dest;alpha = opacity;return }
-        let start = CACurrentMediaTime(),old = cam,initial = alpha
+        if reduced { cam = dest; opacity = fade; return }
+        let start = CACurrentMediaTime(),old = cam,initialOpacity = opacity
         let clock = LibraryDisplayClock()
         defer { clock.stop() }
         for await now in clock.ticks(60) {
@@ -287,7 +319,7 @@ struct LibrarySeatView:View {
             cam.pivot = CGPoint(x:old.pivot.x+(dest.pivot.x-old.pivot.x)*k,
                                 y:old.pivot.y+(dest.pivot.y-old.pivot.y)*k)
             cam.pivotHeight = old.pivotHeight+(dest.pivotHeight-old.pivotHeight)*k
-            alpha = initial+(opacity-initial)*Double(k)
+            opacity = initialOpacity+(fade-initialOpacity)*Double(k)
             if t >= 1 { return }
         }
     }

@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import QuartzCore
 
 private struct BookingSummary {
     let number:String
@@ -22,7 +23,6 @@ private struct LibraryPrompt {
     @Published var date = Date()
     @Published var hours = LibraryHours(day:"",times:[],advance:1,minimum:0,maximum:0,pauses:[])
     @Published var stage = 0
-    @Published var full = false
     @Published var mode = 0
     @Published var building = ""
     @Published var floor = ""
@@ -60,12 +60,12 @@ private struct LibraryPrompt {
     }
     func clearRoom() {
         if tab == 0,stage == 2,let requested { slot = requested }
-        selected = ""; focus = ""; query = ""; full = false
+        selected = ""; focus = ""; query = ""
         stage = 0; mode = 0; grid = nil; room = LibraryItem()
     }
     func close() {
         guard !writing else { return }
-        if full { full = false; return }
+        prompt = nil
         task?.cancel()
         busy = false
         errorText = ""
@@ -124,7 +124,20 @@ private struct LibraryPrompt {
     func refresh() {
         if history != nil { records(); return }
         if tab == 2 { if !keyword.isEmpty { search() }; return }
-        if stage == 2 && tab == 1 { enter(); return }
+        if stage == 2 {
+            if tab == 1 { enter() }
+            else {
+                // 刷新匹配结果只重新检查当前房间，不退出结果页或重新分配座位。
+                let id = room["roomId"],t = slot
+                run({ try await $0.grid(id,t) }) { grid in
+                    self.grid = grid
+                    if !grid.seats.contains(where:{ $0.number == self.selected && $0.available }) {
+                        self.errorText = "匹配座位已失效，请重新匹配"
+                    }
+                }
+            }
+            return
+        }
         let quick = tab == 0
         if quick { clearRoom() }
         if stage == 0 { rooms = [] }
@@ -182,7 +195,7 @@ private struct LibraryPrompt {
     func enter() {
         guard stillAvailable(slot) else { return }
         let t = slot, id = room["id"]
-        selected = ""; focus = ""; query = ""; stage = 1
+        selected = ""; focus = ""; query = ""
         run({ try await $0.grid(id,t) }) {
             self.grid = $0; self.stage = 2; self.mode = $0.valid ? 0 : 2
         }
@@ -192,7 +205,8 @@ private struct LibraryPrompt {
         let t = stage == 2 ? (requested ?? slot) : slot, scope = filter
         guard stillAvailable(t) else { return }
         requested = t
-        clearRoom()
+        // 重新匹配时保留当前结果页，成功后一次替换房间和座位。
+        if stage != 2 { clearRoom() }
         run({ api -> (LibraryItem,LibrarySlot,LibraryGrid) in
             var row = try await api.match(scope,t)
             guard !row["roomId"].isEmpty,!row["seatNum"].isEmpty else { throw LibraryFailure("暂无匹配座位") }
@@ -262,62 +276,118 @@ private struct LibraryPrompt {
         run({ try await $0.detail(book) }) { self.prompt = LibraryPrompt(title:book.title,text:"",detail:$0) }
     }
 }
+// 在同一页面切换内容，只有时段和选座步骤使用房间网格。
+enum LibraryPage:Equatable {
+    case home, history, time, match, seats
+
+    var isResult:Bool { self == .match || self == .seats }
+    var showsRoom:Bool { self == .time || isResult }
+    var title:String {
+        switch self {
+        case .home: return "图书馆"
+        case .history: return "预约记录"
+        case .time: return "预约时段"
+        case .match: return "匹配结果"
+        case .seats: return "选择座位"
+        }
+    }
+    init(tab:Int,stage:Int,history:Bool) {
+        if history { self = .history }
+        else if stage == 2 { self = tab == 0 ? .match : .seats }
+        else if stage == 1 && tab == 1 { self = .time }
+        else { self = .home }
+    }
+}
+
 struct LibraryView: View {
     @StateObject private var m:LibraryModel
+    init(client:ServiceClient) { _m = StateObject(wrappedValue:LibraryModel(client)) }
+
+    var body:some View {
+        LibraryPageView(m:m,page:LibraryPage(tab:m.tab,stage:m.stage,history:m.history != nil))
+            .onAppear { if m.slot.day.isEmpty && !m.busy && m.stage == 0 && m.history == nil { m.refresh() } }
+    }
+}
+
+private struct LibraryPageView:View {
+    @ObservedObject var m:LibraryModel
+    let page:LibraryPage
+    @State private var full = false
+    @State private var modelFraction:CGFloat = 0.36
     @FocusState private var searchingSeat:Bool
     @State private var endpoint = 0
     @State private var draft:LibrarySlot?
     @Environment(\.isPushedService) private var pushed
-    init(client:ServiceClient) { _m = StateObject(wrappedValue:LibraryModel(client)) }
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    private var inside:Bool { page != .home }
+    private var blocked:Bool { m.writing || draft != nil || m.prompt != nil }
+    private func back() {
+        guard !blocked else { return }
+        searchingSeat = false
+        m.close()
+    }
+    private var backButton:some View {
+        Button(action:back) {
+            Image(systemName:"chevron.backward").font(.body.weight(.semibold))
+        }.accessibilityLabel("返回").disabled(blocked)
+    }
+    @ViewBuilder private var actions:some View {
+        if page == .home {
+            CampusIconAction(label:"预约记录",action:{m.records()},enabled:!m.busy) {
+                Image(systemName:"clock.arrow.circlepath").font(.title3)
+            }
+        }
+        CampusRefreshAction(label:"刷新",enabled:!m.busy,action:m.refresh)
+    }
 
     var body:some View {
         GeometryReader { geo in
             let h = geo.size.height
-            let fraction:CGFloat = h < 420 ? 0.18 : (m.stage == 2 ? 0.59 : 0.36)
+            let fraction:CGFloat = h < 420 ? 0.18 : modelFraction
             VStack(spacing:6) {
-                if !m.full {
-                    HStack {
-                        if m.stage > 0 || m.history != nil { Button("返回",action:m.close).disabled(m.writing) }
-                        if !pushed { Text("图书馆").font(.title2.bold()) }
+                if !full && !pushed {
+                    HStack(spacing:0) {
+                        if inside { backButton.frame(width:44,height:44) }
+                        Text(page.title).font(.title2.bold())
                         Spacer()
-                        if m.stage == 0 && m.history == nil { CampusIconAction(label:"预约记录",action:{m.records()},enabled:!m.busy) { Image(systemName:"clock.arrow.circlepath").font(.title3) } }
-                        CampusRefreshAction(label:"刷新",enabled:!m.busy,action:m.refresh)
+                        actions
                     }
                 }
-                LibrarySeatView(map:m.grid,room:m.room.place,floor:m.tab == 1 ? m.floor : "",
-                                live:m.stage == 2,flat:m.mode == 1,threeD:m.mode == 0,selected:m.selected,focus:m.focus,full:$m.full) { n in
-                    if m.tab == 1 && !m.busy { m.selected = n }
+                LibrarySeatView(map:page.showsRoom ? m.grid : nil,room:page.showsRoom ? m.room.place : "",
+                                floor:m.tab == 1 ? m.floor : "",live:page.isResult,
+                                flat:page.isResult && m.mode == 1,threeD:page.isResult && m.mode == 0,
+                                selected:page.isResult ? m.selected : "",focus:page.isResult ? m.focus : "",full:$full) { n in
+                    if page == .seats && !m.busy { m.selected = n }
                 }
-                .frame(height:m.full ? h : min(h*fraction,max(44,h-205)))
+                .frame(height:full ? h : min(h*fraction,max(44,h-205)))
                 .clipShape(RoundedRectangle(cornerRadius:20,style:.continuous))
                 .campusGlass(radius:20)
-                .animation(.easeInOut(duration:0.45),value:m.stage)
-                if !m.full {
-                    if m.history == nil && m.stage != 2 {
+                if !full {
+                    if page == .home || page == .time {
                         CampusRecordTabs(folders:["快速预约","座位预约","馆藏查询"],
                             selected:Binding(get:{m.tab},set:m.changeTab),enabled:!m.writing)
                     }
                     progress
                     ScrollView {
                         LazyVStack(alignment:.leading,spacing:12) {
-                            if let history = m.history {
-                                Text("预约记录").font(.headline)
+                            if page == .history {
+                                let history = m.history ?? []
                                 records(history,false)
                                 if history.isEmpty && m.ready { empty("暂无预约") }
                                 if !m.cursor.isEmpty { CampusGlassButton(label:"加载更多",action:{m.records(true)},enabled:!m.busy) }
                             } else if m.tab == 2 { catalog }
                             else {
-                                if m.stage == 0 { records(m.current,true) }
-                                if m.stage == 2 { selection }
-                                else if m.tab == 1 && m.stage == 0 { rooms }
+                                if page == .home { records(m.current,true) }
+                                if page.isResult { selection }
+                                else if m.tab == 1 && page == .home { rooms }
                                 else { times }
                             }
                         }
-                    }.id("\(m.tab)-\(m.stage)-\(m.history != nil)").scrollDismissesKeyboard(.interactively)
+                    }.id("\(m.tab)-\(page)").scrollDismissesKeyboard(.interactively)
                     .safeAreaInset(edge:.bottom,spacing:0) {
-                        if m.tab == 0 && m.stage == 0 && m.history == nil {
+                        if m.tab == 0 && page == .home {
                             CampusActionButton(label:"快速匹配",action:m.match,enabled:canEnter).padding(.vertical,8)
-                        } else if m.stage == 2 && m.history == nil {
+                        } else if page.isResult {
                             CampusActionButton(label:m.selected.isEmpty ? "请选择座位" : "确认预约 · "+m.selected+" 号",action:{
                                 m.ask(m.room,m.selected,m.slot,m.tab == 0)
                             },enabled:m.ready && !m.selected.isEmpty)
@@ -326,13 +396,48 @@ struct LibraryView: View {
                     }
                 }
             }
+            .animation(reduced ? nil : .easeInOut(duration:0.35),value:full)
+        }
+        .task(id:page.isResult) {
+            // 只插值模型高度，列表随布局移动，避免新旧列表同时淡入淡出产生重影。
+            let target:CGFloat = page.isResult ? 0.59 : 0.36
+            let from = modelFraction
+            guard !reduced,from != target else { modelFraction = target; return }
+            let start = CACurrentMediaTime()
+            let clock = LibraryDisplayClock()
+            defer { clock.stop() }
+            for await now in clock.ticks(60) {
+                guard !Task.isCancelled else { return }
+                let t = CGFloat(min(1,max(0,(now-start)/0.45)))
+                modelFraction = from+(target-from)*t*t*(3-2*t)
+                if t >= 1 { break }
+            }
         }
         .padding(.horizontal,16)
         .hunauBackground()
         .toolbarBackground(.hidden,for:.navigationBar)
-        .navigationTitle("图书馆")
-        .navigationBarBackButtonHidden(m.stage > 0 || m.history != nil || m.full || m.writing)
-        .onAppear { if m.slot.day.isEmpty && !m.busy { m.refresh() } }
+        .navigationTitle(page.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .navigationBarBackButtonHidden(inside || full || m.writing)
+        .toolbar {
+            if pushed && inside && !full {
+                ToolbarItem(placement:.navigationBarLeading) { backButton }
+            }
+            if pushed && !full {
+                ToolbarItem(placement:.navigationBarTrailing) {
+                    HStack(spacing:0) { actions }.disabled(draft != nil || m.prompt != nil)
+                }
+            }
+        }
+        .overlay(alignment:.leading) {
+            // 只在页内步骤占用左侧留白，模型上的拖动仍用于旋转，首页保留系统侧滑。
+            if inside && !full && !blocked {
+                Color.clear.frame(width:16).contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance:12).onEnded { drag in
+                        if drag.translation.width > 64 && drag.translation.width > abs(drag.translation.height) { back() }
+                    })
+            }
+        }
         .overlay { modal }
         .campusFeedback($m.feedback,alignment:.top)
     }
