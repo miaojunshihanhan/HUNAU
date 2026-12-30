@@ -36,9 +36,10 @@ private struct LibrarySoftware:View {
                     for i in stride(from:0,to:m.count,by:30) {
                         var p = Path(),depth:CGFloat = 0
                         for j in stride(from:i,to:i+30,by:10) {
-                            let x = CGFloat(m[j]*cs+m[j+2]*sn+v.x)
-                            let y = CGFloat(v.y > 0 ? m[j+1]*0.24 : m[j+1]+v.y)
-                            let z = CGFloat(m[j+2]*cs-m[j]*sn+v.z)
+                            let localX = m[j]*(v.y > 0 ? v.y : 1)
+                            let x = CGFloat(localX*cs+m[j+2]*sn+v.x)
+                            let y = CGFloat(m[j+1]+min(v.y,0))
+                            let z = CGFloat(m[j+2]*cs-localX*sn+v.z)
                             let point = frame.project(x,y,z)
                             if i == j { p.move(to:point) } else { p.addLine(to:point) }
                             depth += (z*cos(a.yaw)-x*sin(a.yaw))*cos(a.pitch)+y*sin(a.pitch)
@@ -61,6 +62,7 @@ struct LibrarySeatView:View {
     let floor:String
     let live:Bool
     let flat:Bool
+    let threeD:Bool
     let selected:String
     let focus:String
     @Binding var full:Bool
@@ -119,8 +121,7 @@ struct LibrarySeatView:View {
                     let dy = drag.translation.height-previous.height
                     previous = drag.translation
                     if flat || magnification != 1 {
-                        cam.pan.width += dx
-                        cam.pan.height += dy
+                        cam = frame.dragged(dx,dy)
                     } else {
                         cam.yaw += dx*CGFloat.pi/max(1,size.width)
                         cam.pitch = min(1.54,max(shown == nil ? 0.08 : 0.48,cam.pitch+dy*1.6/max(1,size.height)))
@@ -130,10 +131,28 @@ struct LibrarySeatView:View {
                     guard !moving else { return }
                     paused = true; motion?.cancel()
                     let next = min(max(5,cam.zoom*150/max(0.01,frame.unit)),max(0.5,cam.zoom*amount/magnification))
-                    cam.pan = CGSize(width:cam.pan.width*next/cam.zoom,height:cam.pan.height*next/cam.zoom)
+                    if shown == nil { cam.pan = CGSize(width:cam.pan.width*next/cam.zoom,height:cam.pan.height*next/cam.zoom) }
                     cam.zoom = next
                     magnification = amount
                 }.onEnded { _ in magnification = 1 })
+                if full && live && threeD && !failed && (ready || fallback),let grid = shown {
+                    VStack(alignment:.leading,spacing:8) {
+                        HStack(spacing:7) {
+                            Circle().fill(Color(red:0.67,green:0.94,blue:0.74)).frame(width:18,height:18)
+                            Text("空闲 \(grid.seats.filter(\.available).count)")
+                        }
+                        HStack(spacing:7) {
+                            Text("×").foregroundStyle(.black).frame(width:18,height:18).background(Color.gray,in:Circle())
+                            Text("已占用")
+                        }
+                        HStack(spacing:7) {
+                            Text("–").foregroundStyle(.black).frame(width:18,height:18).background(Color(white:0.83),in:Circle())
+                            Text("不可用")
+                        }
+                    }.font(.caption.weight(.medium)).padding(.horizontal,12).padding(.vertical,10)
+                        .campusGlass(radius:16).padding(12)
+                        .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topTrailing).allowsHitTesting(false)
+                }
                 HStack(spacing:0) {
                     if shown == nil && !reduced && level == 0 {
                         CampusIconAction(label:paused ? "继续旋转" : "暂停旋转",action:{paused.toggle()}) {
@@ -194,7 +213,7 @@ struct LibrarySeatView:View {
                 let p = f.seat(c)
                 let active = selected == c.number
                 let radius = min(17,f.unit*(active ? 0.32 : 0.23))
-                let color = active ? HUNAUColors.action : (c.available ? Color(red:0.67,green:0.94,blue:0.74) : Color.gray)
+                let color = active ? HUNAUColors.action : (c.available ? Color(red:0.67,green:0.94,blue:0.74) : c.label == "已占用" ? Color.gray : Color(white:0.83))
                 let circle = CGRect(x:p.x-radius,y:p.y-radius,width:radius*2,height:radius*2)
                 g.fill(Path(ellipseIn:circle),with:.color(color))
                 if f.unit >= 35 {
@@ -216,11 +235,9 @@ struct LibrarySeatView:View {
         if let c = shown?.seats.first(where:{$0.number == focus}) { center(c) }
     }
     private func center(_ c:LibraryCell) {
-        let f = frame,p = f.seat(c)
-        let ratio = max(1,70/max(0.01,f.unit))
-        var dest = cam
-        dest.zoom *= ratio
-        dest.pan = CGSize(width:(f.origin.x-p.x)*ratio,height:(f.origin.y-p.y)*ratio)
+        let f = frame
+        guard f.grid != nil,f.unit > 0 else { return }
+        let dest = f.focused(c,zoom:cam.zoom*max(1,70/f.unit))
         motion?.cancel()
         motion = Task { await move(dest,0.35,1) }
     }
@@ -235,6 +252,8 @@ struct LibrarySeatView:View {
                 var close = cam
                 close.zoom = next == nil ? 0.7 : 2.5
                 close.pan = .zero
+                close.pivot = .zero
+                close.pivotHeight = 0
                 await move(close,0.45,0.38)
                 guard !Task.isCancelled else { return }
                 cam = target
@@ -262,6 +281,9 @@ struct LibrarySeatView:View {
             cam.pitch = old.pitch+(dest.pitch-old.pitch)*k
             cam.zoom = old.zoom+(dest.zoom-old.zoom)*k
             cam.pan = CGSize(width:old.pan.width+(dest.pan.width-old.pan.width)*k,height:old.pan.height+(dest.pan.height-old.pan.height)*k)
+            cam.pivot = CGPoint(x:old.pivot.x+(dest.pivot.x-old.pivot.x)*k,
+                                y:old.pivot.y+(dest.pivot.y-old.pivot.y)*k)
+            cam.pivotHeight = old.pivotHeight+(dest.pivotHeight-old.pivotHeight)*k
             alpha = initial+(opacity-initial)*Double(k)
             if t >= 1 { return }
         }

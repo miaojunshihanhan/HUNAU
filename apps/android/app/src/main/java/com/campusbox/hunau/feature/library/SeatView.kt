@@ -40,9 +40,10 @@ private fun software(f:Frame):List<Face> {
                 var depth=0f
                 val path=Path()
                 for(j in i..i+20 step 10){
-                    val x=m[j]*cs+m[j+2]*sn+list[b]
-                    val y=if(list[b+1]>0f)m[j+1]*.24f else m[j+1]+list[b+1]
-                    val z=m[j+2]*cs-m[j]*sn+list[b+2]
+                    val localX=m[j]*if(list[b+1]>0f)list[b+1] else 1f
+                    val x=localX*cs+m[j+2]*sn+list[b]
+                    val y=m[j+1]+min(list[b+1],0f)
+                    val z=m[j+2]*cs-localX*sn+list[b+2]
                     val p=f.point(x,y,z)
                     if(i==j)path.moveTo(p.x,p.y) else path.lineTo(p.x,p.y)
                     depth+=(z*f.camera.c-x*f.camera.s)*f.camera.u+y*f.camera.v
@@ -56,7 +57,7 @@ private fun software(f:Frame):List<Face> {
     return faces.sortedBy { it.depth }
 }
 
-@Composable internal fun LibraryScene(layout:Layout?,keyName:String,floor:Int,flat:Boolean,live:Boolean,
+@Composable internal fun LibraryScene(layout:Layout?,keyName:String,floor:Int,flat:Boolean,live:Boolean,threeD:Boolean,
     selected:String,focus:String,full:Boolean,toggle:()->Unit,pick:(String)->Unit,modifier:Modifier) {
     val ctx=LocalContext.current
     var retry by remember { mutableIntStateOf(0) }
@@ -91,22 +92,23 @@ private fun software(f:Frame):List<Face> {
         if(reduced){ cam=to;alpha=fade;return }
         animate(0f,1f,animationSpec=tween(ms)){ t,_ ->
             cam=Camera(from.yaw+(to.yaw-from.yaw)*t,from.pitch+(to.pitch-from.pitch)*t,
-                from.zoom+(to.zoom-from.zoom)*t,from.pan+(to.pan-from.pan)*t)
+                from.zoom+(to.zoom-from.zoom)*t,from.pan+(to.pan-from.pan)*t,
+                from.pivot+(to.pivot-from.pivot)*t,from.pivotHeight+(to.pivotHeight-from.pivotHeight)*t)
             alpha=start+(fade-start)*t
         }
     }
     fun center(c:Cell){
-        val f=latest ?: return
-        val target=max(cam.zoom,70*density*cam.zoom/f.scale)
-        val offset=(f.center-f.seat(c))*(target/cam.zoom)
+        // 切换房间和定位可能发生在同一帧，上一帧的网格尺寸会把边缘座位投到屏幕外。
+        val f=latest?.copy(camera=cam,map=shown ?: return) ?: return
+        val target=f.focused(c,max(cam.zoom,70*density*cam.zoom/f.scale))
         motion?.cancel()
-        motion=scope.launch { move(cam.copy(zoom=target,pan=offset),350) }
+        motion=scope.launch { move(target,350) }
     }
     LaunchedEffect(keyName,map!=null,flat,reset,floor){
         motion?.cancel()
         val end=if(map!=null)Camera(if(flat)0f else -.22f,if(flat)1.570796f else .94f) else Camera(if(floor>0)0f else -.31f)
         if((shown==null)!=(map==null)){
-            move(cam.copy(zoom=if(map!=null)2.5f else .7f,pan=Offset.Zero),450,.38f)
+            move(cam.copy(zoom=if(map!=null)2.5f else .7f,pan=Offset.Zero,pivot=Offset.Zero,pivotHeight=0f),450,.38f)
             shown=currentMap
             cam=end.copy(zoom=if(map!=null).65f else 2.5f)
             move(end,450)
@@ -167,13 +169,16 @@ private fun software(f:Frame):List<Face> {
                 detectTransformGestures { _,drag,scale,_ ->
                     if(alpha<1f)return@detectTransformGestures
                     paused=true;motion?.cancel()
-                    val f=latest ?: return@detectTransformGestures
-                    val maxZoom=max(5f,cam.zoom*150*density/f.scale)
-                    val zoom=(cam.zoom*scale).coerceIn(.5f,maxZoom)
+                    val f=latest?.copy(camera=cam) ?: return@detectTransformGestures
                     val pan=flat || fingers>1 || scale!=1f
-                    cam=cam.copy(yaw=cam.yaw+if(pan)0f else drag.x*3.14f/size.width,
-                        pitch=if(pan)cam.pitch else (cam.pitch+drag.y*1.6f/size.height).coerceIn(if(map==null).08f else .48f,1.54f),
-                        zoom=zoom,pan=cam.pan*(zoom/cam.zoom)+if(pan)drag else Offset.Zero)
+                    if(pan){
+                        val maxZoom=max(5f,cam.zoom*150*density/f.scale)
+                        val zoom=if(scale==1f)cam.zoom else (cam.zoom*scale).coerceIn(.5f,maxZoom)
+                        cam=f.dragged(drag,zoom)
+                    }else{
+                        cam=cam.copy(yaw=cam.yaw+drag.x*3.14f/size.width,
+                            pitch=(cam.pitch+drag.y*1.6f/size.height).coerceIn(if(f.map==null).08f else .48f,1.54f))
+                    }
                 }
             }.pointerInput(Unit){detectTapGestures(onTap={tap(it,false)},onDoubleTap={tap(it,true)})}){
                 if(live)frame.map?.seats?.forEach { c ->
@@ -191,6 +196,23 @@ private fun software(f:Frame):List<Face> {
         }
         if(failed)CampusGlassButton("重新加载模型",{retry++},Modifier.align(Alignment.Center))
         else if(!ready)CircularProgressIndicator(Modifier.align(Alignment.Center))
+        if(full && live && threeD && map!=null && ready && !failed){
+            Column(Modifier.align(Alignment.TopEnd).padding(12.dp).campusGlass(16.dp)
+                .padding(horizontal=12.dp,vertical=10.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
+                @Composable fun entry(label:String,symbol:String,color:Color){
+                    Row(horizontalArrangement=Arrangement.spacedBy(7.dp),verticalAlignment=Alignment.CenterVertically){
+                        Box(Modifier.size(18.dp).background(color,androidx.compose.foundation.shape.CircleShape),
+                            contentAlignment=Alignment.Center){
+                            Text(symbol,color=Color.Black,style=MaterialTheme.typography.labelMedium)
+                        }
+                        Text(label,style=MaterialTheme.typography.labelMedium)
+                    }
+                }
+                entry("空闲 "+map.seats.count { it.status()=="可预约" },"",Color(0xffacf0bd))
+                entry("已占用","×",Color.Gray)
+                entry("不可用","–",Color.LightGray)
+            }
+        }
         Row(Modifier.align(Alignment.BottomEnd).padding(4.dp).campusGlass(24.dp)){
             if(map==null && !reduced && floor==0)CampusIconAction(if(paused)"继续旋转" else "暂停旋转",{paused=!paused}){
                 Icon(painterResource(if(paused)R.drawable.ic_library_play else R.drawable.ic_library_pause),null,Modifier.size(20.dp))

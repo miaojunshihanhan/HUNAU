@@ -107,6 +107,9 @@ struct HUNAUTests {
         model.selected = ""
         model.apply(result)
         #expect(model.grades.count == 2)
+        #expect(model.selected == "")
+        #expect(model.latestTerm == "2025-2")
+        #expect(ScoreModel().latestTerm.isEmpty)
         #expect(throws: CampusError.sessionExpired) { try Transcript.parse("<form>登录</form>") }
     }
 

@@ -17,9 +17,18 @@ nonisolated struct LibrarySlot: Sendable {
     var day:String
     var start:String
     var end:String
+    static func minutes(_ t:String) -> Int { (Int(t.prefix(2)) ?? 0)*60+(Int(t.suffix(2)) ?? 0) }
+    func target(_ length:Int) -> String? {
+        let total = Self.minutes(start)+length
+        guard (0..<1440).contains(total) else { return nil }
+        return String(format:"%02d:%02d",total/60,total%60)
+    }
+    var expired:Bool {
+        guard let time = ISO8601DateFormatter().date(from:day+"T"+start+":00+08:00") else { return true }
+        return time < Date()
+    }
     var durationLabel:String {
-        func minutes(_ t:String) -> Int { (Int(t.prefix(2)) ?? 0)*60+(Int(t.suffix(2)) ?? 0) }
-        let length = minutes(end)-minutes(start)
+        let length = Self.minutes(end)-Self.minutes(start)
         var parts = [String]()
         if length >= 60 { parts.append("\(length/60) 小时") }
         if length%60 != 0 { parts.append("\(length%60) 分钟") }
@@ -28,12 +37,195 @@ nonisolated struct LibrarySlot: Sendable {
     var display:String { "\(day)  \(start)–\(end)" }
     var fields:[String:String] { ["day":day,"startTime":start,"endTime":end] }
 }
+nonisolated struct WallPart: Sendable {
+    let x:Float, y:Float, turn:Float, width:Float
+}
 nonisolated struct LibraryCell: Sendable {
     let x:Int, y:Int, number:String, label:String
+    var wall:WallPart? = nil
     var available:Bool { !number.isEmpty && label.isEmpty }
 }
 nonisolated struct LibraryGrid: Sendable {
     let cols:Int, rows:Int, cells:[LibraryCell], seats:[LibraryCell], valid:Bool
+    private nonisolated struct Side {
+        let x:Int, y:Int, dx:Int, dy:Int, n:Int
+        let length:Float
+        let samples:[[Int]]
+        let doors:Set<Int>
+        let solid:Bool
+    }
+    // 沿房间轮廓分面，同一面门窗和墙角共用方向。
+    static func boundary(_ cells:[LibraryCell],_ w:Int,_ h:Int) -> [LibraryCell] {
+        let seats = cells.filter { !$0.number.isEmpty }
+        guard (3...500).contains(w),(3...500).contains(h),!seats.isEmpty,
+              cells.allSatisfy({ (0...w).contains($0.x) && (0...h).contains($0.y) }) else { return cells }
+        func key(_ x:Int,_ y:Int) -> Int { y*(w+1)+x }
+        let occupied = Set(seats.map { key($0.x,$0.y) })
+        var fixtures = [Int:LibraryCell]()
+        for c in cells where c.number.isEmpty {
+            let k = key(c.x,c.y)
+            if occupied.contains(k) { continue }
+            if fixtures[k] == nil || c.label.contains("门") || fixtures[k]?.label == "设施" { fixtures[k] = c }
+        }
+        func x(_ p:Int) -> Int { p%(w+1) }
+        func y(_ p:Int) -> Int { p/(w+1) }
+        func cross(_ a:Int,_ b:Int,_ c:Int) -> Int {
+            let u = (x(b)-x(a))*(y(c)-y(a))
+            let v = (y(b)-y(a))*(x(c)-x(a))
+            return u-v
+        }
+        func chain(_ points:[Int]) -> [Int] {
+            var out = [Int]()
+            for p in points {
+                while out.count >= 2 && cross(out[out.count-2],out[out.count-1],p) <= 0 {
+                    out.removeLast()
+                }
+                out.append(p)
+            }
+            return Array(out.dropLast())
+        }
+        let points = occupied.union(fixtures.keys).sorted { (x($0),y($0)) < (x($1),y($1)) }
+        var hull = chain(points)+chain(Array(points.reversed()))
+        guard hull.count >= 3 else { return cells }
+        // 合并栅格斜线上的阶梯，避免一段斜墙分裂成许多短墙。
+        while hull.count > 3 {
+            guard let cut = hull.indices.first(where:{ i in
+                let a = hull[(i+hull.count-1)%hull.count], c = hull[(i+1)%hull.count]
+                let distance = hypot(Double(x(c)-x(a)),Double(y(c)-y(a)))
+                return Double(abs(cross(a,hull[i],c))) <= 0.8*distance
+            }) else { break }
+            hull.remove(at:cut)
+        }
+        // 沿设施追踪内凹墙，跨门洞只连接追踪路径，不填掉门格。
+        let corners = Set(hull)
+        func trace(_ a:Int,_ b:Int) -> [Int] {
+            guard fixtures[a] != nil,fixtures[b] != nil else { return [a] }
+            let n = max(abs(x(a)-x(b)),abs(y(a)-y(b)))
+            var queue = [a],prev = [a:a],head = 0
+            while head < queue.count && prev[b] == nil && head < 8*n {
+                let p = queue[head]
+                head += 1
+                let before = queue.count
+                for u in -1...1 {
+                    for v in -1...1 {
+                        let px = x(p)+u,py = y(p)+v
+                        guard (0...w).contains(px),(0...h).contains(py) else { continue }
+                        let q = key(px,py)
+                        if prev[q] != nil || fixtures[q] == nil || (q != b && corners.contains(q)) { continue }
+                        if u != 0 && v != 0 && (fixtures[key(x(p),py)] != nil || fixtures[key(px,y(p))] != nil) { continue }
+                        prev[q] = p
+                        queue.append(q)
+                    }
+                }
+                // 先沿实墙转弯，走到断头才沿来向跨过门洞，防止把整段内凹墙抹平。
+                guard queue.count == before,p != a,n >= 2,let previous = prev[p] else { continue }
+                let u = (x(p)-x(previous)).signum(),v = (y(p)-y(previous)).signum()
+                for step in 2...n {
+                    let px = x(p)+u*step,py = y(p)+v*step
+                    guard (0...w).contains(px),(0...h).contains(py) else { break }
+                    let q = key(px,py)
+                    if occupied.contains(q) || corners.contains(q) || prev[q] != nil { break }
+                    if fixtures[q] == nil { continue }
+                    if (0...w).contains(px+u),(0...h).contains(py+v),fixtures[key(px+u,py+v)] != nil {
+                        prev[q] = p
+                        queue.append(q)
+                    }
+                    break
+                }
+            }
+            guard prev[b] != nil else { return [a] }
+            var path = [b]
+            while let last = path.last,last != a,let previous = prev[last] { path.append(previous) }
+            guard path.count <= 3*n+1 else { return [a] }
+            path.reverse()
+            var bends = [Int]()
+            func simplify(_ lo:Int,_ hi:Int) {
+                let p = path[lo],q = path[hi]
+                let distance = hypot(Double(x(q)-x(p)),Double(y(q)-y(p)))
+                let mid = ((lo+1)..<hi).max { abs(cross(p,q,path[$0])) < abs(cross(p,q,path[$1])) }
+                if let mid,Double(abs(cross(p,q,path[mid]))) > 0.9*distance {
+                    simplify(lo,mid)
+                    simplify(mid,hi)
+                } else { bends.append(p) }
+            }
+            simplify(0,path.count-1)
+            return bends
+        }
+        let contour = hull.indices.flatMap { trace(hull[$0],hull[($0+1)%hull.count]) }
+        var sides = [Side]()
+        for index in contour.indices {
+            let a = contour[index], b = contour[(index+1)%contour.count]
+            let dx = x(b)-x(a), dy = y(b)-y(a)
+            let n = max(abs(dx),abs(dy))
+            let length = hypot(Float(dx),Float(dy))
+            var samples = [[Int]]()
+            var blocked = false
+            for i in 0...n {
+                let u = x(a)+Int((Float(dx*i)/Float(n)).rounded(.toNearestOrAwayFromZero))
+                let v = y(a)+Int((Float(dy*i)/Float(n)).rounded(.toNearestOrAwayFromZero))
+                if occupied.contains(key(u,v)) { blocked = true }
+                var matches = [Int]()
+                for delta in -1...1 {
+                    let px = abs(dx) >= abs(dy) ? u : u+delta
+                    let py = abs(dx) >= abs(dy) ? v+delta : v
+                    guard px >= min(x(a),x(b)),px <= max(x(a),x(b)),
+                          py >= min(y(a),y(b)),py <= max(y(a),y(b)) else { continue }
+                    let p = key(px,py)
+                    if fixtures[p] != nil && Float(abs(cross(a,b,p))) < length*0.99 { matches.append(p) }
+                }
+                samples.append(matches)
+            }
+            let anchored = n >= 4 && [0,1,n-1,n].allSatisfy { !samples[$0].isEmpty }
+            let solid = !samples[0].isEmpty && !samples[n].isEmpty && !blocked &&
+                (anchored || samples.filter { !$0.isEmpty }.count*2 >= n+1)
+            let doors = Set(samples.indices.filter { i in
+                (solid && samples[i].isEmpty) || samples[i].contains { fixtures[$0]?.label.contains("门") == true }
+            })
+            sides.append(Side(x:x(a),y:y(a),dx:dx,dy:dy,n:n,length:length,samples:samples,doors:doors,solid:solid))
+        }
+        var result = fixtures
+        var panels = [LibraryCell]()
+        // 固定穿插单窗、双窗、三联窗，旋转和刷新时不重新随机布局。
+        let bays = Array("窗窗墙窗墙窗窗窗墙墙窗窗墙窗窗窗墙窗墙墙窗窗墙窗墙窗窗窗墙")
+        for side in sides {
+            let n = side.n
+            guard side.samples.filter({ !$0.isEmpty }).count >= 3 || (side.solid && n == 1) else { continue }
+            let windows = side.solid && side.doors.isEmpty && sides.contains { other in
+                let dot = Float(side.dx*other.dx+side.dy*other.dy)
+                guard dot < -0.9*side.length*other.length else { return false }
+                return other.doors.contains { j in
+                    let u = Float(other.x-side.x)+Float(other.dx*j)/Float(other.n)
+                    let v = Float(other.y-side.y)+Float(other.dy*j)/Float(other.n)
+                    let along = u*Float(side.dx)+v*Float(side.dy)
+                    return along >= 0 && along <= side.length*side.length
+                }
+            }
+            let turn = atan2(-Float(side.dy),Float(side.dx))
+            var paired = -1
+            for i in 0...n {
+                if i == paired { continue }
+                if side.samples[i].isEmpty && !side.doors.contains(i) { continue }
+                // 两格共用一副双开门框，奇数余格为单门，不跨转角合并。
+                let double = i > 0 && i+1 < n && side.doors.contains(i) && side.doors.contains(i+1)
+                let last = double ? i+1 : i
+                if double { paired = last }
+                for j in i...last {
+                    for p in side.samples[j] { result.removeValue(forKey:p) }
+                }
+                let from = i == 0 && side.solid ? 0 : Float(i)-0.5
+                let to = last == n && side.solid ? Float(n) : Float(last)+0.5
+                let t = (from+to)/Float(2*n)
+                let part = WallPart(x:Float(side.x)+Float(side.dx)*t,y:Float(side.y)+Float(side.dy)*t,
+                                    turn:turn,width:side.length*(to-from)/Float(n))
+                let window = windows && i > 0 && i < n && bays[(i-1)%bays.count] == "窗"
+                let name = double ? "双开门" : side.doors.contains(i) ? "门" : window ? "窗" : "墙"
+                let px = side.x+Int((Float(side.dx*i)/Float(n)).rounded())
+                let py = side.y+Int((Float(side.dy*i)/Float(n)).rounded())
+                panels.append(LibraryCell(x:px,y:py,number:"",label:name,wall:part))
+            }
+        }
+        return Array(result.values)+panels+seats
+    }
     init(_ data:CampusJSON, used:Set<String>) {
         let meta = data["otherDatas"] as? CampusJSON ?? [:]
         let w = Int(meta.field("x")) ?? 0
@@ -59,6 +251,7 @@ nonisolated struct LibraryGrid: Sendable {
         }
         seats = numbers
         items += numbers
+        items = Self.boundary(items,w,h)
         cells = items.sorted { ($0.y,$0.x) < ($1.y,$1.x) }
         valid = !numbers.isEmpty && (1...500).contains(w) && (1...500).contains(h)
             && items.allSatisfy { (0...w).contains($0.x) && (0...h).contains($0.y) }
@@ -69,6 +262,45 @@ nonisolated struct LibraryGrid: Sendable {
 nonisolated struct LibraryFailure: LocalizedError {
     let errorDescription:String?
     init(_ reason:String) { errorDescription = reason }
+}
+
+nonisolated struct BookDetail:Sendable {
+    typealias Field = (String,String)
+    var fields = [Field]()
+    var copies = [[Field]]()
+
+    init(_ html:String) throws {
+        let doc = try SwiftSoup.parse(html)
+        for p in try doc.select(".catalog p") {
+            let raw = try p.text().trimmingCharacters(in:.whitespacesAndNewlines)
+            if raw.isEmpty { continue }
+            if let split = raw.firstIndex(where:{ $0 == "：" || $0 == ":" }),
+               (1...16).contains(raw[..<split].count),raw.index(after:split) < raw.endIndex {
+                fields.append((String(raw[..<split]),String(raw[raw.index(after:split)...]).trimmingCharacters(in:.whitespaces)))
+            } else { fields.append(("",raw)) }
+        }
+        let keys = ["馆藏地","条码号","索书号","状态","馆藏状态","馆藏位置"]
+        for table in try doc.select(".tableLib .tableCon table") {
+            var headers = [String]()
+            for row in try table.select("tr") {
+                let columns = try row.select("th,td").map { try $0.text() }
+                let heading = try row.select("td").isEmpty()
+                if !columns.isEmpty && (heading || (headers.isEmpty && columns.filter { keys.contains($0) }.count >= 2)) {
+                    headers = columns
+                    continue
+                }
+                // 表头错位或合并单元格时保留整行原文。
+                if !headers.isEmpty && columns.count == headers.count {
+                    let values = zip(headers,columns).filter { !$0.1.isEmpty }
+                    if !values.isEmpty { copies.append(values) }
+                } else {
+                    let raw = try row.text()
+                    if !raw.isEmpty { copies.append([("",raw)]) }
+                }
+            }
+        }
+        if fields.isEmpty && copies.isEmpty { throw LibraryFailure("无法读取馆藏详情") }
+    }
 }
 
 nonisolated struct LibraryAPI: Sendable {
@@ -148,7 +380,7 @@ nonisolated struct LibraryAPI: Sendable {
         }
         let step = max(1,Int(config.field("timeUnit")) ?? 30)
         let times = stride(from:minutes(key+"StartTime",1440),through:min(1439,minutes(key+"EndTime",-1)),by:step)
-            .map { date.addingTimeInterval(Double($0)*60) }.filter { $0 >= Date() }.map { Self.format($0,"HH:mm") }
+            .filter { $0 % 30 == 0 }.map { date.addingTimeInterval(Double($0)*60) }.filter { $0 >= Date() }.map { Self.format($0,"HH:mm") }
         let groups = [config["commonPauseTimes"],hours[key+"PauseTimes"],realtime["commonPauseTimes"]]
         let pauses = groups.flatMap { $0 as? [CampusJSON] ?? [] }.map {
             (Self.clock($0.field("startTime")),Self.clock($0.field("endTime")))
@@ -258,7 +490,9 @@ nonisolated struct LibraryAPI: Sendable {
             book.info = (brief.isEmpty ? lines : brief).joined(separator:"\n")
             if let author = words.first(where:{ $0.hasSuffix("著") || $0.hasSuffix("编") || $0.hasSuffix("译") }),
                let call = words.first(where:{ !$0.captures("^[A-Za-z][^/]*/\\S+$").isEmpty }) {
-                book.info = "作者："+author+"\n索书号："+call
+                book.info = "作者："+author
+                if book["publisher"].contains("出版社") { book.info += "\n出版："+book["publisher"] }
+                book.info += "\n索书号："+call
                 if let isbn = words.first(where:{ !$0.replacingOccurrences(of:"-",with:"").captures("^(?:\\d{9}|\\d{12})[0-9Xx]$").isEmpty }) {
                     book.info += "\nISBN："+isbn
                 }
@@ -268,14 +502,11 @@ nonisolated struct LibraryAPI: Sendable {
         guard !books.isEmpty || total == 0 || text.contains("没有找到") else { throw LibraryFailure("无法识别馆藏结果") }
         return (books,total ?? books.count)
     }
-    func detail(_ book:LibraryItem) async throws -> String {
+    func detail(_ book:LibraryItem) async throws -> BookDetail {
         var fields = book.fields.merging(school) { _,b in b }
         fields["language"] = ""
         let html = try await fetch(opac+"/search/bookDetail",form:fields,ref:opac+"/")
-        let doc = try SwiftSoup.parse(html)
-        let body = try doc.select(".catalog p, .tableLib .tableCon table tr").map { try $0.text() }.joined(separator:"\n")
-        guard !body.isEmpty else { throw LibraryFailure("无法读取馆藏详情") }
-        return body
+        return try BookDetail(html)
     }
 }
 actor LibraryLayoutStore {

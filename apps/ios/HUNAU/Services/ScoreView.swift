@@ -66,11 +66,13 @@ import Combine
         }
     }
 
+    var latestTerm: String { terms.first { !$0.id.isEmpty && $0.id != "学期未知" }?.id ?? "" }
+
     func apply(_ result: Transcript) {
-        var groups = Dictionary(grouping: result.grades, by: \.term)
+        var groups = Dictionary(grouping: result.grades, by: { $0.term.isEmpty ? "学期未知" : $0.term })
         terms = [Semester(id: "", name: "全部学期")] + groups.keys.sorted(by: >).map { Semester(id: $0, name: $0) }
         if (transcript == nil && selected.isEmpty) || !terms.contains(where: { $0.id == selected }) {
-            selected = terms.dropFirst().first?.id ?? ""
+            selected = latestTerm
         }
         groups[""] = result.grades
         cache = groups
@@ -143,7 +145,7 @@ struct ScoreView: View {
                             Spacer()
                             if let transcript = model.transcript {
                                 RecordFilter(title: "筛选成绩", current: CourseFilter(term: model.selected, query: filter.query,
-                                             nature: filter.nature, exam: filter.exam), defaults: CourseFilter(),
+                                             nature: filter.nature, exam: filter.exam), defaults: CourseFilter(term: model.latestTerm),
                                              apply: { value in
                                     filter = CourseFilter(query: value.query, nature: value.nature, exam: value.exam)
                                     if value.term != model.selected {

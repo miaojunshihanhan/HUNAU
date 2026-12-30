@@ -114,7 +114,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                         ExposedDropdownMenuDefaults.TrailingIcon(expanded = picking)
                     }
                     if (desktop != null) {
-                        RecordFilter("筛选成绩", model.selected?.id.orEmpty() to filter, "" to CourseFilter(), { (id, criteria) ->
+                        RecordFilter("筛选成绩", model.selected?.id.orEmpty() to filter, latestTerm(model.terms) to CourseFilter(), { (id, criteria) ->
                             filter = criteria
                             model.terms.firstOrNull { it.id == id && it != model.selected }?.let(model::select)
                         }) { selection, change ->

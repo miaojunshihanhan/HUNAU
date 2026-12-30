@@ -13,6 +13,8 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
 
+// 学期列表按降序排列，缺失学期的课程仍可通过全部学期查看。
+internal fun latestTerm(terms: List<Semester>) = terms.firstOrNull { it.id.isNotBlank() && it.id != "学期未知" }?.id.orEmpty()
 internal data class Semester(val id: String, val name: String, val current: Boolean)
 internal data class Grade(
     val name: String, val score: String, val credit: String?, val code: String?,
@@ -207,7 +209,7 @@ internal class ScoreModel(
                     }
                     if (result != null) {
                         val previous = selected?.id
-                        val groups = result.rows.groupBy { it.fields["开课学期"] ?: "学期未知" }
+                        val groups = result.rows.groupBy { it.fields["开课学期"]?.takeIf(String::isNotBlank) ?: "学期未知" }
                         cache.clear()
                         cache[""] = result.rows
                         cache.putAll(groups)
@@ -215,8 +217,7 @@ internal class ScoreModel(
                             groups.keys.sortedDescending().map { Semester(it, it, false) }
                         // 电脑端成绩默认显示最新学期，用户已经选择过的学期保持不变。
                         selected = terms.firstOrNull { it.id == previous }
-                            ?: terms.firstOrNull { it.id.isNotEmpty() }
-                            ?: terms.first()
+                            ?: terms.first { it.id == latestTerm(terms) }
                         grades = cache[selected!!.id]
                         lastDesktop = now()
                         transcript = result
@@ -236,7 +237,8 @@ internal class ScoreModel(
             } catch (e: Exception) {
                 ensureActive()
                 // 保留最近一次电脑端成功结果，认证或网络短暂失败时仍展示历史成绩。
-                error = if (transcript == null) e.reason() else null
+                // 与 iOS 一致保留刷新失败状态，已有成绩时界面仅显示悬浮提示。
+                error = e.reason()
             } finally {
                 if (isActive) busy = false
             }

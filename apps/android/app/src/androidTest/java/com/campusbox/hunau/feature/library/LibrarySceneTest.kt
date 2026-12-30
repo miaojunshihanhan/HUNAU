@@ -22,6 +22,7 @@ class LibrarySceneTest {
     @Test fun composeDragTapAndResume(){
         val map=mutableStateOf<Layout?>(null)
         val selected=LinkedBlockingQueue<String>()
+        val focus=mutableStateOf("")
         lateinit var host:ComposeView
         fun texture(v:View):LibraryTexture? {
             if(v is LibraryTexture)return v
@@ -32,7 +33,7 @@ class LibrarySceneTest {
             scenario.onActivity { a->
                 host=ComposeView(a)
                 host.setContent {
-                    LibraryScene(map.value,"测试",1,false,true,"","",false,{}, {selected.offer(it)},Modifier.fillMaxSize())
+                    LibraryScene(map.value,"测试",1,false,true,true,"",focus.value,false,{}, {selected.offer(it)},Modifier.fillMaxSize())
                 }
                 a.setContentView(host)
             }
@@ -75,6 +76,21 @@ class LibrarySceneTest {
             scenario.moveToState(Lifecycle.State.RESUMED)
             Thread.sleep(1200)
             pixels()
+            // 放大右下角座位后拖动约 60°，真实纹理仍应有内容，中心点击仍命中同一座位。
+            scenario.onActivity {
+                map.value=Layout(listOf(Cell(64,40,"edge")),64,40)
+                focus.value="edge"
+            }
+            Thread.sleep(700)
+            pixels()
+            touch(false)
+            assertEquals("edge",selected.poll(2,TimeUnit.SECONDS))
+            Thread.sleep(500)
+            touch(true)
+            Thread.sleep(500)
+            pixels()
+            touch(false)
+            assertEquals("edge",selected.poll(2,TimeUnit.SECONDS))
         }
     }
     @Test fun nativeFramesAndPicking(){

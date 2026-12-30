@@ -10,6 +10,12 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecoveryTest {
+    @Test fun resetChoosesLatestKnownTerm() {
+        val all = Semester("", "全部学期", false)
+        val unknown = Semester("学期未知", "学期未知", false)
+        assertEquals("", latestTerm(listOf(all, unknown)))
+        assertEquals("2025-2", latestTerm(listOf(all, unknown, Semester("2025-2","春",false), Semester("2025-1","秋",false))))
+    }
     @Test fun retriesDesktopAfterMobileFallbackOnReentry() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

@@ -29,6 +29,8 @@ nonisolated struct LibraryCamera: Sendable {
     var pitch:CGFloat = 0.37
     var zoom:CGFloat = 1
     var pan:CGSize = .zero
+    var pivot:CGPoint = .zero
+    var pivotHeight:CGFloat = 0
 }
 nonisolated struct LibraryFrame: Sendable {
     let grid:LibraryGrid?
@@ -41,7 +43,45 @@ nonisolated struct LibraryFrame: Sendable {
         if let grid { return camera.zoom*min(size.width,size.height)/(hypot(CGFloat(grid.cols),CGFloat(grid.rows))+2) }
         return camera.zoom*min(size.width/162,size.height/135*1.28)
     }
-    var origin:CGPoint { CGPoint(x:size.width/2+camera.pan.width,y:size.height/2+camera.pan.height) }
+    // 房间的旋转中心保存在模型空间。镜头、座位标注、命中检测共用同一份投影偏移。
+    var shift:CGSize {
+        guard grid != nil else { return camera.pan }
+        let p = camera.pivot
+        let c = cos(camera.yaw),s = sin(camera.yaw)
+        let x = c*p.x+s*p.y
+        let y = sin(camera.pitch)*(c*p.y-s*p.x)-cos(camera.pitch)*camera.pivotHeight
+        return CGSize(width:-x*unit,height:-y*unit)
+    }
+    var origin:CGPoint {
+        let delta = shift
+        return CGPoint(x:size.width/2+delta.width,y:size.height/2+delta.height)
+    }
+    func focused(_ cell:LibraryCell,zoom:CGFloat) -> LibraryCamera {
+        var next = camera
+        next.zoom = zoom
+        next.pivot = offset(cell.x,cell.y)
+        next.pivotHeight = 0.48
+        return next
+    }
+    func dragged(_ dx:CGFloat,_ dy:CGFloat) -> LibraryCamera {
+        var next = camera
+        guard let grid else {
+            next.pan.width += dx
+            next.pan.height += dy
+            return next
+        }
+        guard unit > 0 else { return next }
+        // 把屏幕位移逆投影到焦点所在水平面，手动平移后围绕新焦点旋转。
+        let c = cos(camera.yaw),s = sin(camera.yaw)
+        let u = dx/unit,v = dy/unit/max(0.01,sin(camera.pitch))
+        let x = camera.pivot.x-c*u+s*v
+        let z = camera.pivot.y-s*u-c*v
+        let px = min(CGFloat(grid.cols-1)/2,max(-CGFloat(grid.cols+1)/2,x))
+        let bend = corridor ? px*px*0.06/CGFloat(grid.cols) : 0
+        let pz = min(bend+CGFloat(grid.rows-1)/2,max(bend-CGFloat(grid.rows+1)/2,z))
+        next.pivot = CGPoint(x:px,y:pz)
+        return next
+    }
     func offset(_ x:Int,_ y:Int) -> CGPoint {
         guard let grid else { return .zero }
         let a = CGFloat(x)-CGFloat(grid.cols+1)/2
@@ -69,9 +109,9 @@ nonisolated struct LibraryFrame: Sendable {
         var result = Array(repeating:[SIMD4<Float>](),count:12)
         guard let grid,grid.valid else { result[0] = [SIMD4(0,-13,0,0)];return result }
         let bounds = CGRect(origin:.zero,size:size).insetBy(dx:-unit,dy:-unit*2)
-        func add(_ k:Int,_ p:CGPoint,_ turn:Bool = false,_ low:Bool = false) {
+        func add(_ k:Int,_ p:CGPoint,_ turn:Float = 0,_ width:Float = 0) {
             guard bounds.contains(project(p.x,0,p.y)) else { return }
-            result[k].append(SIMD4(Float(p.x),low ? 1 : 0,Float(p.y),turn ? Float.pi/2 : 0))
+            result[k].append(SIMD4(Float(p.x),width,Float(p.y),turn))
         }
         for i in 1...grid.cols { for j in 1...grid.rows { add(1,offset(i,j)) } }
         for cell in grid.cells {
@@ -79,17 +119,25 @@ nonisolated struct LibraryFrame: Sendable {
             let index:Int
             if !cell.number.isEmpty { index = simple || flat || unit < 22 ? 2 : 3 }
             else if name.contains("窗") { index = 5 }
-            else if name.contains("木门") { index = 11 }
+            else if name.contains("木门") || (name == "门" && cell.wall != nil) { index = 11 }
             else if name.contains("门") { index = 6 }
             else if name.contains("柱") { index = 7 }
             else if name.contains("绿植") { index = 8 }
             else if name.contains("桌") { index = 9 }
             else if name.contains("墙") { index = 4 }
             else { index = 10 }
-            let wall = (4...6).contains(index) || index == 11
-            let p = offset(cell.x,cell.y)
-            let low = wall && !flat && cos(camera.yaw)*p.y-sin(camera.yaw)*p.x > 0
-            add(index,p,wall && (cell.x == 1 || cell.x == grid.cols),low)
+            if let wall = cell.wall {
+                // 外法线指向相机时整面隐藏，门窗与墙体采用相同的朝向。
+                let facing = sin(CGFloat(wall.turn))*sin(camera.yaw)-cos(CGFloat(wall.turn))*cos(camera.yaw)
+                if !flat && facing > 0.00001 { continue }
+                let x = CGFloat(wall.x)-CGFloat(grid.cols+1)/2
+                let y = CGFloat(wall.y)-CGFloat(grid.rows+1)/2
+                let bend = corridor ? x*x*0.06/CGFloat(grid.cols) : 0
+                add(index,CGPoint(x:x,y:y+bend),wall.turn,wall.width)
+            } else {
+                let vertical = ((4...6).contains(index) || index == 11) && (cell.x == 1 || cell.x == grid.cols)
+                add(index,offset(cell.x,cell.y),vertical ? Float.pi/2 : 0)
+            }
         }
         return result
     }
@@ -112,8 +160,8 @@ nonisolated final class LibraryPipeline: @unchecked Sendable {
             const device float *v=vertices+10*i;
             float4 a=parameters[0],view=parameters[1],t=instances[j];
             float c=cos(t.w),s=sin(t.w);
-            float3 p=float3(v[0]*c+v[2]*s,v[1],v[2]*c-v[0]*s)+t.xyz;
-            if(t.y>0.)p.y=v[1]*.24;
+            float localX=v[0]*(t.y>0.f?t.y:1.f);
+            float3 p=float3(localX*c+v[2]*s,v[1],v[2]*c-localX*s)+float3(t.x,min(t.y,0.f),t.z);
             float3 n=float3(v[3]*c+v[5]*s,v[4],v[5]*c-v[3]*s);
             float x=p.x*a.x+p.z*a.y,z=p.z*a.x-p.x*a.y;
             Output o;
@@ -152,10 +200,10 @@ nonisolated final class LibraryPipeline: @unchecked Sendable {
         encoder.setRenderPipelineState(pipeline)
         encoder.setDepthStencilState(depth)
         let a = frame.camera
-        let w = frame.size.width,h = frame.size.height
+        let w = frame.size.width,h = frame.size.height,shift = frame.shift
         let params:[SIMD4<Float>] = [
             SIMD4(Float(cos(a.yaw)),Float(sin(a.yaw)),Float(cos(a.pitch)),Float(sin(a.pitch))),
-            SIMD4(Float(2*frame.unit/w),Float(2*frame.unit/h),Float(2*a.pan.width/w),Float(-2*a.pan.height/h)),
+            SIMD4(Float(2*frame.unit/w),Float(2*frame.unit/h),Float(2*shift.width/w),Float(-2*shift.height/h)),
             SIMD4(frame.grid == nil ? frame.level : 0,0,0,0)]
         encoder.setVertexBytes(params,length:48,index:2)
         for (i,list) in frame.groups().enumerated() where !list.isEmpty {
