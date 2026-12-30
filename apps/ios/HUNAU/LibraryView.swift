@@ -257,7 +257,7 @@ private struct LibraryPrompt {
             }
             return
         }
-        let text = row.place+" · "+row["seatNum"]+" 号"+(key == "sign" ? "\n请在到馆后按馆方要求签到" : "")
+        let text = row.place+" · "+row["seatNum"]+" 号"
         prompt = LibraryPrompt(title:title,text:text) { [weak self] in
             self?.submit(title) { try await $0.action(key,row) }
         }
@@ -696,16 +696,13 @@ private struct LibraryPageView:View {
                 Text(r.place).font(.headline)
                 Text("座位 "+r["seatNum"]+" · "+(labels[status] ?? "其他")).foregroundStyle(HUNAUColors.primary)
                 Text(LibraryAPI.format(date,"yyyy-MM-dd  HH:mm")+"–"+LibraryAPI.clock(r["endTime"]))
-                if active {
-                    HStack {
-                        if status == "0" {
-                            CampusActionButton(label:"取消预约",action:{ m.action(r,"cancel","取消预约") },
-                                               enabled:m.ready,destructive:true)
-                                .fixedSize(horizontal:true,vertical:false)
-                        }
-                        if ["0","5"].contains(status) { Button("签到") { m.action(r,"sign","签到") } }
-                        if ["1","3","5"].contains(status) { Button("退座") { m.action(r,"signback","退座") } }
-                    }.disabled(!m.ready).buttonStyle(.bordered)
+                if active && status == "0" {
+                    CampusActionButton(label:"取消预约",action:{ m.action(r,"cancel","取消预约") },
+                                       enabled:m.ready,destructive:true)
+                        .fixedSize(horizontal:true,vertical:false)
+                } else if active && ["1","3","5"].contains(status) {
+                    Button("退座") { m.action(r,"signback","退座") }
+                        .disabled(!m.ready).buttonStyle(.bordered)
                 }
             }.frame(maxWidth:.infinity,alignment:.leading).padding().campusGlass()
         }

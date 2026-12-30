@@ -68,7 +68,8 @@ internal fun CampusRecordTabs(folders: List<String>, selected: Int, enabled: Boo
 
 @Composable
 internal fun CampusRecordSummary(category: String, status: String, title: String, info: String, time: String,
-    modifier: Modifier = Modifier, statusColor: Color = MaterialTheme.colorScheme.primary) {
+    modifier: Modifier = Modifier, statusColor: Color = MaterialTheme.colorScheme.primary,
+    actions: (@Composable () -> Unit)? = null) {
     Column(Modifier.fillMaxWidth().campusGlass().then(modifier).padding(18.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(category,Modifier.weight(1f),style = MaterialTheme.typography.labelLarge)
@@ -77,6 +78,7 @@ internal fun CampusRecordSummary(category: String, status: String, title: String
         Text(title,style = MaterialTheme.typography.titleMedium,maxLines = 3,overflow = TextOverflow.Ellipsis)
         Caption(info)
         Caption(time)
+        actions?.invoke()
     }
 }
 

@@ -261,7 +261,7 @@ internal class LibraryModel(session:CampusSession):ViewModel() {
             }
             return
         }
-        prompt=Prompt(title,r.place+" · "+r.s("seatNum")+" 号"+if(key=="sign") "\n请在到馆后按馆方要求签到" else "") {
+        prompt=Prompt(title,r.place+" · "+r.s("seatNum")+" 号") {
             submit(title) { api.action(key,r) }
         }
     }
@@ -423,11 +423,13 @@ internal fun LibraryScreen(m:LibraryModel,secondary:Boolean,bottom:Dp,back:()->U
                 val start=Instant.ofEpochMilli(r.optLong("startTime")).atZone(china)
                 CampusRecordSummary("座位 "+r.s("seatNum"),mapOf(0 to "待签到",1 to "使用中",2 to "已退座",
                     3 to "暂离",5 to "弹性签到",7 to "已结束")[status] ?: "其他",r.place,"",
-                    start.toLocalDate().toString()+"  "+clock(r.s("startTime"))+"–"+clock(r.s("endTime")))
-                if(history==null) FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    if(status==0) CampusActionButton("取消预约",{action(r,"cancel","取消预约")},enabled=ready,destructive=true)
-                    if(status in listOf(0,5)) CampusGlassButton("签到",{action(r,"sign","签到")},enabled=ready,compact=true)
-                    if(status in listOf(1,3,5)) CampusGlassButton("退座",{action(r,"signback","退座")},enabled=ready,compact=true)
+                    start.toLocalDate().toString()+"  "+clock(r.s("startTime"))+"–"+clock(r.s("endTime"))) {
+                    if(history==null) {
+                        when(status) {
+                            0 -> CampusActionButton("取消预约",{action(r,"cancel","取消预约")},enabled=ready,destructive=true)
+                            1,3,5 -> CampusGlassButton("退座",{action(r,"signback","退座")},enabled=ready,compact=true)
+                        }
+                    }
                 }
             }
         }

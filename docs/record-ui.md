@@ -55,6 +55,19 @@ List(rows) { row in Text(row.title) }
     }
 ```
 
+## CampusRecordSummary · Android 记录信息卡
+
+[Android · CampusRecords.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusRecords.kt)
+
+可选的 `actions` 在时间下方、卡片内部显示操作。页面负责判断状态并处理点击，历史记录等只读场景可省略。
+
+```kotlin
+CampusRecordSummary(category, status, title, info, time) {
+    // 只在允许取消的当前预约中显示红色按钮，点击后由页面弹出确认框。
+    if (canCancel) CampusActionButton("取消预约", onCancel, enabled = !busy, destructive = true)
+}
+```
+
 ## CampusGlassButton · 玻璃按钮
 
 [Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
