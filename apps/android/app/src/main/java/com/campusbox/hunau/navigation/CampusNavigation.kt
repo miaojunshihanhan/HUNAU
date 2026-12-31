@@ -1,5 +1,7 @@
 package com.campusbox.hunau.navigation
 
+import com.campusbox.hunau.shared.academic.AcademicGateway
+
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.*
@@ -29,7 +31,9 @@ import com.campusbox.hunau.feature.homework.*
 import com.campusbox.hunau.feature.leave.*
 import com.campusbox.hunau.feature.survey.SurveyScreen
 import com.campusbox.hunau.feature.bus.BusScreen
-import com.campusbox.hunau.feature.payment.*
+import com.campusbox.hunau.feature.card.*
+import com.campusbox.hunau.feature.recharge.*
+import com.campusbox.hunau.feature.transactions.*
 import com.campusbox.hunau.feature.timetable.*
 import com.kyant.backdrop.backdrops.*
 import kotlinx.coroutines.Dispatchers

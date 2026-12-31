@@ -1,6 +1,4 @@
-import SwiftUI
-import Combine
-import QuartzCore
+import Foundation
 
 nonisolated struct LibraryRepository: Sendable {
     let api: LibraryAPI

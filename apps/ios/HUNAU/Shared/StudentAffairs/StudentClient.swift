@@ -6,6 +6,11 @@ nonisolated struct StudentClient: Sendable {
     let page: String
     private let host = "xgxt.hunau.edu.cn"
 
+    init(client: ServiceClient, page: String) {
+        self.client = client
+        self.page = page
+    }
+
     func read(_ url: URL, report: Bool = false, referer: String? = nil) async throws -> CampusPage {
         try await client.read {
             let revision = await client.session.studentRevision

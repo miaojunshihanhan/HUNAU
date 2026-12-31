@@ -1,18 +1,11 @@
 package com.campusbox.hunau.feature.bus
 
-import android.Manifest.permission.*
-import android.annotation.SuppressLint
-import kotlinx.coroutines.channels.Channel
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.shape.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.drawscope.rotate
-import android.location.LocationManager
-import android.location.LocationListener
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -27,126 +20,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.*
 import com.campusbox.hunau.R
-import com.campusbox.hunau.app.appHttpClientBuilder
 import com.campusbox.hunau.ui.*
 import kotlinx.coroutines.*
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
-import java.util.concurrent.TimeUnit
-
-private val busClient=appHttpClientBuilder().callTimeout(8,TimeUnit.SECONDS).build()
-internal suspend fun fetchBus(url:String,post:Boolean=false):ByteArray = suspendCancellableCoroutine { continuation ->
-    val request=Request.Builder().url(url).apply {
-        if(post) post(ByteArray(0).toRequestBody())
-    }.build()
-    val call=busClient.newCall(request)
-    continuation.invokeOnCancellation { call.cancel() }
-    call.enqueue(object:okhttp3.Callback {
-        override fun onFailure(call:okhttp3.Call,e:java.io.IOException){
-            continuation.resumeWith(Result.failure(e))
-        }
-        override fun onResponse(call:okhttp3.Call,response:okhttp3.Response) {
-            continuation.resumeWith(runCatching {
-                response.use { check(it.isSuccessful); requireNotNull(it.body).bytes() }
-            })
-        }
-    })
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
-@SuppressLint("MissingPermission")
 @Composable
 internal fun BusScreen(lifecycle:Lifecycle,secondary:Boolean,bottom:Dp,back:()->Unit){
-    val context=LocalContext.current
     var stop by remember { mutableIntStateOf(9) }
     var manual by remember { mutableStateOf(false) }
-    var near by remember { mutableIntStateOf(-1) }
     var direction by remember { mutableIntStateOf(1) }
-    var fleet by remember { mutableStateOf<List<Shuttle>?>(null) }
-    var failed by remember { mutableStateOf(false) }
-    var userPoint by remember { mutableStateOf<BusPoint?>(null) }
-    var permitted by remember { mutableStateOf(context.checkSelfPermission(ACCESS_COARSE_LOCATION)==0) }
-    val ask=rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()){
-        permitted=it.values.any { value -> value }
-    }
-    LaunchedEffect(Unit){ if(!permitted) ask.launch(arrayOf(ACCESS_COARSE_LOCATION,ACCESS_FINE_LOCATION)) }
-    LaunchedEffect(permitted,lifecycle){
-        if(permitted) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
-            val manager=context.getSystemService(LocationManager::class.java) ?: return@repeatOnLifecycle
-            val listener=object:LocationListener {
-                override fun onLocationChanged(fix:android.location.Location) {
-                    if(!isActive) return
-                    val p=devicePoint(fix.latitude,fix.longitude)
-                    userPoint=p.takeIf { it.distance(loop[9])<3000 }
-                    near=userPoint?.let(::nearest) ?: -1
-                    if(!manual && near>=0) stop=near
-                }
-                override fun onProviderDisabled(provider:String) { userPoint=null;near=-1 }
-            }
-            try {
-                val provider=listOf("fused","network","gps").firstOrNull { manager.isProviderEnabled(it) }
-                    ?: return@repeatOnLifecycle
-                manager.requestLocationUpdates(provider,5000L,4f,context.mainExecutor,listener)
-                awaitCancellation()
-            } catch(_:SecurityException){ permitted=false } finally {
-                manager.removeUpdates(listener)
-                userPoint=null
-                near=-1
-            }
-        }
-    }
-    val refresh=remember { Channel<Unit>(Channel.CONFLATED) }
+    val userPoint = rememberBusLocation(lifecycle)
+    val near = userPoint?.let(::nearest) ?: -1
+    LaunchedEffect(near) { if (!manual && near >= 0) stop = near }
+    val (fleet, failed, refreshing, requestRefresh) = rememberBusFeed(lifecycle)
     var selection by remember { mutableStateOf(emptyList<Int>()) }
     var camera by remember { mutableStateOf(BusCamera()) }
-    var refreshing by remember { mutableStateOf(false) }
-    val requestRefresh: () -> Unit = {
-        if(!refreshing){
-            refreshing=true
-            refresh.trySend(Unit)
-        }
-    }
-    // 独立于网络轮询清理旧车，避免请求超时或等待重试延长显示时间。
-    val expiry=fleet?.minOfOrNull { it.expiresAt }
-    LaunchedEffect(expiry,lifecycle) {
-        if(expiry!=null) lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            delay((expiry-System.currentTimeMillis()).coerceAtLeast(0L))
-            val now=System.currentTimeMillis()
-            fleet=fleet?.filterNot { it.expired(now) }
-        }
-    }
-    LaunchedEffect(lifecycle,refresh){
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED){
-            try {
-                while(isActive){
-                    // 仅手动刷新展示反馈，快速响应时保留一段可见时间。
-                    refresh.tryReceive()
-                    val started=android.os.SystemClock.elapsedRealtime()
-                    try {
-                        val previous=fleet.orEmpty()
-                        fleet=withContext(Dispatchers.IO){
-                            val bytes=fetchBus("https://bus.jingzhixx.com/index.php/api/device/busGps",true)
-                            decodeBuses(bytes.decodeToString(),previous,System.currentTimeMillis())
-                        }
-                        failed=false
-                    } catch(e:CancellationException){throw e} catch(_:Exception){
-                        failed=true
-                        val now=System.currentTimeMillis()
-                        fleet=fleet?.filterNot { it.expired(now) }?.map { it.hold(now) }
-                    }
-                    // 手动刷新与正在进行的轮询共用一次请求。
-                    if(refreshing) {
-                        refresh.tryReceive()
-                        delay((550L-(android.os.SystemClock.elapsedRealtime()-started)).coerceAtLeast(0))
-                        refreshing=false
-                    }
-                    withTimeoutOrNull(if(failed) 15000L else 3000L) { refresh.receive() }
-                }
-            } finally {
-                val now=System.currentTimeMillis()
-                fleet=fleet?.filterNot { it.expired(now) }?.map { it.suspendTracking(now) }
-            }
-        }
-    }
     // 临时判向错误只影响预测和站点图，地图、点击和动画时钟共享全部有效车辆。
     val mapBuses=fleet.orEmpty().filterNot { it.expired(System.currentTimeMillis()) }
     val visible=mapBuses.filter { it.direction==direction || it.direction==0 }

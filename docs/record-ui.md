@@ -4,7 +4,7 @@ Android 示例放在 `@Composable` 函数内，导入 `com.campusbox.hunau.ui.*`
 
 ## CampusActionButton · 主操作按钮
 
-[Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+[Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · CampusButtons.swift](../apps/ios/HUNAU/Shared/UI/CampusButtons.swift)
 
 `enabled` 控制可用状态，`destructive = true` 使用危险操作配色。
 
@@ -70,7 +70,7 @@ CampusRecordSummary(category, status, title, info, time) {
 
 ## CampusGlassButton · 玻璃按钮
 
-[Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+[Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · CampusButtons.swift](../apps/ios/HUNAU/Shared/UI/CampusButtons.swift)
 
 ### 复用示例
 
@@ -92,7 +92,7 @@ if !rows.isEmpty && hasMore {
 
 ## CampusRefreshAction · 刷新按钮
 
-[Android · CampusIconAction.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusIconAction.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+[Android · CampusIconAction.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusIconAction.kt) · [iOS · CampusControls.swift](../apps/ios/HUNAU/Shared/UI/CampusControls.swift)
 
 ### 复用示例
 
@@ -112,7 +112,7 @@ CampusRefreshAction(label: "刷新列表", enabled: !refreshing, action: refresh
 
 ## RecordFilter · 筛选弹窗
 
-[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · RecordFilters.swift](../apps/ios/HUNAU/Services/RecordFilters.swift)
+[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · RecordFilters.swift](../apps/ios/HUNAU/Shared/UI/RecordFilters.swift)
 
 `current` 传入已生效条件，`defaults` 指定重置值。打开时同步草稿，选择和重置只修改草稿，关闭时丢弃草稿。仅在 `apply` 中更新列表。
 
@@ -144,7 +144,7 @@ var body: some View {
 
 ## FilterOptions · 单选组
 
-[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · RecordFilters.swift](../apps/ios/HUNAU/Services/RecordFilters.swift)
+[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · RecordFilters.swift](../apps/ios/HUNAU/Shared/UI/RecordFilters.swift)
 
 ### 复用示例
 
@@ -170,7 +170,7 @@ var body: some View {
 
 ## campusChoiceColors / HUNAUColors.action · 选中配色
 
-[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/Shared/UI/HUNAUTheme.swift)
 
 ### 复用示例
 
@@ -194,7 +194,7 @@ Button("选项", action: choose)
 
 ## RecordEmpty、recordSpacing / recordEmpty · 列表空状态
 
-[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · RecordFilters.swift](../apps/ios/HUNAU/Services/RecordFilters.swift)
+[Android · RecordFilters.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/RecordFilters.kt) · [iOS · RecordFilters.swift](../apps/ios/HUNAU/Shared/UI/RecordFilters.swift)
 
 只在加载成功且结果为空时显示。文案以「暂无」开头，共 4 至 5 个字。加载和失败状态分别处理。
 
@@ -223,7 +223,7 @@ ScrollView {
 
 ## campusGlass · 玻璃背景
 
-[Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+[Android · CampusGlass.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusGlass.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/Shared/UI/HUNAUTheme.swift)
 
 ### 复用示例
 
@@ -286,7 +286,7 @@ if (visible) {
 
 ## LocalFeedback / campusFeedback · 倒计时悬浮提示
 
-[Android · CampusFeedback.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusFeedback.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+[Android · CampusFeedback.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusFeedback.kt) · [iOS · CampusFeedback.swift](../apps/ios/HUNAU/Shared/UI/CampusFeedback.swift)
 
 成功显示 3 秒，失败和待确认显示 4.5 秒。进度条表示剩余时间，新事件替换旧提示并重新计时。
 
@@ -318,7 +318,7 @@ var body: some View {
 
 ## CampusFeedbackHost / CampusFeedbackBanner · 弹层提示
 
-[Android · CampusFeedback.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusFeedback.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+[Android · CampusFeedback.kt](../apps/android/app/src/main/java/com/campusbox/hunau/ui/CampusFeedback.kt) · [iOS · CampusFeedback.swift](../apps/ios/HUNAU/Shared/UI/CampusFeedback.swift)
 
 ### 复用示例
 
@@ -347,7 +347,7 @@ var body: some View {
 
 ## RepairAttachment · 附件图片
 
-[iOS · RepairDetails.swift](../apps/ios/HUNAU/Services/RepairDetails.swift)
+[iOS · RepairDetails.swift](../apps/ios/HUNAU/Features/Repair/RepairDetails.swift)
 
 ### 复用示例
 
@@ -362,7 +362,7 @@ RepairAttachment(api: api, file: file, remove: onRemove)
 
 ## ChildBack / NavigationStack · 预测性返回
 
-[Android · CampusNavigation.kt](../apps/android/app/src/main/java/com/campusbox/hunau/navigation/CampusNavigation.kt) · [iOS · CampusNavigationView.swift](../apps/ios/HUNAU/CampusNavigationView.swift)
+[Android · CampusNavigation.kt](../apps/android/app/src/main/java/com/campusbox/hunau/navigation/CampusNavigation.kt) · [iOS · CampusNavigationView.swift](../apps/ios/HUNAU/Shared/Navigation/CampusNavigationView.swift)
 
 保留二级页面预测性返回手势。Android 路由返回交给 `NavHost`，页内详情使用 `ChildBack`，避免普通 `BackHandler` 截断手势进度。iOS 保留原生侧滑。取消手势时停留在当前页，完成时只退一级。
 
@@ -386,7 +386,7 @@ NavigationLink("查看详情") { DetailContent() }
 
 ## WindowInsets 与 hunauBackground
 
-[Android · CampusNavigation.kt](../apps/android/app/src/main/java/com/campusbox/hunau/navigation/CampusNavigation.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/HUNAUTheme.swift)
+[Android · CampusNavigation.kt](../apps/android/app/src/main/java/com/campusbox/hunau/navigation/CampusNavigation.kt) · [iOS · HUNAUTheme.swift](../apps/ios/HUNAU/Shared/UI/HUNAUTheme.swift)
 
 背景铺至屏幕边缘，固定操作留在安全区内。由一层容器处理键盘避让。
 

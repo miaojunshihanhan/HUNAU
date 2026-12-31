@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.timetable
 
+import com.campusbox.hunau.shared.academic.AcademicGateway
+
 import com.campusbox.hunau.app.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

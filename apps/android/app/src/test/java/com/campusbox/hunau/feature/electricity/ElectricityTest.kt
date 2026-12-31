@@ -1,5 +1,7 @@
 package com.campusbox.hunau.feature.electricity
 
+import com.campusbox.hunau.shared.campuscard.Dkyw
+
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.*

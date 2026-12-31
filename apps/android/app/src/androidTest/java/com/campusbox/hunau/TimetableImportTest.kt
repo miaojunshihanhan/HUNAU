@@ -1,5 +1,7 @@
 package com.campusbox.hunau
 
+import com.campusbox.hunau.shared.academic.AcademicGateway
+
 import androidx.test.platform.app.InstrumentationRegistry
 import com.campusbox.hunau.feature.timetable.*
 import com.campusbox.hunau.app.CampusSession
