@@ -180,7 +180,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.core.session.CampusSe
                     val model = viewModel<ScoreModel>(graph, key = "score-" + account.account + "-" + session.generation) {
                         val gateway = AcademicGateway(account)
                         val desktop = DesktopScores(account)
-                        ScoreModel(ScoreApi(gateway::token, gateway::grades), desktop::load, desktop::loadExams) {
+                        ScoreModel(ScoreApi(gateway::token, gateway::grades), desktop::load, desktop::loadExams, quickDesktop = desktop::retryCourses) {
                             session.saveSession(account)
                         }
                     }

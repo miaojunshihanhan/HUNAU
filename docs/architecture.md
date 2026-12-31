@@ -72,7 +72,9 @@ API / Parser / LocalStore    服务协议、解析和持久化
 
 ### 成绩和筛选
 
-[Android 成绩](../apps/android/app/src/main/java/com/campusbox/hunau/feature/score/) 和 [iOS 成绩](../apps/ios/HUNAU/Features/Score/) 通过 `ScoreRepository` 组织本次登录的缓存、学期索引、数据来源及回退条件。`ScoreModel` 协调页面状态和请求，优先获取电脑端全量成绩。刷新失败保留已有电脑端结果，没有电脑端数据时可回退到移动端分学期查询。页面可见且联网时按 1、2、4、8、16、32 秒退避，离开页面停止自动重试。
+[Android 成绩](../apps/android/app/src/main/java/com/campusbox/hunau/feature/score/) 和 [iOS 成绩](../apps/ios/HUNAU/Features/Score/) 通过 `ScoreRepository` 组织本次登录的缓存、学期索引、数据来源及回退条件。`ScoreModel` 协调页面状态和请求，优先获取电脑端全量成绩。刷新失败保留已有电脑端结果，没有电脑端数据时可回退到移动端分学期查询。
+
+移动端成功返回后，保留当前成绩，并依次等待 300、500、800 毫秒静默补查电脑端。每次等待从上一次请求完成后开始计算。快速补查只恢复 WebVPN 票据，避免重复触发统一认证。成功后立即切换到电脑端并停止重试。连续三次未恢复，后续按 2、4、8、16、32 秒退避。已有电脑端缓存或移动端也未成功时沿用从 1 秒开始的普通退避。自动补查只在课程成绩页可见且联网时执行，收到限流响应时停止。
 
 首次进入和重置均选择最新已知学期，排除“学期未知”和空 ID。电脑端全量数据支持手动选择“全部学期”。`RecordFilter` 和 `FilterOptions` 只修改草稿，应用后统一生效，关闭丢弃。已有全量数据时使用本地筛选。`ScoreRules` 按当前结果计算课程数和总学分，仅在全部学期且无其他筛选时展示全量均分及平均绩点。
 

@@ -147,10 +147,11 @@ nonisolated struct DesktopScores: Sendable {
         throw CampusError.sessionExpired
     }
 
-    private func load<T: Sendable>(_ path: String, form: String? = nil,
+    private func load<T: Sendable>(_ path: String, form: String? = nil, quick: Bool = false,
                                    parse: @escaping @Sendable (String) throws -> T) async throws -> T {
         let address = campus + "/kscj/" + path
-        return try await client.read {
+        let query: @Sendable () async throws -> T = { [self] in
+            try Task.checkCancellation()
             let cookies = await client.session.snapshot().cookies
             if cookies.contains(where: { $0.name == "wengine_vpn_ticketwebvpn_hunau_edu_cn" && $0.matches(URL(string: address)!) }) {
                 do { return try parse(await visit(address, form: form).text()) }
@@ -159,10 +160,13 @@ nonisolated struct DesktopScores: Sendable {
             try await authorize()
             return try parse(await visit(address, form: form).text())
         }
+        // 短间隔补查只恢复 WebVPN 票据，避免叠加通用网络重试和统一认证续登。
+        if quick { return try await query() }
+        return try await client.read(query)
     }
 
-    func courses() async throws -> Transcript {
-        try await load("cjcx_list", form: "kksj=&kcxz=&kcmc=&xsfs=all", parse: Transcript.parse)
+    func courses(quick: Bool = false) async throws -> Transcript {
+        try await load("cjcx_list", form: "kksj=&kcxz=&kcmc=&xsfs=all", quick: quick, parse: Transcript.parse)
     }
     func exams() async throws -> [LevelExam] { try await load("djkscj_list", parse: Transcript.exams) }
 }

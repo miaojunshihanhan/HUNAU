@@ -23,13 +23,31 @@ import Foundation
         return mobileAvailable ? "移动端教务" : nil
     }
 
-    func desktop(_ client: ServiceClient) async throws -> Transcript {
-        try await DesktopScores(client: client).courses()
+    func desktop(_ client: ServiceClient, quick: Bool) async throws -> Transcript {
+        try await DesktopScores(client: client).courses(quick: quick)
     }
 
     // 电脑端不可用时，已有成绩保留在原来源，避免静默覆盖。
     func fallback(_ client: ServiceClient, hasDesktop: Bool, hasRows: Bool) async throws -> [Semester]? {
         guard !hasDesktop && !hasRows else { return nil }
         return try await AcademicGateway(client: client).semesters()
+    }
+}
+
+struct DesktopRetry {
+    let delayMillis: Int
+    let quick: Bool
+
+    // 仅在已有移动端结果时快速补查，连续三次未恢复后放慢请求。
+    init(failures: Int, mobileReady: Bool) {
+        let delays = [300, 500, 800]
+        if mobileReady && delays.indices.contains(failures) {
+            delayMillis = delays[failures]
+            quick = true
+        } else {
+            let exponent = mobileReady ? failures - delays.count + 1 : failures
+            delayMillis = 1000 << min(5, max(0, exponent))
+            quick = false
+        }
     }
 }

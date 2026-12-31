@@ -77,6 +77,7 @@ internal class ScoreModel(
     private val loadExams: (() -> List<LevelExam>)? = null,
     private val now: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    quickDesktop: (() -> Transcript)? = desktop,
     private val onAuthorized: () -> Unit = {}
 ) : ViewModel() {
     var exams by mutableStateOf<List<LevelExam>?>(null)
@@ -99,25 +100,27 @@ internal class ScoreModel(
 
     fun monitor(connection: () -> Boolean) {
         online = connection
-        if (waiting) scheduleRetry()
+        if (waiting && !busy) scheduleRetry()
     }
 
     private fun scheduleRetry() {
-        waiting = true
         val connected = online ?: return
         retryJob?.cancel()
+        val retry = desktopRetry(failures, transcript == null && grades != null)
         retryJob = viewModelScope.launch {
-            delay(1000L shl failures.coerceAtMost(5))
-            while (!connected() || busy) delay(1000)
-            refresh(true, automatic=true)
+            delay(retry.delayMillis)
+            while (!connected()) delay(1000)
+            if (!busy && waiting) refresh(true, automatic = true, quick = retry.quick)
         }
     }
+
+    val showProgress get() = busy && !(waiting && grades != null)
 
     fun source(exam: Boolean) = repository.source(if (exam) lastExam else lastDesktop, !exam && grades != null)
 
     fun resume(exam: Boolean) {
         fun stale(time: Long) = time == 0L || now() - time !in 0L until 600_000L
-        if ((!waiting || online == null) && !busy && (error != null || stale(if (!repository.supportsDesktop) lastCourse else lastDesktop))) refresh()
+        if (!exam && (!waiting || online == null) && !busy && (error != null || stale(if (!repository.supportsDesktop) lastCourse else lastDesktop))) refresh()
         if (exam && !examBusy && (examError != null || stale(lastExam))) refreshExams()
     }
 
@@ -152,7 +155,7 @@ internal class ScoreModel(
 
     var transcript by mutableStateOf<Transcript?>(null)
         private set
-    private val repository = ScoreRepository(api, desktop)
+    private val repository = ScoreRepository(api, desktop, quickDesktop)
     private var job: Job? = null
     private var lastCourse = 0L
     var terms by mutableStateOf(emptyList<Semester>())
@@ -174,7 +177,7 @@ internal class ScoreModel(
         error = null
         grades = repository.cached(term.id)
         busy = false
-        if (grades == null) refresh(false)
+        if (grades == null) refresh(false) else if (waiting) scheduleRetry()
     }
 
     fun refresh() {
@@ -185,7 +188,7 @@ internal class ScoreModel(
         refresh(true)
     }
 
-    private fun refresh(tryDesktop: Boolean, automatic: Boolean = false) {
+    private fun refresh(tryDesktop: Boolean, automatic: Boolean = false, quick: Boolean = false) {
         job?.cancel()
         busy = true
         error = null
@@ -193,15 +196,12 @@ internal class ScoreModel(
             try {
                 if (tryDesktop && repository.supportsDesktop) {
                     val result = try {
-                        withContext(io) { repository.courses() }
+                        withContext(io) { repository.courses(quick) }
                     } catch (e: Exception) {
                         ensureActive()
-                        if (!repository.allowsRecovery(e)) {
-                            waiting = false
-                            throw e
-                        }
+                        waiting = repository.allowsRecovery(e)
+                        if (e is LoginProblem) throw e
                         if (automatic) failures++
-                        scheduleRetry()
                         if (!repository.allowFallback(transcript != null, automatic, grades != null)) {
                             if (automatic && grades != null) return@launch
                             throw e
@@ -242,7 +242,11 @@ internal class ScoreModel(
                 }
                 error = e.reason()
             } finally {
-                if (isActive) busy = false
+                if (isActive) {
+                    busy = false
+                    // 等移动端结果落地，再决定是否快速补查，避免空转等待或并发查询。
+                    if (waiting) scheduleRetry()
+                }
             }
         }
     }

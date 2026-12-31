@@ -69,12 +69,12 @@ struct ScoreView: View {
                             Image(systemName: "arrow.clockwise").frame(width: 44, height: 44)
                         }.accessibilityLabel("刷新成绩")
                     }.disabled(model.busy)
-                    if model.busy { ProgressView() }
+                    if model.showProgress { ProgressView() }
 
                     if tab == 0 { courseList } else { examList }
                 }.padding(.vertical, 12)
             }
-            .recordEmpty(!model.busy && model.error == nil && (tab == 0 ? sorted.isEmpty : model.exams.isEmpty),
+            .recordEmpty(!model.showProgress && model.error == nil && (tab == 0 ? sorted.isEmpty : model.exams.isEmpty),
                          tab == 0 ? "graduationcap" : "medal", tab == 0 ? "暂无成绩" : "暂无考试")
             .refreshable { await refresh() }
         }

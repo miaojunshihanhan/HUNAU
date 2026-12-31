@@ -5,7 +5,6 @@ import com.campusbox.hunau.core.network.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup
-import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 private const val vpn = "https://webvpn.hunau.edu.cn"
@@ -43,7 +42,7 @@ internal class DesktopScores(
                     } else next
                 } else {
                     if (response.code in listOf(401, 403)) throw SessionExpired()
-                    if (!response.isSuccessful) throw IOException("HTTP "+response.code)
+                    if (!response.isSuccessful) throw ServiceHttpError(response.code)
                     return url to response.body!!.string()
                 }
             }
@@ -58,6 +57,9 @@ internal class DesktopScores(
     }
 
     fun load(): Transcript = authorizedQuery(::query)
+
+    // 移动教务已可用。短间隔补查只恢复 WebVPN 票据，避免每次都触发统一认证续登。
+    @Synchronized fun retryCourses(): Transcript = queryWithTicket(::query)
 
     fun loadExams(): List<LevelExam> = authorizedQuery {
         parseLevelExams(visit("$campus/kscj/djkscj_list").second)

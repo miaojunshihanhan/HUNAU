@@ -65,6 +65,38 @@ struct HUNAUTests {
         #expect(requests.last?.value(forHTTPHeaderField: "Referer") == home?.absoluteString)
     }
 
+    @Test func mobileGradesStayVisibleUntilDesktopRecovers() async {
+        let cookies = [
+            CampusCookie(name: "_uid", value: "123", domain: "chaoxing.com"),
+            CampusCookie(name: "wengine_vpn_ticketwebvpn_hunau_edu_cn", value: "test", domain: "webvpn.hunau.edu.cn")
+        ]
+        let session = CampusSession(account: "test", snapshot: CampusSessionSnapshot(account: "test", cookies: cookies))
+        let fixture = ScoreRecoveryTransport()
+        let client = ServiceClient(session: session, coordinator: CampusSessionCoordinator(), transport: fixture)
+        let model = ScoreModel()
+        await model.load(client, exam: false)
+        #expect(model.grades.first?.score == "90")
+        #expect(model.retry == 1)
+        await model.load(client, exam: false, force: true, automatic: DesktopRetry(failures: 0, mobileReady: true))
+        #expect(model.grades.first?.score == "90")
+        #expect(model.retry == 2)
+        #expect(model.error == nil)
+        await model.load(client, exam: false, force: true, automatic: DesktopRetry(failures: 1, mobileReady: true))
+        #expect(model.transcript?.grades.first?.usual == "98")
+        #expect(model.retry == 0)
+        let mobileReads = await fixture.mobileReads
+        #expect(mobileReads == 1)
+    }
+
+    @Test func desktopRecoveryAcceleratesOnlyAfterMobileFallback() {
+        let plans = (0...8).map { DesktopRetry(failures: $0, mobileReady: true) }
+        #expect(plans.map { $0.delayMillis } == [300, 500, 800, 2000, 4000, 8000, 16000, 32000, 32000])
+        #expect(plans.filter { $0.quick }.count == 3)
+        let normal = (0...6).map { DesktopRetry(failures: $0, mobileReady: false) }
+        #expect(normal.map { $0.delayMillis } == [1000, 2000, 4000, 8000, 16000, 32000, 32000])
+        #expect(!normal.contains { $0.quick })
+    }
+
     @Test func writeTimeoutDoesNotQualifyForRetry() {
         let timeout = CampusError.serviceHTTP(status: 504)
         #expect(timeout.requestFailure() == .transient)
@@ -267,5 +299,39 @@ private actor CardTransport: CampusHTTPTransport {
         guard let response = HTTPURLResponse(url: url, statusCode: headers.isEmpty ? 200 : 302,
                                              httpVersion: nil, headerFields: headers) else { throw CampusError.invalidResponse }
         return (Data(html.utf8), response)
+    }
+}
+
+private actor ScoreRecoveryTransport: CampusHTTPTransport {
+    private var desktopReads = 0
+    private(set) var mobileReads = 0
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        guard let url = request.url else { throw CampusError.invalidURL }
+        var status = 200
+        var headers = [String:String]()
+        var body = ""
+        switch url.lastPathComponent {
+        case "cjcx_list":
+            desktopReads += 1
+            if desktopReads == 1 { throw CampusError.invalidResponse }
+            if desktopReads == 2 { throw CampusError.serviceHTTP(status: 503) }
+            body = """
+            <table id="dataList"><tr><th>开课学期</th><th>课程名称</th><th>成绩</th><th>平时成绩</th></tr>
+            <tr><td>2</td><td>数学</td><td>90</td><td>98</td></tr></table>
+            """
+        case "authorize":
+            status = 302
+            headers["Location"] = "https://ydjwxt.hunau.edu.cn/?token=test"
+        case "semesterList":
+            body = #"{"code":1,"data":[{"semesterId":"2"}]}"#
+        case "termGPA":
+            mobileReads += 1
+            body = #"{"code":1,"data":[{"achievement":[{"courseName":"数学","fraction":"90"}]}]}"#
+        default: throw CampusError.invalidURL
+        }
+        guard let response = HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers)
+        else { throw CampusError.invalidResponse }
+        return (Data(body.utf8), response)
     }
 }

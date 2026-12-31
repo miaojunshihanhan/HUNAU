@@ -9,6 +9,8 @@ import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 class ScoreTest {
     @get:Rule val compose = createComposeRule()
@@ -50,6 +52,34 @@ class ScoreTest {
         compose.onNodeWithText("关闭").performClick()
         compose.onNodeWithText("课程成绩").performClick().assertIsSelected()
         compose.onNodeWithText("大学英语四级").assertDoesNotExist()
+    }
+
+    @Test fun mobileGradesUpgradeWithoutTappingRefresh() {
+        val api = ScoreApi({ "test" }) { _, id -> JSONObject(if (id == null) terms else scores) }
+        val started = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        lateinit var model: ScoreModel
+        compose.setContent {
+            model = remember {
+                ScoreModel(api, desktop = { throw IOException() }, quickDesktop = {
+                    started.countDown()
+                    check(finish.await(10, TimeUnit.SECONDS))
+                    Transcript(listOf(Grade("高等数学", "91", "2.5", "A1", null, null, null,
+                        fields = mapOf("开课学期" to "2", "平时成绩" to "98"))), emptyMap())
+                })
+            }
+            ScoreScreen(model, true, 0.dp) {}
+        }
+        try {
+            compose.waitUntil(5000) { started.count == 0L }
+            compose.onNodeWithText("移动端教务").assertExists()
+            compose.onNodeWithText("高等数学").assertExists()
+            compose.runOnIdle { assertFalse(model.showProgress) }
+        } finally { finish.countDown() }
+        compose.waitUntil(5000) { model.transcript != null && !model.busy }
+        compose.onNodeWithText("电脑端教务", substring = true).assertExists()
+        compose.onNodeWithText("98").assertExists()
+        compose.onNodeWithText("移动端教务").assertDoesNotExist()
     }
 
     @Test fun switchSemesterAndRetry() {

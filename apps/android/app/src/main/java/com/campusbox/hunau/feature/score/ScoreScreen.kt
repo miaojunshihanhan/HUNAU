@@ -46,7 +46,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
     DisposableEffect(owner, model) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                model.monitor { connection.activeNetwork != null }
+                if (!examTab) model.monitor { connection.activeNetwork != null }
                 model.resume(examTab)
             }
             if (event == Lifecycle.Event.ON_PAUSE) model.pause()
@@ -55,7 +55,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
         onDispose { owner.lifecycle.removeObserver(observer); model.pause() }
     }
     val empty = if (showExams) model.exams?.isEmpty() == true && model.examError == null && !model.examBusy
-        else !model.busy && model.error == null && grades.isNullOrEmpty()
+        else !model.showProgress && model.error == null && grades.isNullOrEmpty()
     LazyColumn(
         Modifier.fillMaxSize(),
         state = if (showExams) examsState else coursesState,
@@ -68,7 +68,9 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
         item {
             CampusRecordTabs(listOf("课程成绩", "等级考试成绩"), if (showExams) 1 else 0, enabled = true) {
                 showExams = it == 1
-                if (showExams) model.resume(true)
+                model.pause()
+                if (!showExams) model.monitor { connection.activeNetwork != null }
+                model.resume(showExams)
             }
         }
         model.source(showExams)?.let { source ->
@@ -138,7 +140,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                         Icon(painterResource(R.drawable.ic_refresh), null, Modifier.size(24.dp))
                     }
                 }
-                if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (model.showProgress) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (!grades.isNullOrEmpty()) {
                     val metrics = grades.courseMetrics(model.selected?.id, applied, desktop?.summary.orEmpty())
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -147,7 +149,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
             }
         }
 
-        if (!model.busy && model.error == null && grades.isNullOrEmpty()) {
+        if (!model.showProgress && model.error == null && grades.isNullOrEmpty()) {
             item { RecordEmpty(R.drawable.ic_service_book, "暂无成绩") }
         }
         if (!grades.isNullOrEmpty()) {
