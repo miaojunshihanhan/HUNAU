@@ -81,6 +81,62 @@ class RecoveryTest {
         } finally { Dispatchers.resetMain() }
     }
 
+    @Test fun slowDesktopShowsMobileAfter800msThenReplacesIt() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val api = org.mockito.Mockito.mock(ScoreApi::class.java)
+            val row = Grade("数学", "90", "2", null, null, null, null)
+            org.mockito.Mockito.doReturn(listOf(Semester("2", "第二学期", false))).`when`(api).semesters()
+            org.mockito.Mockito.doReturn(listOf(row)).`when`(api).grades("2")
+            val desktop = Transcript(listOf(row.copy(score = "91", fields = mapOf("开课学期" to "2"))), emptyMap())
+            val model = ScoreModel(api, desktop = { delay(1500); desktop }, io = dispatcher)
+            advanceTimeBy(800)
+            org.mockito.Mockito.verifyNoInteractions(api)
+            runCurrent()
+            assertSame(row, model.grades?.single())
+            assertFalse(model.showProgress)
+            assertTrue(model.busy)
+            advanceUntilIdle()
+            assertEquals("91", model.grades?.single()?.score)
+            assertFalse(model.busy)
+            assertFalse(model.waiting)
+            org.mockito.Mockito.verify(api).grades("2")
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun fastDesktopAndCancelledLoadSkipMobile() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val api = org.mockito.Mockito.mock(ScoreApi::class.java)
+            val result = Transcript(emptyList(), emptyMap())
+            val fast = ScoreModel(api, desktop = { delay(799); result }, io = dispatcher)
+            val cancelled = ScoreModel(api, desktop = { delay(1500); result }, io = dispatcher)
+            advanceTimeBy(500)
+            cancelled.pause()
+            advanceUntilIdle()
+            assertSame(result, fast.transcript)
+            assertNull(cancelled.transcript)
+            org.mockito.Mockito.verifyNoInteractions(api)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun mobileFailureDoesNotInterruptDesktop() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val api = org.mockito.Mockito.mock(ScoreApi::class.java)
+            org.mockito.Mockito.doAnswer { throw SessionExpired() }.`when`(api).semesters()
+            val result = Transcript(emptyList(), emptyMap())
+            val model = ScoreModel(api, desktop = { delay(1200); result }, io = dispatcher)
+            advanceUntilIdle()
+            assertSame(result, model.transcript)
+            assertNull(model.error)
+            org.mockito.Mockito.verify(api).semesters()
+        } finally { Dispatchers.resetMain() }
+    }
+
     @Test fun mobileFallbackRetriesEverySecondUntilDesktopSucceeds() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)

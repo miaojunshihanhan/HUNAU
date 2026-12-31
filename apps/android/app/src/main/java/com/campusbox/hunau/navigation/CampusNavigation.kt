@@ -58,6 +58,11 @@ internal fun NavController.selectTab(destination: Destination) {
 @Composable
 internal fun CampusNavigation(account: com.campusbox.hunau.core.session.CampusSession, updates: Updates, session: com.campusbox.hunau.core.session.SessionStore, onChangeLink: () -> Unit) {
     val nav = rememberNavController()
+    val desktop = remember(account) { DesktopScores(account) }
+    LaunchedEffect(desktop) {
+        // 登录后只预处理教务会话，失败由成绩页按原流程处理，不阻塞首页。
+        withContext(Dispatchers.IO) { runCatching { desktop.prepare() } }
+    }
     val entry by nav.currentBackStackEntryAsState()
     val backdrop = rememberLayerBackdrop()
     val context = LocalContext.current.applicationContext
@@ -179,8 +184,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.core.session.CampusSe
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<ScoreModel>(graph, key = "score-" + account.account + "-" + session.generation) {
                         val gateway = AcademicGateway(account)
-                        val desktop = DesktopScores(account)
-                        ScoreModel(ScoreApi(gateway::token, gateway::grades), desktop::load, desktop::loadExams) {
+                        ScoreModel(ScoreApi(gateway::token, gateway::grades), { desktop.load() }, desktop::loadExams) {
                             session.saveSession(account)
                         }
                     }

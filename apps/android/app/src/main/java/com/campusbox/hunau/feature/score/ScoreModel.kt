@@ -73,7 +73,7 @@ private fun Exception.reason() = when (this) {
 
 internal class ScoreModel(
     api: ScoreApi,
-    desktop: (() -> Transcript)? = null,
+    desktop: (suspend () -> Transcript)? = null,
     private val loadExams: (() -> List<LevelExam>)? = null,
     private val now: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -111,7 +111,7 @@ internal class ScoreModel(
         }
     }
 
-    val showProgress get() = busy && !(waiting && grades != null)
+    val showProgress get() = busy && !(grades != null && (waiting || transcript == null))
 
     fun source(exam: Boolean) = repository.source(if (exam) lastExam else lastDesktop, !exam && grades != null)
 
@@ -169,6 +169,8 @@ internal class ScoreModel(
     init { refresh() }
 
     fun select(term: Semester) {
+        // 移动端先返回时切换学期，切换完成后仍需继续补查电脑端。
+        if (busy && repository.supportsDesktop && transcript == null && grades != null) waiting = true
         job?.cancel()
         selected = term
         error = null
@@ -184,11 +186,31 @@ internal class ScoreModel(
         refresh(true)
     }
 
+    private suspend fun loadMobile() {
+        if (selected == null) {
+            terms = withContext(io) { repository.semesters() }
+            selected = terms.firstOrNull { it.id == latestTerm(terms) } ?: terms.firstOrNull()
+        }
+        val term = selected ?: return
+        val result = withContext(io) { repository.grades(term.id) }
+        repository.save(term.id, result)
+        grades = result
+        lastCourse = now()
+    }
+
     private fun refresh(tryDesktop: Boolean, automatic: Boolean = false) {
         job?.cancel()
         busy = true
         error = null
         job = viewModelScope.launch {
+            // 只有首屏无数据时才错峰查询。电脑端提前失败则立即放行同一个移动端任务。
+            val startMobile = CompletableDeferred<Unit>()
+            val preview = if (tryDesktop && repository.supportsDesktop && transcript == null && grades == null) {
+                async {
+                    withTimeoutOrNull(800) { startMobile.await() }
+                    runCatching { loadMobile() }
+                }
+            } else null
             try {
                 if (tryDesktop && repository.supportsDesktop) {
                     val result = try {
@@ -197,6 +219,11 @@ internal class ScoreModel(
                         ensureActive()
                         waiting = repository.allowsRecovery(e)
                         if (e is LoginProblem) throw e
+                        if (preview != null) {
+                            startMobile.complete(Unit)
+                            preview.await().getOrThrow()
+                            return@launch
+                        }
                         if (!repository.allowFallback(transcript != null, automatic, grades != null)) {
                             if (automatic && grades != null) return@launch
                             throw e
@@ -205,6 +232,7 @@ internal class ScoreModel(
                     }
                     if (result != null) {
                         waiting = false
+                        preview?.cancel()
                         val previous = selected?.id
                         terms = repository.accept(result)
                         // 电脑端成绩默认显示最新学期，用户已经选择过的学期保持不变。
@@ -217,15 +245,7 @@ internal class ScoreModel(
                         return@launch
                     }
                 }
-                if (selected == null) {
-                    terms = withContext(io) { repository.semesters() }
-                    selected = terms.firstOrNull { it.id == latestTerm(terms) } ?: terms.firstOrNull()
-                }
-                val term = selected ?: return@launch
-                val result = withContext(io) { repository.grades(term.id) }
-                repository.save(term.id, result)
-                grades = result
-                lastCourse = now()
+                loadMobile()
             } catch (e: Exception) {
                 ensureActive()
                 // 保留最近一次电脑端成功结果，认证或网络短暂失败时仍展示历史成绩。
@@ -236,6 +256,7 @@ internal class ScoreModel(
                 }
                 error = e.reason()
             } finally {
+                preview?.cancel()
                 if (isActive) {
                     busy = false
                     // 等移动端查询结束后再计时，避免与回退请求并发。

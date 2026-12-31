@@ -18,11 +18,11 @@ internal fun Transcript.indexByTerm(): CourseIndex {
 // 与成绩 Model 同寿命，仅保存本次登录的数据。电脑端成功后替换所有移动端缓存。
 internal class ScoreRepository(
     private val mobile: ScoreApi,
-    private val desktop: (() -> Transcript)?
+    private val desktop: (suspend () -> Transcript)?
 ) {
     private val cache = mutableMapOf<String, List<Grade>>()
     val supportsDesktop get() = desktop != null
-    fun courses() = requireNotNull(desktop).invoke()
+    suspend fun courses() = requireNotNull(desktop).invoke()
     fun semesters() = mobile.semesters()
     fun grades(id: String) = mobile.grades(id)
     fun cached(id: String) = cache[id]

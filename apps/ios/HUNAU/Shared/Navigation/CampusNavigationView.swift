@@ -51,6 +51,7 @@ struct CampusNavigationView: View {
             holder = await session.holder
             routeLink()
         }
+        .task { await scores.prepare(environment.services(session)) }
         .onChange(of: study.link) { _ in routeLink() }
     }
 

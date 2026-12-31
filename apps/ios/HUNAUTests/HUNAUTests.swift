@@ -65,6 +65,47 @@ struct HUNAUTests {
         #expect(requests.last?.value(forHTTPHeaderField: "Referer") == home?.absoluteString)
     }
 
+    @Test func slowDesktopShowsMobileThenUpgrades() async throws {
+        let cookies = [
+            CampusCookie(name: "_uid", value: "123", domain: "chaoxing.com"),
+            CampusCookie(name: "wengine_vpn_ticketwebvpn_hunau_edu_cn", value: "test", domain: "webvpn.hunau.edu.cn")
+        ]
+        let session = CampusSession(account: "test", snapshot: CampusSessionSnapshot(account: "test", cookies: cookies))
+        let fixture = ScoreRecoveryTransport(failures: 0, holdDesktop: true)
+        let client = ServiceClient(session: session, coordinator: CampusSessionCoordinator(), transport: fixture)
+        let model = ScoreModel()
+        await model.prepare(client)
+        let before = await fixture.desktopReads
+        #expect(before == 0)
+        let loading = Task { await model.load(client, exam: false) }
+        defer { loading.cancel() }
+        for _ in 0..<60 {
+            if !model.grades.isEmpty { break }
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(model.grades.first?.score == "90")
+        #expect(model.busy && !model.showProgress)
+        #expect(model.transcript == nil)
+        await fixture.releaseDesktop()
+        await loading.value
+        #expect(model.grades.first?.usual == "98")
+        #expect(!model.waiting)
+        let reads = await fixture.mobileReads
+        #expect(reads == 1)
+    }
+
+    @Test func fastDesktopSkipsMobile() async {
+        let cookie = CampusCookie(name: "wengine_vpn_ticketwebvpn_hunau_edu_cn", value: "test", domain: "webvpn.hunau.edu.cn")
+        let session = CampusSession(account: "test", snapshot: CampusSessionSnapshot(account: "test", cookies: [cookie]))
+        let fixture = ScoreRecoveryTransport(failures: 0)
+        let client = ServiceClient(session: session, coordinator: CampusSessionCoordinator(), transport: fixture)
+        let model = ScoreModel()
+        await model.load(client, exam: false)
+        #expect(model.grades.first?.usual == "98")
+        let requests = await fixture.requests
+        #expect(requests == ["cjcx_list"])
+    }
+
     @Test func mobileGradesStayVisibleUntilDesktopRecovers() async {
         let cookies = [
             CampusCookie(name: "_uid", value: "123", domain: "chaoxing.com"),
@@ -293,6 +334,14 @@ private actor CardTransport: CampusHTTPTransport {
 }
 
 private actor ScoreRecoveryTransport: CampusHTTPTransport {
+    private let failures: Int
+    private var holdDesktop: Bool
+    private(set) var requests = [String]()
+    init(failures: Int = 4, holdDesktop: Bool = false) {
+        self.failures = failures
+        self.holdDesktop = holdDesktop
+    }
+    func releaseDesktop() { holdDesktop = false }
     private(set) var desktopReads = 0
     private(set) var mobileReads = 0
 
@@ -301,10 +350,12 @@ private actor ScoreRecoveryTransport: CampusHTTPTransport {
         var status = 200
         var headers = [String:String]()
         var body = ""
+        requests.append(url.lastPathComponent)
         switch url.lastPathComponent {
         case "cjcx_list":
             desktopReads += 1
-            if desktopReads <= 4 { throw CampusError.invalidResponse }
+            while holdDesktop { try await Task.sleep(for: .milliseconds(20)) }
+            if desktopReads <= failures { throw CampusError.invalidResponse }
             body = """
             <table id="dataList"><tr><th>开课学期</th><th>课程名称</th><th>成绩</th><th>平时成绩</th></tr>
             <tr><td>2</td><td>数学</td><td>90</td><td>98</td></tr></table>

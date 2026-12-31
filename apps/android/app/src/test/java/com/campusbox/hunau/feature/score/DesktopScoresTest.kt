@@ -36,6 +36,7 @@ class DesktopScoresTest {
     fun rejectsLoginPage() { parseTranscript("<form>请登录</form>") }
 
     @Test fun followsSchoolRedirectsBeforePosting() {
+        val session = CampusSession("test")
         var step = -2
         val builder = OkHttpClient.Builder().addInterceptor { chain ->
             val req = chain.request()
@@ -57,7 +58,12 @@ class DesktopScoresTest {
                     "sso.jsp"
                 }
                 4 -> "framework/xsMainV.jsp"
-                5 -> null
+                5 -> {
+                    session.saveFromResponse(url, listOf(Cookie.Builder()
+                        .name("wengine_vpn_ticketwebvpn_hunau_edu_cn").value("test")
+                        .hostOnlyDomain(url.host).path("/").build()))
+                    null
+                }
                 else -> {
                     assertTrue(url.encodedPath.endsWith("/kscj/cjcx_list"))
                     val body = req.body as FormBody
@@ -69,7 +75,12 @@ class DesktopScoresTest {
             if (location != null) response.header("Location", location)
             response.code(if (location == null) 200 else 302).body(html.toResponseBody()).build()
         }
-        assertEquals(2, DesktopScores(CampusSession("test"), builder).load().rows.size)
+        val desktop = DesktopScores(session, builder)
+        desktop.prepare()
+        assertEquals(6, step) // 预认证到达教务首页后停止，不读取成绩。
+        desktop.prepare()
+        assertEquals(6, step)
+        assertEquals(2, desktop.load().rows.size)
         assertEquals(7, step)
     }
 }

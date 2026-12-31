@@ -14,7 +14,7 @@ import Network
     @Published var error: String?
     @Published private(set) var waiting = false
     private var mobileReady: Bool { transcript == nil && repository.cached(selected) != nil }
-    var showProgress: Bool { busy && !(waiting && (mobileReady || transcript != nil)) }
+    var showProgress: Bool { busy && !(mobileReady || (waiting && transcript != nil)) }
     private var monitor: NWPathMonitor?
     func watch(_ active: Bool) {
         monitor?.cancel()
@@ -39,6 +39,39 @@ import Network
     }
 
     private let repository = ScoreRepository()
+    private var previewStarted = false
+
+    func prepare(_ client: ServiceClient) async {
+        guard !busy, transcript == nil else { return }
+        await repository.prepare(client)
+    }
+
+    private func previewIfSlow(_ client: ServiceClient) async throws {
+        guard transcript == nil, !mobileReady else { return }
+        try await Task.sleep(for: .milliseconds(800))
+        try Task.checkCancellation()
+        previewStarted = true
+        try await loadMobile(client)
+    }
+
+    private func loadMobile(_ client: ServiceClient) async throws {
+        guard let choices = try await repository.fallback(client, hasDesktop: transcript != nil, hasRows: mobileReady) else { return }
+        try Task.checkCancellation()
+        guard transcript == nil else { return }
+        terms = choices
+        if !terms.contains(where: { $0.id == selected }) { selected = latestTerm }
+        guard !selected.isEmpty else { return }
+        try await loadTerm(client)
+    }
+
+    private func loadTerm(_ client: ServiceClient) async throws {
+        let term = selected
+        let rows = try await AcademicGateway(client: client).grades(term)
+        try Task.checkCancellation()
+        guard transcript == nil, selected == term else { return }
+        repository.save(rows, term: term)
+        grades = rows
+    }
 
     func load(_ client: ServiceClient, exam: Bool, force: Bool = false, term: String? = nil,
               automatic: Bool = false) async {
@@ -59,15 +92,16 @@ import Network
             if let nextRetry, !Task.isCancelled { waiting = nextRetry }
         }
         error = nil
-        let desktop = DesktopScores(client: client)
-        let mobile = AcademicGateway(client: client)
         do {
             if exam {
-                let rows = try await desktop.exams()
+                let rows = try await repository.exams(client)
                 try Task.checkCancellation()
                 exams = rows
                 lastExam = Date()
             } else if term == nil {
+                previewStarted = false
+                // 等待预认证也计入 800 毫秒。离开此分支时自动取消尚未结束的移动端任务。
+                async let preview: Void = self.previewIfSlow(client)
                 do {
                     let result = try await repository.desktop(client)
                     try Task.checkCancellation()
@@ -85,20 +119,15 @@ import Network
                         default: break
                         }
                     }
-                    guard let choices = try await repository.fallback(client, hasDesktop: transcript != nil, hasRows: mobileReady) else { return }
-                    try Task.checkCancellation()
-                    terms = choices
-                    if !terms.contains(where: { $0.id == selected }) {
-                        selected = latestTerm
+                    if previewStarted {
+                        // 已经发起移动端请求时复用其结果，不再请求第二次。
+                        try await preview
                     }
-                    grades = repository.cached(selected) ?? []
                 }
             }
-            if !exam && transcript == nil && !selected.isEmpty {
-                let rows = try await mobile.grades(selected)
-                try Task.checkCancellation()
-                repository.save(rows, term: selected)
-                grades = rows
+            if !exam && transcript == nil {
+                if term != nil { try await loadTerm(client) }
+                else if !previewStarted { try await loadMobile(client) }
             }
             try? await client.coordinator.saveSession()
         } catch {

@@ -23,8 +23,29 @@ import Foundation
         return mobileAvailable ? "移动端教务" : nil
     }
 
+    private var preparation: Task<Void, Never>?
+
+    func prepare(_ client: ServiceClient) async {
+        guard preparation == nil, !Task.isCancelled else { return }
+        // 预认证失败不影响登录，正式查询仍会检查票据并按需认证。
+        let task = Task<Void, Never> { try? await DesktopScores(client: client).prepare() }
+        preparation = task
+        defer { preparation = nil }
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: { task.cancel() }
+    }
+
     func desktop(_ client: ServiceClient) async throws -> Transcript {
-        try await DesktopScores(client: client).courses()
+        await preparation?.value
+        try Task.checkCancellation()
+        return try await DesktopScores(client: client).courses()
+    }
+
+    func exams(_ client: ServiceClient) async throws -> [LevelExam] {
+        await preparation?.value
+        try Task.checkCancellation()
+        return try await DesktopScores(client: client).exams()
     }
 
     // 电脑端不可用时，已有成绩保留在原来源，避免静默覆盖。

@@ -126,6 +126,18 @@ nonisolated struct DesktopScores: Sendable {
         throw CampusError.sessionExpired
     }
 
+    private func hasTicket(for address: String) async -> Bool {
+        let cookies = await client.session.snapshot().cookies
+        return cookies.contains { $0.name == "wengine_vpn_ticketwebvpn_hunau_edu_cn" && $0.matches(URL(string: address)!) }
+    }
+
+    // 预认证只到达教务首页，已有票据时不重复授权，不请求成绩。
+    func prepare() async throws {
+        if await hasTicket(for: campus + "/kscj/cjcx_list") { return }
+        try Task.checkCancellation()
+        try await authorize()
+    }
+
     private func authorize() async throws {
         await client.session.clearDesktopCookies()
         let entry = try await visit(vpn + "/login").url
@@ -152,8 +164,7 @@ nonisolated struct DesktopScores: Sendable {
         let address = campus + "/kscj/" + path
         return try await client.read {
             try Task.checkCancellation()
-            let cookies = await client.session.snapshot().cookies
-            if cookies.contains(where: { $0.name == "wengine_vpn_ticketwebvpn_hunau_edu_cn" && $0.matches(URL(string: address)!) }) {
+            if await hasTicket(for: address) {
                 do { return try parse(await visit(address, form: form).text()) }
                 catch CampusError.sessionExpired { /* Refresh the proxy ticket below. */ }
             }

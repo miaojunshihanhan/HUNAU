@@ -54,6 +54,66 @@ class ScoreTest {
         compose.onNodeWithText("大学英语四级").assertDoesNotExist()
     }
 
+    @Test fun mobilePreviewAppearsWhileDesktopIsStillLoading() {
+        val finish = CountDownLatch(1)
+        val api = ScoreApi({ "test" }) { _, id -> JSONObject(if (id == null) terms else scores) }
+        lateinit var model: ScoreModel
+        compose.setContent {
+            model = remember {
+                ScoreModel(api, desktop = {
+                    check(finish.await(10, TimeUnit.SECONDS))
+                    Transcript(listOf(Grade("高等数学", "91", "2.5", null, null, null, null,
+                        fields = mapOf("开课学期" to "2"))), emptyMap())
+                })
+            }
+            ScoreScreen(model, true, 0.dp) {}
+        }
+        try {
+            compose.waitUntil(5000) { model.grades != null }
+            compose.onNodeWithText("移动端教务").assertExists()
+            compose.onNodeWithText("59").assertExists()
+            compose.runOnIdle {
+                assertTrue(model.busy)
+                assertFalse(model.showProgress)
+            }
+        } finally { finish.countDown() }
+        compose.waitUntil(5000) { model.transcript != null && !model.busy }
+        compose.onNodeWithText("91").assertExists()
+        compose.onNodeWithText("59").assertDoesNotExist()
+    }
+
+    @Test fun lateMobileResponseCannotOverwriteDesktop() {
+        val started = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val finished = CountDownLatch(1)
+        val api = ScoreApi({ "test" }) { _, id ->
+            if (id == null) JSONObject(terms) else {
+                started.countDown()
+                check(release.await(10, TimeUnit.SECONDS))
+                finished.countDown()
+                JSONObject(scores)
+            }
+        }
+        lateinit var model: ScoreModel
+        compose.setContent {
+            model = remember {
+                ScoreModel(api, desktop = {
+                    check(started.await(5, TimeUnit.SECONDS))
+                    Transcript(listOf(Grade("高等数学", "91", "2.5", null, null, null, null,
+                        fields = mapOf("开课学期" to "2"))), emptyMap())
+                })
+            }
+            ScoreScreen(model, true, 0.dp) {}
+        }
+        try {
+            compose.waitUntil(7000) { model.transcript != null && !model.busy }
+            compose.onNodeWithText("91").assertExists()
+        } finally { release.countDown() }
+        compose.waitUntil(3000) { finished.count == 0L }
+        compose.runOnIdle { assertEquals("91", model.grades?.single()?.score) }
+        compose.onNodeWithText("移动端教务").assertDoesNotExist()
+    }
+
     @Test fun mobileGradesUpgradeWithoutTappingRefresh() {
         val api = ScoreApi({ "test" }) { _, id -> JSONObject(if (id == null) terms else scores) }
         val attempts = java.util.concurrent.atomic.AtomicInteger()

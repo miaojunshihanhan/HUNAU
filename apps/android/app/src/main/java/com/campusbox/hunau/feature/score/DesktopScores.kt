@@ -56,8 +56,16 @@ internal class DesktopScores(
         return parseTranscript(visit(listUrl, form).second)
     }
 
-    fun load(): Transcript = authorizedQuery(::query)
+    private fun hasTicket() = session.loadForRequest(listUrl.toHttpUrl()).any {
+        it.name == "wengine_vpn_ticketwebvpn_hunau_edu_cn"
+    }
 
+    // 与正式查询共用同一把锁。预认证不请求成绩，也不触发统一认证续登。
+    @Synchronized fun prepare() {
+        if (!hasTicket()) authorize()
+    }
+
+    fun load(): Transcript = authorizedQuery(::query)
 
     fun loadExams(): List<LevelExam> = authorizedQuery {
         parseLevelExams(visit("$campus/kscj/djkscj_list").second)
@@ -72,9 +80,14 @@ internal class DesktopScores(
     }
 
     private fun <T> queryWithTicket(query: () -> T): T {
-        if (session.loadForRequest(listUrl.toHttpUrl()).any { it.name == "wengine_vpn_ticketwebvpn_hunau_edu_cn" }) {
+        if (hasTicket()) {
             try { return query() } catch (_: SessionExpired) { /* renew below */ }
         }
+        authorize()
+        return query()
+    }
+
+    private fun authorize() {
         // 票据失效时必须清掉旧的 WebVPN/JWXT 会话。否则入口页可能继续复用
         // 失效票据，跳转不会重新建立电脑端教务会话。
         session.clearDesktopCookies()
@@ -100,7 +113,6 @@ internal class DesktopScores(
             }
             if (!directAuthorized) throw SessionExpired()
         }
-        return query()
     }
 }
 
