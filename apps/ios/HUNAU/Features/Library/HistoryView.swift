@@ -1,6 +1,4 @@
 import SwiftUI
-import Combine
-import QuartzCore
 
 extension LibraryPageView {
     func records(_ rows:[LibraryItem],_ active:Bool) -> some View {

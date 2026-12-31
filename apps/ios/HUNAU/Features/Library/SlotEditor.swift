@@ -1,6 +1,4 @@
 import SwiftUI
-import Combine
-import QuartzCore
 
 struct SlotEditor:View {
     @State var slot:LibrarySlot

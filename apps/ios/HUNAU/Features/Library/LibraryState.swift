@@ -1,6 +1,4 @@
-import SwiftUI
-import Combine
-import QuartzCore
+import Foundation
 
 enum LibraryTab: Int, CaseIterable { case quick, manual, catalog }
 enum LibraryStage: Int { case home, time, result }

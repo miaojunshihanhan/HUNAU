@@ -1,9 +1,4 @@
 import Foundation
-import Combine
-import WidgetKit
-import BackgroundTasks
-import UserNotifications
-import UIKit
 
 extension StudyCenter {
     func refresh(force: Bool) async {

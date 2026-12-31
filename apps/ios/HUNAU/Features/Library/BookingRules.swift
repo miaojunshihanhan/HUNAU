@@ -1,6 +1,4 @@
-import SwiftUI
-import Combine
-import QuartzCore
+import Foundation
 
 nonisolated struct LibraryHours: Sendable {
     let day:String
@@ -31,14 +29,14 @@ nonisolated func preferredFloor(_ floors:[String]) -> String {
     floors.first { floorNumber($0) == 2 } ?? floors.min { floorNumber($0) < floorNumber($1) } ?? ""
 }
 
-extension Array where Element == LibraryCell {
+nonisolated extension Array where Element == LibraryCell {
     func availableMatch(_ number: String) -> Bool {
         let matches = filter { $0.number == number }
         return matches.count == 1 && matches[0].available
     }
 }
 
-extension Array where Element == LibraryItem {
+nonisolated extension Array where Element == LibraryItem {
     func uniqueBookings() -> [LibraryItem] {
         var seen = Set<String>()
         return filter { $0["id"].isEmpty || seen.insert($0["id"]).inserted }

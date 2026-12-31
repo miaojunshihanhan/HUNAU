@@ -1,6 +1,4 @@
 import SwiftUI
-import Combine
-import QuartzCore
 
 extension LibraryPageView {
     func bookFields(_ rows:[BookDetail.Field]) -> some View {

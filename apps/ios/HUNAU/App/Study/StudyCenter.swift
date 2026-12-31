@@ -1,9 +1,7 @@
 import Foundation
 import Combine
-import WidgetKit
 import BackgroundTasks
 import UserNotifications
-import UIKit
 
 struct StudyPreferences: Codable, Equatable {
     var courses = false
@@ -26,21 +24,21 @@ struct HomeworkCache: Codable {
     @Published var changes = [CourseChange]()
     @Published var plan: CoursePlan?
     @Published var imported = ""
-    @Published var preferences = StudyPreferences()
+    @Published private(set) var preferences = StudyPreferences()
     @Published var homework = [Homework]()
     @Published var busy = false
     @Published var error: String?
-    @Published var allowed = false
+    @Published private(set) var allowed = false
     @Published var alertError: String?
 
     let center = UNUserNotificationCenter.current()
-    var client: ServiceClient?
-    var store: CampusLocalStoreProtocol?
-    var owner = ""
-    var pendingOwner: String?
+    private(set) var client: ServiceClient?
+    private(set) var store: CampusLocalStoreProtocol?
+    private(set) var owner = ""
+    private var pendingOwner: String?
     var lastSync: Date?
     var refreshTask: Task<Void, Never>?
-    var deliveryTask: Task<Void, Never>?
+    private var deliveryTask: Task<Void, Never>?
     @Published private var readIDs = Set<String>()
     var incoming = [Homework]()
 

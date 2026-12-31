@@ -1,9 +1,5 @@
 import Foundation
-import Combine
 import WidgetKit
-import BackgroundTasks
-import UserNotifications
-import UIKit
 
 extension StudyCenter {
     func savePlan(_ newPlan: CoursePlan, for session: CampusSession, manual: Bool) throws {

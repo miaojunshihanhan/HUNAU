@@ -1,6 +1,5 @@
-import SwiftUI
+import Foundation
 import Combine
-import QuartzCore
 
 @MainActor final class LibraryModel: ObservableObject {
     let api:LibraryAPI
