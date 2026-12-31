@@ -46,21 +46,31 @@ class RecoveryTest {
         assertEquals("", latestTerm(listOf(all, unknown)))
         assertEquals("2025-2", latestTerm(listOf(all, unknown, Semester("2025-2","春",false), Semester("2025-1","秋",false))))
     }
+    @Test fun filteredMetricsExcludeTranscriptAverages() {
+        val rows = listOf(Grade("数学", "90", "2.5", null, null, null, null))
+        val totals = mapOf("所修门数" to "8", "所修总学分" to "16", "平均成绩" to "80")
+        val expected = listOf("课程数量" to "1", "总学分" to "2.5")
+        assertEquals(expected, rows.courseMetrics("2025-2", CourseFilter(), totals))
+        assertEquals(expected, rows.courseMetrics("", CourseFilter(query = "数学"), totals))
+        assertEquals("80", rows.courseMetrics("", CourseFilter(), totals).toMap()["平均成绩"])
+    }
+
     @Test fun retriesDesktopAfterMobileFallbackOnReentry() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
             var attempts = 0
             val api = org.mockito.Mockito.mock(ScoreApi::class.java)
-            org.mockito.Mockito.doReturn(listOf(Semester("1", "第一学期", true))).`when`(api).semesters()
+            org.mockito.Mockito.doReturn(listOf(Semester("2", "第二学期", false), Semester("1", "第一学期", true))).`when`(api).semesters()
             val grade = Grade("数学", "90", null, null, null, null, null)
-            org.mockito.Mockito.doReturn(listOf(grade)).`when`(api).grades("1")
+            org.mockito.Mockito.doReturn(listOf(grade)).`when`(api).grades("2")
             val detailed = Transcript(emptyList(), mapOf("所修门数" to "0"))
             val model = ScoreModel(api, desktop = {
                 if (++attempts == 1) throw SessionExpired()
                 detailed
             }, io = dispatcher)
             advanceUntilIdle()
+            assertEquals("2", model.selected?.id)
             assertEquals("90", model.grades?.single()?.score)
             assertNull(model.transcript)
             model.pause()

@@ -13,7 +13,7 @@ import java.io.IOException
 class ScoreTest {
     @get:Rule val compose = createComposeRule()
 
-    private val terms = """{"code":1,"data":[{"semesterId":"2"},{"semesterId":"1","isdqxq":1}]}"""
+    private val terms = """{"code":1,"data":[{"semesterId":"2","semesterName":"第二学期"},{"semesterId":"1","semesterName":"第一学期","isdqxq":1}]}"""
     private val scores = """{"code":"1","data":[{"achievement":[
         {"courseName":"高等数学","credit":2.5,"fraction":59,"usualScore":85,"finalScore":48,"gradePoint":0,"examinationNature":"补考","kcbh":"A1"},
         {"courseName":"体育","credit":"1","fraction":"优秀"}]}]}"""
@@ -57,7 +57,7 @@ class ScoreTest {
         val api = ScoreApi({ "test" }) { _, id ->
             when (id) {
                 null -> JSONObject(terms)
-                "1" -> JSONObject(scores)
+                "2" -> JSONObject(scores)
                 else -> if (++calls == 1) throw IOException() else JSONObject("""{"code":1,"data":[]}""")
             }
         }
@@ -76,8 +76,10 @@ class ScoreTest {
         compose.onNodeWithText("高等数学").performScrollTo().performClick()
         compose.onNodeWithText("A1").assertExists()
         compose.onNodeWithText("关闭").performClick()
-        compose.onNodeWithText("1").performClick()
-        compose.onAllNodesWithText("2").onLast().performClick()
+        // 即使服务端仍标记第一学期为当前学期，首次进入也应展示最新学期。
+        assertEquals("2", model.selected?.id)
+        compose.onNodeWithText("第二学期").performClick()
+        compose.onNodeWithText("第一学期").performClick()
         compose.waitUntil(5000) { model.error != null && !model.busy }
         assertEquals(1, calls)
         compose.onNodeWithText("暂无成绩").assertDoesNotExist()

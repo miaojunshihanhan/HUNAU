@@ -74,7 +74,7 @@ import Network
                     try Task.checkCancellation()
                     terms = choices
                     if !terms.contains(where: { $0.id == selected }) {
-                        selected = terms.first(where: \.current)?.id ?? terms.first?.id ?? ""
+                        selected = latestTerm
                     }
                     grades = repository.cached(selected) ?? []
                 }

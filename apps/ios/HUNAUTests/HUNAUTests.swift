@@ -161,6 +161,14 @@ struct HUNAUTests {
         #expect(model.selected == "")
         #expect(model.latestTerm == "2025-2")
         #expect(ScoreModel().latestTerm.isEmpty)
+        model.terms = [Semester(id: "2", name: "第二学期"), Semester(id: "1", name: "第一学期", current: true)]
+        #expect(model.latestTerm == "2")
+        let rows = [Grade(fields: ["课程名称":"数学", "学分":"2.5"])]
+        let totals = ["所修门数":"8", "所修总学分":"16", "平均成绩":"80"]
+        let metrics = CourseFilter(query: "数学").metrics(rows, selected: "", totals: totals)
+        #expect(metrics.map { $0.1 } == ["1", "2.5"])
+        #expect(CourseFilter().metrics(rows, selected: "2", totals: totals).count == 2)
+        #expect(CourseFilter().metrics(rows, selected: "", totals: totals).last?.1 == "80")
         #expect(throws: CampusError.sessionExpired) { try Transcript.parse("<form>登录</form>") }
     }
 

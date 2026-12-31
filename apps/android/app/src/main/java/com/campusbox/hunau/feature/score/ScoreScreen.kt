@@ -140,10 +140,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                 }
                 if (model.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (!grades.isNullOrEmpty()) {
-                    val summary = model.transcript?.summary.orEmpty().takeIf { model.selected?.id == "" && applied == CourseFilter() }.orEmpty()
-                    val metrics = listOf("课程数量" to (summary["所修门数"] ?: grades.size.toString()),
-                        "总学分" to (summary["所修总学分"] ?: grades.totalCredits())) +
-                        listOf("平均学分绩点", "平均成绩").mapNotNull { key -> summary[key]?.let { key to it } }
+                    val metrics = grades.courseMetrics(model.selected?.id, applied, desktop?.summary.orEmpty())
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     ScoreGrid(metrics)
                 }

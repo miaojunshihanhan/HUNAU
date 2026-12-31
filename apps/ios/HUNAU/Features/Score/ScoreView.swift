@@ -1,22 +1,4 @@
 import SwiftUI
-import Combine
-import Network
-
-
-struct CourseFilter: Equatable {
-    var term = ""
-    var query = ""
-    var nature = ""
-    var exam = ""
-
-    func matches(_ grade: Grade) -> Bool {
-        let key = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return (key.isEmpty || grade.name.localizedCaseInsensitiveContains(key) ||
-                grade.fields["课程编号"]?.localizedCaseInsensitiveContains(key) == true) &&
-            (nature.isEmpty || grade.fields["课程性质"] == nature) &&
-            (exam.isEmpty || grade.fields["考试性质"] == exam)
-    }
-}
 
 struct ScoreView: View {
     let client: ServiceClient
@@ -36,16 +18,6 @@ struct ScoreView: View {
         case 2: return rows.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         default: return rows
         }
-    }
-
-    private func metrics(_ rows: [Grade]) -> [(String, String)] {
-        let summary = model.selected.isEmpty && filter == CourseFilter() ? model.transcript?.summary ?? [:] : [:]
-        var values = [("课程数量", summary["所修门数"] ?? String(rows.count)),
-                      ("总学分", summary["所修总学分"] ?? Grade.credits(rows))]
-        for key in ["平均学分绩点", "平均成绩"] {
-            if let value = summary[key] { values.append((key, value)) }
-        }
-        return values
     }
 
     var body: some View {
@@ -127,7 +99,7 @@ struct ScoreView: View {
 
     @ViewBuilder private var courseList: some View {
         let rows = sorted
-        if !rows.isEmpty { ScoreGrid(values: metrics(rows)).padding().campusGlass() }
+        if !rows.isEmpty { ScoreGrid(values: filter.metrics(rows, selected: model.selected, totals: model.transcript?.summary ?? [:])).padding().campusGlass() }
         ForEach(rows) { row in
             Button { detail = ScoreDetail(title: "成绩详情", fields: row.fields) } label: {
                 VStack(alignment: .leading, spacing: 12) {

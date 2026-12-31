@@ -225,7 +225,7 @@ internal class ScoreModel(
                 }
                 if (selected == null) {
                     terms = withContext(io) { repository.semesters() }
-                    selected = terms.firstOrNull { it.current } ?: terms.firstOrNull()
+                    selected = terms.firstOrNull { it.id == latestTerm(terms) } ?: terms.firstOrNull()
                 }
                 val term = selected ?: return@launch
                 val result = withContext(io) { repository.grades(term.id) }

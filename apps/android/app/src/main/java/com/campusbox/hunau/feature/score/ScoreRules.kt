@@ -27,3 +27,13 @@ internal data class CourseFilter(val query: String = "", val nature: String = ""
             (nature.isEmpty() || nature == grade.nature) && (exam.isEmpty() || exam == grade.exam)
     }
 }
+
+internal fun List<Grade>.courseMetrics(
+    term: String?, filter: CourseFilter, totals: Map<String, String>
+): List<Pair<String, String>> {
+    // 教务系统只提供全量均分，筛选后的统计只能使用当前课程。
+    val summary = if (term == "" && filter == CourseFilter()) totals else emptyMap()
+    return listOf("课程数量" to (summary["所修门数"] ?: size.toString()),
+        "总学分" to (summary["所修总学分"] ?: totalCredits())) +
+        listOf("平均学分绩点", "平均成绩").mapNotNull { key -> summary[key]?.let { key to it } }
+}
