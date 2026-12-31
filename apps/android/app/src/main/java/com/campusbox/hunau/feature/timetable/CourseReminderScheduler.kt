@@ -48,11 +48,11 @@ internal object CourseReminderScheduler {
         scope.launch {
             try {
                 lock.withLock {
-                    val store = CampusLocalStore.get(app)
-                    store.flush()
-                    val owner = SessionStore(store).current?.account
+                    val sessions = SessionStore.get(app)
+                    val snapshot = sessions.snapshot()
+                    val owner = snapshot.session?.account
                     val term = owner?.let { TimetableRepository(app,it).read().term }
-                    reconcile(app,owner,term)
+                    sessions.ifCurrent(snapshot) { reconcile(app,owner,term) }
                 }
             } catch (e: Exception) {
                 android.util.Log.e("CourseSchedule","无法刷新课表",e)

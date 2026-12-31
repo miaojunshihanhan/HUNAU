@@ -123,12 +123,12 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                 composable(prefix + Destination.Card.route) { page ->
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<CardViewModel>(graph) {
-                        val token = session.generation
                         CardViewModel(load = {
+                            val token = session.generation
                             try {
                                 withContext(Dispatchers.IO) { fetchCard(account) }.also { session.saveHolder(token, it.holder) }
                             } catch (e: com.campusbox.hunau.app.SessionExpired) {
-                                if (session.current === account) session.bind(null)
+                                session.signOutIfCurrent(account)
                                 throw e
                             }
                         })
@@ -186,7 +186,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<NoticeModel>(graph, key = "notices-" + account.account + "-" + session.generation) {
                         NoticeModel(NoticeApi(account)) {
-                            if (session.current === account) session.bind(null)
+                            session.signOutIfCurrent(account)
                         }
                     }
                     NoticeScreen(model, bottomClearance, secondary,
@@ -247,7 +247,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<RechargeModel>(graph, key = account.account) {
                         RechargeModel(RechargeApi(account)) {
-                            if (session.current === account) session.bind(null)
+                            session.signOutIfCurrent(account)
                         }
                     }
                     RechargeScreen(model, secondary, bottomClearance) { nav.popBackStack() }
@@ -262,7 +262,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                     val model = viewModel<TimetableViewModel> { TimetableViewModel(TimetableRepository(context, account.account), AcademicGateway(account)) {
                         if (session.current === account) {
                             feedback.show("请重新登录后再次导入课表", FeedbackKind.Failure)
-                            session.bind(null)
+                            session.signOutIfCurrent(account)
                         }
                     } }
                     Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top))) { TimetableScreen(model, bottomClearance, showBack = secondary) { nav.popBackStack() } }

@@ -22,6 +22,7 @@ internal class CampusDatabase(context: Context, name: String) : SQLiteOpenHelper
 }
 
 internal class CampusLocalStore internal constructor(context: Context, name: String = "campus.db") {
+    val sessions by lazy { SessionStore.restoreFrom(this) }
     private val helper = CampusDatabase(context, name)
     private val db = helper.writableDatabase
     private val values = ConcurrentHashMap<Pair<String, String>, String>()

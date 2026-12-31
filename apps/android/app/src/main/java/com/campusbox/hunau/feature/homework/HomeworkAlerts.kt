@@ -51,10 +51,10 @@ internal object HomeworkAlerts {
 
     suspend fun refresh(ctx: Context, session: CampusSession?, sync: Boolean = true) = withContext(Dispatchers.IO) {
         mutex.withLock {
-            val store = CampusLocalStore.get(ctx)
-            store.flush()
-            val current = SessionStore(store).current
-            if (session != null && current?.account != session.account) throw SessionExpired()
+            val sessions = SessionStore.get(ctx)
+            val snapshot = sessions.snapshot()
+            val current = snapshot.session
+            if (session != null && current !== session) throw SessionExpired()
             val owner = current?.account
             val prefs = ctx.prefs(owner.orEmpty())
             val old = prefs.homework()
@@ -76,17 +76,22 @@ internal object HomeworkAlerts {
                         data.put(JSONArray().put(row.id).put(row.course).put(row.title).put(row.state.name)
                             .put(row.due ?: 0L).put(row.raw).put(row.url))
                     }
-                    prefs.edit().putString("hwCache",data.toString()).putLong("hwSync",now).apply()
+                    currentCoroutineContext().ensureActive()
+                    sessions.ifCurrent(snapshot) {
+                        prefs.edit().putString("hwCache",data.toString()).putLong("hwSync",now).apply()
+                    }
                     fresh
                 }
             }
-            store.flush()
-            if (SessionStore(store).current?.account != owner) throw SessionExpired()
+            currentCoroutineContext().ensureActive()
+            if (sessions.snapshot() != snapshot) throw SessionExpired()
             val rows = result.getOrDefault(old)
             val nextSync = if (needsSync && sync) now + HOUR else
                 (prefs.getLong("hwSync",0) + HOUR).coerceIn(now + 1000,now + HOUR)
-            reconcile(ctx,prefs,if (enabled) rows else emptyList(),if (enabled) nextSync else null)
-            if (enabled && added.isNotEmpty()) notifyNew(ctx, added)
+            sessions.ifCurrent(snapshot) {
+                reconcile(ctx,prefs,if (enabled) rows else emptyList(),if (enabled) nextSync else null)
+                if (enabled && added.isNotEmpty()) notifyNew(ctx, added)
+            }
             result.getOrThrow()
         }
     }

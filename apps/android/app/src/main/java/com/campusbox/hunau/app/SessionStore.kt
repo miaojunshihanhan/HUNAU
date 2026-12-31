@@ -3,7 +3,6 @@ package com.campusbox.hunau.app
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.compose.runtime.*
-import com.campusbox.hunau.feature.payment.CardHolder
 import okhttp3.Cookie
 import okhttp3.HttpUrl
 import org.json.JSONArray
@@ -16,7 +15,26 @@ import java.util.concurrent.atomic.AtomicReference
 import javax.crypto.*
 import javax.crypto.spec.GCMParameterSpec
 
-internal class SessionStore(val local: CampusLocalStore) {
+internal data class CardHolder(val name: String?, val studentNumber: String?)
+
+internal class SessionStore private constructor(val local: CampusLocalStore) {
+    companion object {
+        // 前台和广播共享同一个续登任务，避免各自从磁盘恢复过期会话。
+        fun get(context: android.content.Context) = CampusLocalStore.get(context).sessions
+        internal fun restoreFrom(local: CampusLocalStore) = SessionStore(local)
+    }
+
+    data class Snapshot(val session: CampusSession?, val generation: Long)
+    @Synchronized fun snapshot() = Snapshot(current, generation)
+
+    @Synchronized fun ifCurrent(snapshot: Snapshot, action: () -> Unit) {
+        if (snapshot.session === current && snapshot.generation == generation) action()
+    }
+
+    @Synchronized fun signOutIfCurrent(session: CampusSession) {
+        if (current === session) bind(null)
+    }
+
     private data class Credentials(val username: String, val password: String)
     private fun key(): SecretKey {
         val alias = "campus-session-v1"
@@ -71,24 +89,29 @@ internal class SessionStore(val local: CampusLocalStore) {
         private set
     var holder by mutableStateOf(CardHolder(null,null))
         private set
-    var generation = 0L
+    @Volatile var generation = 0L
         private set
     private val relogin = AtomicReference<FutureTask<CampusSession>?>(null)
 
     private fun attach(session: CampusSession) {
         session.attachReauthentication { reauthenticate(session) }
     }
-    private fun persist(session: CampusSession) = local.updateSession {
+    private fun persist(session: CampusSession) {
+        // 异步写入期间可能切换账号，凭据必须与排队时的会话对应。
+        val saved = credentials
+        local.updateSession { encodeSession(session, saved) }
+    }
+
+    private fun encodeSession(session: CampusSession, saved: Credentials?): String {
         val cookies = JSONArray()
         session.snapshot().forEach { c -> cookies.put(JSONObject().put("n",c.name).put("v",c.value)
             .put("d",c.domain).put("p",c.path).put("h",c.hostOnly).put("s",c.secure).put("http",c.httpOnly).put("exp",c.expiresAt)) }
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE,key())
-        val saved = credentials
         val plain = JSONObject().put("account",session.account).put("cookies",cookies)
             .put("username", saved?.username).put("password", saved?.password)
             .put("openid", session.home?.queryParameter("openid")).toString()
-        Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()))
+        return Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()))
     }
     @Synchronized fun saveSession(session: CampusSession) {
         if (current === session) persist(session)

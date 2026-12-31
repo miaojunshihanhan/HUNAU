@@ -27,8 +27,6 @@ private val inlinePng = Regex(
     RegexOption.IGNORE_CASE
 )
 
-internal data class CardHolder(val name: String?, val studentNumber: String?)
-private data class CardEntry(val url: String, val holder: CardHolder)
 internal data class VirtualCard(val bitmap: Bitmap, val holder: CardHolder)
 
 private val nameField = Regex("""姓\s*名\s*[:：]?\s*([\p{IsHan}·]{2,32})(?![\p{IsHan}·])""")

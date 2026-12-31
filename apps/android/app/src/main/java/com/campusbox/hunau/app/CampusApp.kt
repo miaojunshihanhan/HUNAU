@@ -25,7 +25,7 @@ internal fun CampusApp() {
     var retry by remember { mutableIntStateOf(0) }
     val loaded by produceState<Result<SessionStore>?>(null, retry) {
         value = null
-        value = withContext(Dispatchers.IO) { runCatching { SessionStore(CampusLocalStore.get(context)) } }
+        value = withContext(Dispatchers.IO) { runCatching { SessionStore.get(context) } }
     }
     val session = loaded?.getOrNull()
     if (session == null) {
@@ -77,7 +77,7 @@ internal fun CampusApp() {
                 runBackgroundRefresh(context)
             }
             CourseReminderScheduler.refresh(context)
-            com.campusbox.hunau.feature.homework.HomeworkAlerts.run(context,true)
+            if (account == null) com.campusbox.hunau.feature.homework.HomeworkAlerts.run(context)
         }
         if (account == null) {
             Box(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(horizontal = 16.dp)) {
