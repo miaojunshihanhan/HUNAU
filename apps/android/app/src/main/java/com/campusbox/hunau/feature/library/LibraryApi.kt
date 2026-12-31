@@ -359,10 +359,10 @@ internal class LibraryApi(session:CampusSession) {
         fields["enc"]=MessageDigest.getInstance("MD5").digest(raw.toByteArray()).joinToString("") { "%02x".format(it) }
         seat("submit",fields,ref,true)
     }
-    fun action(path:String,row:JSONObject) {
-        val id=row.getLong("id")
-        val room=row.getLong("roomId")
-        val num=row.s("seatNum").toIntOrNull()
+    fun action(path:String,row:BookingRecord) {
+        val id=row.id.toLong()
+        val room=row.roomId.toLong()
+        val num=row.number.toIntOrNull()
         val ref=if(path=="sign" && num!=null)
             "$office/front/apps/seat/code?id=$room&seatNum=$num&num=${num.toString().padStart(3,'0')}&reserveId=$id&room=$room&signType=1"
             else indexUrl

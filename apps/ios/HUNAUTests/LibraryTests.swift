@@ -4,16 +4,16 @@ import Testing
 
 @MainActor struct LibraryTests {
     @Test func libraryInlineStepsAndScene() {
-        let quick = LibraryPage(tab:0,stage:2,history:false)
+        let quick = LibraryPage(tab:.quick,stage:.result,history:false)
         #expect(quick == .match)
         #expect(quick.showsRoom && quick.isResult)
-        let time = LibraryPage(tab:1,stage:1,history:false)
+        let time = LibraryPage(tab:.manual,stage:.time,history:false)
         #expect(time == .time)
         #expect(time.showsRoom && !time.isResult)
-        #expect(LibraryPage(tab:1,stage:2,history:false) == .seats)
-        for tab in 0...2 {
-            let home = LibraryPage(tab:tab,stage:0,history:false)
-            let history = LibraryPage(tab:tab,stage:0,history:true)
+        #expect(LibraryPage(tab:.manual,stage:.result,history:false) == .seats)
+        for tab in LibraryTab.allCases {
+            let home = LibraryPage(tab:tab,stage:.home,history:false)
+            let history = LibraryPage(tab:tab,stage:.home,history:true)
             #expect(home == .home && !home.showsRoom)
             #expect(history == .history && !history.showsRoom)
         }
