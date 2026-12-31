@@ -81,7 +81,7 @@ class RecoveryTest {
         } finally { Dispatchers.resetMain() }
     }
 
-    @Test fun mobileFallbackQuicklyUpgradesWithoutRefetchingMobile() = runTest {
+    @Test fun mobileFallbackRetriesEverySecondUntilDesktopSucceeds() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
@@ -92,20 +92,19 @@ class RecoveryTest {
             val detailed = Transcript(listOf(mobile.copy(fields = mapOf("开课学期" to "2", "平时成绩" to "88"))), emptyMap())
             val calls = mutableListOf<Long>()
             var saved = 0
-            val model = ScoreModel(api, desktop = { throw SessionExpired() }, io = dispatcher,
-                quickDesktop = {
+            val model = ScoreModel(api, io = dispatcher, desktop = {
                     calls += currentTime
-                    if (calls.size < 3) throw SessionExpired()
+                    if (calls.size < 6) throw SessionExpired()
                     detailed
                 }, onAuthorized = { saved++ })
             model.monitor { true }
-            advanceTimeBy(1599)
-            assertEquals(listOf(300L, 800L), calls)
+            advanceTimeBy(4999)
+            assertEquals(listOf(0L, 1000L, 2000L, 3000L, 4000L), calls)
             assertSame(mobile, model.grades?.single())
             assertNull(model.error)
             assertTrue(model.waiting)
             advanceUntilIdle()
-            assertEquals(listOf(300L, 800L, 1600L), calls)
+            assertEquals(listOf(0L, 1000L, 2000L, 3000L, 4000L, 5000L), calls)
             assertSame(detailed, model.transcript)
             assertEquals("88", model.grades?.single()?.fields?.get("平时成绩"))
             assertEquals(1, saved)
@@ -115,7 +114,7 @@ class RecoveryTest {
         } finally { Dispatchers.resetMain() }
     }
 
-    @Test fun quickRecoveryPausesAndHonorsRateLimits() = runTest {
+    @Test fun recoveryPausesAndHonorsRateLimits() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
         try {
@@ -123,28 +122,23 @@ class RecoveryTest {
             org.mockito.Mockito.doReturn(listOf(Semester("1", "第一学期", true))).`when`(api).semesters()
             org.mockito.Mockito.doReturn(emptyList<Grade>()).`when`(api).grades("1")
             var attempts = 0
-            val model = ScoreModel(api, desktop = { throw IOException() }, io = dispatcher,
-                quickDesktop = { attempts++; throw ServiceHttpError(429) })
+            val model = ScoreModel(api, io = dispatcher, desktop = {
+                if (++attempts == 1) throw IOException()
+                throw ServiceHttpError(429)
+            })
             model.monitor { true }
             advanceTimeBy(250)
             model.pause()
             advanceTimeBy(5000)
-            assertEquals(0, attempts)
+            assertEquals(1, attempts)
             model.monitor { true }
             model.resume(false)
             advanceUntilIdle()
-            assertEquals(1, attempts)
+            assertEquals(2, attempts)
             assertFalse(model.waiting)
             assertEquals(emptyList<Grade>(), model.grades)
             assertNull(model.error)
         } finally { Dispatchers.resetMain() }
-    }
-
-    @Test fun quickRecoverySlowsDownAfterThreeAttempts() {
-        assertEquals(listOf(300L, 500L, 800L, 2000L, 4000L, 8000L, 16000L, 32000L, 32000L),
-            (0..8).map { desktopRetry(it, true).delayMillis })
-        assertEquals(3, (0..8).count { desktopRetry(it, true).quick })
-        assertFalse(desktopRetry(0, false).quick)
     }
 
     @Test fun retryWhileVisibleAndOnline() = runTest {
@@ -167,7 +161,7 @@ class RecoveryTest {
             assertEquals(1,calls.size)
             online = true
             advanceUntilIdle()
-            assertEquals(listOf(0L,3000L,5000L,9000L,17000L,33000L,65000L,97000L),calls)
+            assertEquals(listOf(0L,3000L,4000L,5000L,6000L,7000L,8000L,9000L),calls)
             assertNotNull(model.transcript)
             assertFalse(model.waiting)
         } finally { Dispatchers.resetMain() }

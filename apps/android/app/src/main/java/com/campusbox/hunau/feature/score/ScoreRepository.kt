@@ -18,12 +18,11 @@ internal fun Transcript.indexByTerm(): CourseIndex {
 // 与成绩 Model 同寿命，仅保存本次登录的数据。电脑端成功后替换所有移动端缓存。
 internal class ScoreRepository(
     private val mobile: ScoreApi,
-    private val desktop: (() -> Transcript)?,
-    private val quickDesktop: (() -> Transcript)? = desktop
+    private val desktop: (() -> Transcript)?
 ) {
     private val cache = mutableMapOf<String, List<Grade>>()
     val supportsDesktop get() = desktop != null
-    fun courses(quick: Boolean) = requireNotNull(if (quick) quickDesktop else desktop).invoke()
+    fun courses() = requireNotNull(desktop).invoke()
     fun semesters() = mobile.semesters()
     fun grades(id: String) = mobile.grades(id)
     fun cached(id: String) = cache[id]
@@ -46,14 +45,4 @@ internal class ScoreRepository(
         val stamp = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
         return "电脑端教务 · 更新于 " + stamp.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
     }
-}
-
-internal data class DesktopRetry(val delayMillis: Long, val quick: Boolean)
-
-// 移动端成功才快速补查。
-internal fun desktopRetry(failures: Int, mobileReady: Boolean): DesktopRetry {
-    val quickDelays = listOf(300L, 500L, 800L)
-    if (mobileReady && failures < quickDelays.size) return DesktopRetry(quickDelays[failures], true)
-    val exponent = if (mobileReady) failures - quickDelays.size + 1 else failures
-    return DesktopRetry(1000L shl exponent.coerceAtMost(5), false)
 }

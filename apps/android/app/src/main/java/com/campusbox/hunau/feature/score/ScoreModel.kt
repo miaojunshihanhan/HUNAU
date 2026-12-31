@@ -77,7 +77,6 @@ internal class ScoreModel(
     private val loadExams: (() -> List<LevelExam>)? = null,
     private val now: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
-    quickDesktop: (() -> Transcript)? = desktop,
     private val onAuthorized: () -> Unit = {}
 ) : ViewModel() {
     var exams by mutableStateOf<List<LevelExam>?>(null)
@@ -92,7 +91,6 @@ internal class ScoreModel(
         private set
     var lastExam by mutableLongStateOf(0L)
         private set
-    private var failures = 0
     private var retryJob: Job? = null
     private var online: (() -> Boolean)? = null
     var waiting by mutableStateOf(false)
@@ -106,11 +104,10 @@ internal class ScoreModel(
     private fun scheduleRetry() {
         val connected = online ?: return
         retryJob?.cancel()
-        val retry = desktopRetry(failures, transcript == null && grades != null)
         retryJob = viewModelScope.launch {
-            delay(retry.delayMillis)
-            while (!connected()) delay(1000)
-            if (!busy && waiting) refresh(true, automatic = true, quick = retry.quick)
+            // 每轮请求结束后等待一秒，自动和手动刷新走相同的电脑端授权流程。
+            do { delay(1000) } while (!connected() || busy)
+            if (waiting) refresh(true, automatic = true)
         }
     }
 
@@ -155,7 +152,7 @@ internal class ScoreModel(
 
     var transcript by mutableStateOf<Transcript?>(null)
         private set
-    private val repository = ScoreRepository(api, desktop, quickDesktop)
+    private val repository = ScoreRepository(api, desktop)
     private var job: Job? = null
     private var lastCourse = 0L
     var terms by mutableStateOf(emptyList<Semester>())
@@ -184,11 +181,10 @@ internal class ScoreModel(
         if (busy) return
         retryJob?.cancel()
         waiting = false
-        failures = 0
         refresh(true)
     }
 
-    private fun refresh(tryDesktop: Boolean, automatic: Boolean = false, quick: Boolean = false) {
+    private fun refresh(tryDesktop: Boolean, automatic: Boolean = false) {
         job?.cancel()
         busy = true
         error = null
@@ -196,12 +192,11 @@ internal class ScoreModel(
             try {
                 if (tryDesktop && repository.supportsDesktop) {
                     val result = try {
-                        withContext(io) { repository.courses(quick) }
+                        withContext(io) { repository.courses() }
                     } catch (e: Exception) {
                         ensureActive()
                         waiting = repository.allowsRecovery(e)
                         if (e is LoginProblem) throw e
-                        if (automatic) failures++
                         if (!repository.allowFallback(transcript != null, automatic, grades != null)) {
                             if (automatic && grades != null) return@launch
                             throw e
@@ -210,7 +205,6 @@ internal class ScoreModel(
                     }
                     if (result != null) {
                         waiting = false
-                        failures = 0
                         val previous = selected?.id
                         terms = repository.accept(result)
                         // 电脑端成绩默认显示最新学期，用户已经选择过的学期保持不变。
@@ -244,7 +238,7 @@ internal class ScoreModel(
             } finally {
                 if (isActive) {
                     busy = false
-                    // 等移动端结果落地，再决定是否快速补查，避免空转等待或并发查询。
+                    // 等移动端查询结束后再计时，避免与回退请求并发。
                     if (waiting) scheduleRetry()
                 }
             }

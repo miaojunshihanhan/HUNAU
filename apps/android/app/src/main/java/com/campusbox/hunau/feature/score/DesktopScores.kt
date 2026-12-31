@@ -58,8 +58,6 @@ internal class DesktopScores(
 
     fun load(): Transcript = authorizedQuery(::query)
 
-    // 移动教务已可用。短间隔补查只恢复 WebVPN 票据，避免每次都触发统一认证续登。
-    @Synchronized fun retryCourses(): Transcript = queryWithTicket(::query)
 
     fun loadExams(): List<LevelExam> = authorizedQuery {
         parseLevelExams(visit("$campus/kscj/djkscj_list").second)

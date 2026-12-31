@@ -56,12 +56,14 @@ class ScoreTest {
 
     @Test fun mobileGradesUpgradeWithoutTappingRefresh() {
         val api = ScoreApi({ "test" }) { _, id -> JSONObject(if (id == null) terms else scores) }
+        val attempts = java.util.concurrent.atomic.AtomicInteger()
         val started = CountDownLatch(1)
         val finish = CountDownLatch(1)
         lateinit var model: ScoreModel
         compose.setContent {
             model = remember {
-                ScoreModel(api, desktop = { throw IOException() }, quickDesktop = {
+                ScoreModel(api, desktop = {
+                    if (attempts.incrementAndGet() <= 4) throw IOException()
                     started.countDown()
                     check(finish.await(10, TimeUnit.SECONDS))
                     Transcript(listOf(Grade("高等数学", "91", "2.5", "A1", null, null, null,
@@ -71,13 +73,14 @@ class ScoreTest {
             ScoreScreen(model, true, 0.dp) {}
         }
         try {
-            compose.waitUntil(5000) { started.count == 0L }
+            compose.waitUntil(8000) { started.count == 0L }
             compose.onNodeWithText("移动端教务").assertExists()
             compose.onNodeWithText("高等数学").assertExists()
             compose.runOnIdle { assertFalse(model.showProgress) }
         } finally { finish.countDown() }
         compose.waitUntil(5000) { model.transcript != null && !model.busy }
         compose.onNodeWithText("电脑端教务", substring = true).assertExists()
+        assertEquals(5, attempts.get())
         compose.onNodeWithText("98").assertExists()
         compose.onNodeWithText("移动端教务").assertDoesNotExist()
     }

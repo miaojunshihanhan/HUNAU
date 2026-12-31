@@ -12,9 +12,9 @@ import Network
     @Published var lastExam: Date?
     @Published var busy = false
     @Published var error: String?
-    @Published private(set) var retry = 0
+    @Published private(set) var waiting = false
     private var mobileReady: Bool { transcript == nil && repository.cached(selected) != nil }
-    var showProgress: Bool { busy && !(retry > 0 && (mobileReady || transcript != nil)) }
+    var showProgress: Bool { busy && !(waiting && (mobileReady || transcript != nil)) }
     private var monitor: NWPathMonitor?
     func watch(_ active: Bool) {
         monitor?.cancel()
@@ -25,23 +25,25 @@ import Network
             monitor = path
         }
     }
-    func retryDesktop(_ client: ServiceClient) async {
-        guard retry > 0 else { return }
-        do {
-            let attempt = DesktopRetry(failures: retry - 1, mobileReady: mobileReady)
-            try await Task.sleep(for: .milliseconds(attempt.delayMillis))
-            while busy || monitor?.currentPath.status != .satisfied { try await Task.sleep(for: .seconds(1)) }
-            try Task.checkCancellation()
-            guard retry > 0 else { return }
-            await load(client, exam: false, force: true, automatic: attempt)
-        } catch {}
+    var online: Bool { monitor?.currentPath.status == .satisfied }
+
+    func retryDesktop(_ client: ServiceClient, connected: () -> Bool) async {
+        // 保持一个可取消的任务，每轮结束后再等一秒，沿用手动刷新的授权逻辑。
+        while waiting && !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            guard waiting, !Task.isCancelled else { return }
+            if !busy && connected() {
+                await load(client, exam: false, force: true, automatic: true)
+            }
+        }
     }
+
     private let repository = ScoreRepository()
 
     func load(_ client: ServiceClient, exam: Bool, force: Bool = false, term: String? = nil,
-              automatic: DesktopRetry? = nil) async {
+              automatic: Bool = false) async {
         guard !busy, !Task.isCancelled else { return }
-        if force && !exam && automatic == nil { retry = 0 }
+        if force && !exam && !automatic { waiting = false }
         if let term {
             selected = term
             grades = repository.cached(term) ?? []
@@ -50,11 +52,11 @@ import Network
         } else if !force, error == nil, let stamp = exam ? lastExam : lastDesktop,
                   (0..<600).contains(Date().timeIntervalSince(stamp)) { return }
         busy = true
-        var nextRetry: Int?
+        var nextRetry: Bool?
         defer {
             busy = false
             // 等移动端查询结束再启动定时任务，避免修改 SwiftUI 的任务标识取消进行中的回退。
-            if let nextRetry, !Task.isCancelled { retry = nextRetry }
+            if let nextRetry, !Task.isCancelled { waiting = nextRetry }
         }
         error = nil
         let desktop = DesktopScores(client: client)
@@ -67,19 +69,19 @@ import Network
                 lastExam = Date()
             } else if term == nil {
                 do {
-                    let result = try await repository.desktop(client, quick: automatic?.quick == true)
+                    let result = try await repository.desktop(client)
                     try Task.checkCancellation()
                     apply(result)
                 } catch {
                     try Task.checkCancellation()
-                    nextRetry = retry + 1
+                    nextRetry = true
                     if let cause = error as? CampusError {
                         switch cause {
                         case .loginProblem, .unsupportedAuthentication:
-                            nextRetry = 0
+                            nextRetry = false
                             throw cause
                         case .serviceHTTP(let status) where (400...499).contains(status) && status != 408:
-                            nextRetry = 0
+                            nextRetry = false
                         default: break
                         }
                     }
@@ -103,7 +105,7 @@ import Network
             guard !Task.isCancelled else { return }
             if !exam, let cause = error as? CampusError {
                 switch cause {
-                case .sessionExpired, .loginProblem, .unsupportedAuthentication: nextRetry = 0
+                case .sessionExpired, .loginProblem, .unsupportedAuthentication: nextRetry = false
                 default: break
                 }
             }
@@ -121,6 +123,6 @@ import Network
         grades = repository.cached(selected) ?? []
         transcript = result
         lastDesktop = Date()
-        retry = 0
+        waiting = false
     }
 }

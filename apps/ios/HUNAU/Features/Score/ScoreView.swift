@@ -82,10 +82,10 @@ struct ScoreView: View {
         .task(id: "\(phase)-\(tab)") {
             guard phase == .active else { return }
             model.watch(true)
-            if tab != 0 || model.retry == 0 { await model.load(client, exam: tab == 1) }
+            if tab != 0 || !model.waiting { await model.load(client, exam: tab == 1) }
         }
-        .task(id: "\(phase)-\(tab)-\(model.retry)") {
-            if phase == .active && tab == 0 { await model.retryDesktop(client) }
+        .task(id: "\(phase)-\(tab)-\(model.waiting)") {
+            if phase == .active && tab == 0 { await model.retryDesktop(client) { model.online } }
         }
         .onDisappear { model.watch(false) }
         .onChange(of: model.error) { message in

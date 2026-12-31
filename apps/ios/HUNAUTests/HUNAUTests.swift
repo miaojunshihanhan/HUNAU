@@ -76,25 +76,15 @@ struct HUNAUTests {
         let model = ScoreModel()
         await model.load(client, exam: false)
         #expect(model.grades.first?.score == "90")
-        #expect(model.retry == 1)
-        await model.load(client, exam: false, force: true, automatic: DesktopRetry(failures: 0, mobileReady: true))
-        #expect(model.grades.first?.score == "90")
-        #expect(model.retry == 2)
-        #expect(model.error == nil)
-        await model.load(client, exam: false, force: true, automatic: DesktopRetry(failures: 1, mobileReady: true))
+        #expect(model.waiting)
+        await model.retryDesktop(client) { true }
         #expect(model.transcript?.grades.first?.usual == "98")
-        #expect(model.retry == 0)
+        #expect(!model.waiting)
+        #expect(model.error == nil)
+        let desktopReads = await fixture.desktopReads
+        #expect(desktopReads == 5)
         let mobileReads = await fixture.mobileReads
         #expect(mobileReads == 1)
-    }
-
-    @Test func desktopRecoveryAcceleratesOnlyAfterMobileFallback() {
-        let plans = (0...8).map { DesktopRetry(failures: $0, mobileReady: true) }
-        #expect(plans.map { $0.delayMillis } == [300, 500, 800, 2000, 4000, 8000, 16000, 32000, 32000])
-        #expect(plans.filter { $0.quick }.count == 3)
-        let normal = (0...6).map { DesktopRetry(failures: $0, mobileReady: false) }
-        #expect(normal.map { $0.delayMillis } == [1000, 2000, 4000, 8000, 16000, 32000, 32000])
-        #expect(!normal.contains { $0.quick })
     }
 
     @Test func writeTimeoutDoesNotQualifyForRetry() {
@@ -303,7 +293,7 @@ private actor CardTransport: CampusHTTPTransport {
 }
 
 private actor ScoreRecoveryTransport: CampusHTTPTransport {
-    private var desktopReads = 0
+    private(set) var desktopReads = 0
     private(set) var mobileReads = 0
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -314,8 +304,7 @@ private actor ScoreRecoveryTransport: CampusHTTPTransport {
         switch url.lastPathComponent {
         case "cjcx_list":
             desktopReads += 1
-            if desktopReads == 1 { throw CampusError.invalidResponse }
-            if desktopReads == 2 { throw CampusError.serviceHTTP(status: 503) }
+            if desktopReads <= 4 { throw CampusError.invalidResponse }
             body = """
             <table id="dataList"><tr><th>开课学期</th><th>课程名称</th><th>成绩</th><th>平时成绩</th></tr>
             <tr><td>2</td><td>数学</td><td>90</td><td>98</td></tr></table>
