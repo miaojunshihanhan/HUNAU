@@ -58,11 +58,13 @@ class ScoreTest {
             when (id) {
                 null -> JSONObject(terms)
                 "1" -> JSONObject(scores)
-                else -> if (++calls <= 3) throw IOException() else JSONObject("""{"code":1,"data":[]}""")
+                else -> if (++calls == 1) throw IOException() else JSONObject("""{"code":1,"data":[]}""")
             }
         }
+        lateinit var model: ScoreModel
         compose.setContent {
-            ScoreScreen(remember { ScoreModel(api) }, true, 0.dp) {}
+            model = remember { ScoreModel(api) }
+            ScoreScreen(model, true, 0.dp) {}
         }
         fun awaitText(label: String) {
             compose.waitUntil(5000) { compose.onAllNodesWithText(label).fetchSemanticsNodes().isNotEmpty() }
@@ -76,9 +78,12 @@ class ScoreTest {
         compose.onNodeWithText("关闭").performClick()
         compose.onNodeWithText("1").performClick()
         compose.onAllNodesWithText("2").onLast().performClick()
-        awaitText("重试")
-        compose.onNodeWithText("重试").performClick()
-        awaitText("该学期暂无成绩")
+        compose.waitUntil(5000) { model.error != null && !model.busy }
+        assertEquals(1, calls)
+        compose.onNodeWithText("暂无成绩").assertDoesNotExist()
+        compose.onNodeWithContentDescription("刷新成绩").performClick()
+        awaitText("暂无成绩")
+        assertEquals(2, calls)
         compose.onNodeWithText("高等数学").assertDoesNotExist()
     }
 }

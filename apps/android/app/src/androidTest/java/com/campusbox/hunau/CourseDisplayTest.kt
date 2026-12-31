@@ -112,14 +112,17 @@ class CourseDisplayTest {
                     assertTrue((slot.background as android.graphics.drawable.GradientDrawable).cornerRadius > 0f)
                     assertNotNull(slot.backgroundTintList)
                 } else {
-                    val initialCount = (item as ViewGroup).childCount
-                    val monday = item.getChildAt(1) as ViewGroup
+                    // 新版系统会在 RemoteViews 集合项外再包一层宿主视图。
+                    val row = item.findViewById<ViewGroup>(R.id.band)
+                    val initialCount = row.childCount
+                    assertEquals(8, initialCount)
+                    val monday = row.getChildAt(1) as ViewGroup
                     val initialCourses = monday.childCount
                     repeat(6) {
                         widget.reapply(ctx,view)
                         view.measure(spec,spec)
                         view.layout(0,0,900,900)
-                        val band = list.getChildAt(0) as ViewGroup
+                        val band = list.getChildAt(0).findViewById<ViewGroup>(R.id.band)
                         assertEquals(initialCount,band.childCount)
                         assertEquals(initialCourses,(band.getChildAt(1) as ViewGroup).childCount)
                     }

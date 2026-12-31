@@ -75,7 +75,7 @@ class HomeworkDeviceTest {
             val live = HomeworkAlerts.notification(ctx,row,now,24,true)
             assertTrue(live.hasPromotableCharacteristics())
             assertEquals(300000L,live.timeoutAfter)
-            assertEquals("作业≤24h",live.extras.getString(Notification.EXTRA_TITLE))
+            assertEquals("作业即将截止",live.extras.getString(Notification.EXTRA_TITLE))
             assertEquals(alert.extras.getString(Notification.EXTRA_TEXT),live.extras.getString(Notification.EXTRA_TEXT))
             assertNull(live.extras.getString(Notification.EXTRA_SUB_TEXT))
         }

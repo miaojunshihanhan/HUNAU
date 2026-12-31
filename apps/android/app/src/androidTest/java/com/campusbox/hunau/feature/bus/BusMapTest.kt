@@ -287,7 +287,9 @@ class BusMapTest {
         val paused=decodeBuses(missing,listOf(frozen.suspendTracking(3000)),5000)
         val aligned=decodeBuses(live,paused,6000).single()
         assertFalse(aligned.syncOnFix)
-        assertEquals(aligned.position,aligned.motion.at(6000),0.001)
+        // 恢复定位时从冻结帧平滑追赶，最多两秒到达新位置。
+        assertEquals(frozen.motion.at(6000),aligned.motion.at(6000),0.001)
+        assertEquals(aligned.position,aligned.motion.at(8000),0.001)
         val resumed=decodeBuses(live,listOf(frozen),125000).single()
         assertFalse(resumed.waiting)
         assertEquals(resumed.position,resumed.motion.at(125000),0.001)
