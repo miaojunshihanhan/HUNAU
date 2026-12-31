@@ -9,7 +9,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
-import com.campusbox.hunau.feature.update.DockSortList
+import com.campusbox.hunau.feature.profile.DockSortList
 import com.campusbox.hunau.feature.water.DeviceNumberInput
 import org.junit.Assert.assertEquals
 import org.junit.Rule

@@ -1,4 +1,4 @@
-package com.campusbox.hunau.feature.update
+package com.campusbox.hunau.feature.profile
 
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background

@@ -10,8 +10,8 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.catalog.components.*
 
 internal data class DockItem(val destination: Destination, val label: String)
-internal val fixedDockItem = DockItem(Destination.Profile, "更多")
-internal val defaultDockItems = listOf(DockItem(Destination.Card, "门禁码"), DockItem(Destination.Timetable, "课表"))
+internal val fixedDockItem = DockItem(Destination.Profile, Destination.Profile.shortTitle)
+internal val defaultDockItems = Destination.defaults.map { DockItem(it, it.shortTitle) }
 
 @Composable
 internal fun CampusDock(route: String?, select: (Destination) -> Unit, backdrop: Backdrop, modifier: Modifier) =

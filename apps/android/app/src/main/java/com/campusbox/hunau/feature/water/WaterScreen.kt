@@ -1,7 +1,7 @@
 package com.campusbox.hunau.feature.water
 
 import androidx.compose.foundation.layout.*
-import com.campusbox.hunau.feature.payment.loadCardHome
+import com.campusbox.hunau.shared.campuscard.loadCardHome
 import com.campusbox.hunau.R
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.Alignment

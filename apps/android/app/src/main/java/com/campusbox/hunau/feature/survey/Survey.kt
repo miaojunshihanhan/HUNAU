@@ -1,4 +1,6 @@
-package com.campusbox.hunau.feature.leave
+package com.campusbox.hunau.feature.survey
+
+import com.campusbox.hunau.shared.studentaffairs.StudentClient
 
 import com.campusbox.hunau.navigation.ChildBack
 import androidx.compose.foundation.*
@@ -62,7 +64,7 @@ internal suspend fun <T> readSurvey(load: () -> T): T = readRequest {
     }
 }
 
-private suspend fun LeaveApi.surveys() = readSurvey {
+private suspend fun StudentClient.surveys() = readSurvey {
     JSONObject(request("tabledata/"+SURVEY+"xs_wjdc",mapOf(
     "bSortable_0" to "false","bSortable_1" to "false","iSortingCols" to "1","iDisplayStart" to "0",
     "iDisplayLength" to "50","iSortCol_0" to "3","sSortDir_0" to "desc"),referer=REF))
@@ -72,12 +74,12 @@ private suspend fun LeaveApi.surveys() = readSurvey {
     }
 }
 
-private suspend fun LeaveApi.openPaper(row:SurveyRow):Paper {
+private suspend fun StudentClient.openPaper(row:SurveyRow):Paper {
     require(row.task.isNotBlank())
     return readSurvey { loadPaper(row) }
 }
 
-private fun LeaveApi.loadPaper(row:SurveyRow):Paper {
+private fun StudentClient.loadPaper(row:SurveyRow):Paper {
     val data=JSONObject(request("json/"+SURVEY+"ks_sj/sjvo",mapOf("tasktime" to row.task,"busType" to ""),referer=REF))
     val fields=data.getJSONArray("stList").objects().map { q ->
         val options=q.optJSONArray("stxxList")?.objects().orEmpty().map { it.getString("dm") to it.str("mc").ifBlank { it.str("name") } }
@@ -95,14 +97,14 @@ private fun LeaveApi.loadPaper(row:SurveyRow):Paper {
     return Paper(row,data.str("jgM"),data.str("canSubmit").ifBlank { "1" } in listOf("1","true"),fields)
 }
 
-private fun LeaveApi.sendPaper(p:Paper,answers:Map<String,List<String>>):Boolean {
+private fun StudentClient.sendPaper(p:Paper,answers:Map<String,List<String>>):Boolean {
     require(p.editable && p.key.isNotBlank())
     // 多选必须保留同名字段，不能用字典合并。
     val body=FormBody.Builder()
     p.fields.forEach { q -> answers[q.id].orEmpty().ifEmpty { listOf("") }.forEach { body.add(q.id,it) } }
     body.add("ks_jgdm",p.key)
     listOf("wzDz","wzZb","wzLy","operationType").forEach { body.add(it,"") }
-    return JSONObject(request(SURVEY+"ks_sj/submit",body=body.build(),referer=REF,singleWrite=true)).getBoolean("result")
+    return JSONObject(request(SURVEY+"ks_sj/submit",body=body.build(),referer=REF)).getBoolean("result")
 }
 
 @Composable
@@ -110,7 +112,7 @@ internal fun SurveyScreen(account:CampusSession,secondary:Boolean,bottom:Dp,noti
     val context=androidx.compose.ui.platform.LocalContext.current
     val listFeedback = LocalFeedback.current
     val detailFeedback = remember(account) { FeedbackState() }
-    val api=remember(account) { LeaveApi(account) }
+    val api=remember(account) { StudentClient(account, REF) }
     val scope=rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }

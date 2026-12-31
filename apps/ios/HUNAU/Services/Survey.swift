@@ -62,7 +62,7 @@ private nonisolated struct SurveyPaper: Sendable {
     var fields: [SurveyField]
 }
 
-// 网络错误和会话恢复由 LeaveAPI.read 处理。只对问卷内容缺失或 JSON 截断补读一次，不重发提交。
+// 网络错误和会话恢复由 StudentClient.read 处理。只对问卷内容缺失或 JSON 截断补读一次，不重发提交。
 nonisolated func readSurvey<T: Sendable>(_ load: @Sendable () async throws -> T) async throws -> T {
     do {
         return try await load()
@@ -75,7 +75,7 @@ nonisolated func readSurvey<T: Sendable>(_ load: @Sendable () async throws -> T)
     return try await load()
 }
 
-private extension LeaveAPI {
+private extension StudentClient {
     func surveys() async throws -> [SurveyRow] {
         try await readSurvey { try await loadSurveys() }
     }
@@ -127,7 +127,7 @@ private extension LeaveAPI {
 struct SurveyView: View {
     let client: ServiceClient
     @Binding var noticeTitle: String?
-    private var api: LeaveAPI { LeaveAPI(client: client) }
+    private var api: StudentClient { StudentClient(client: client, page: surveyPage) }
     @StateObject private var action = ServiceAction()
     @State private var rows: [SurveyRow]?
     @State private var filter = 0

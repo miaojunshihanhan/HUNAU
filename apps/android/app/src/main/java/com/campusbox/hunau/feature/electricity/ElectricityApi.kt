@@ -1,7 +1,7 @@
 package com.campusbox.hunau.feature.electricity
 
 import com.campusbox.hunau.app.*
-import com.campusbox.hunau.feature.payment.loadCardHome
+import com.campusbox.hunau.shared.campuscard.loadCardHome
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody

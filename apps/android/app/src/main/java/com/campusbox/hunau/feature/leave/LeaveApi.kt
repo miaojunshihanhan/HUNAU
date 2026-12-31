@@ -7,9 +7,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.jsoup.Jsoup
 
-private const val HOST = "xgxt.hunau.edu.cn"
-private const val ROOT = "https://$HOST/"
-private const val PAGE = "${ROOT}wap/menu/student/leave/qjsq"
+import com.campusbox.hunau.shared.studentaffairs.StudentClient
+import com.campusbox.hunau.shared.studentaffairs.STUDENT_ROOT
+private const val PAGE = "${STUDENT_ROOT}wap/menu/student/leave/qjsq"
 private const val APPLY = "student/leave/apply_stu"
 
 internal data class Choice(val id: String, val label: String, val children: List<Choice> = emptyList())
@@ -83,7 +83,7 @@ internal data class LeaveRecord(val fields: Map<String,String>) {
         else -> (stage == "9" || stageName == "已审核") && fields["SHJG"]?.trim() == "1"
     }
     val reportUrl: HttpUrl? get() = id.takeIf { approved && it.isNotBlank() }?.let {
-        (ROOT + "content/student/leave/stu/apply/myreport").toHttpUrl()
+        (STUDENT_ROOT + "content/student/leave/stu/apply/myreport").toHttpUrl()
             .newBuilder().addQueryParameter("dm", it).build()
     }
     val type = fields["LXMC"].orEmpty().ifBlank { "请假申请" }
@@ -128,51 +128,7 @@ internal fun leaveBody(fields: Map<String,String>, file: Pair<String,RequestBody
     }.build()
 
 internal class LeaveApi(private val session: CampusSession) {
-    private val client = appHttpClientBuilder().cookieJar(session).followRedirects(false)
-        .retryOnConnectionFailure(false).build()
-
-    private fun login() {
-        val (url, _) = session.page("https://$SSO/cas/login?service=${encode(ROOT)}".toHttpUrl())
-        if (url.host != HOST) throw SessionExpired()
-    }
-
-    private fun recover(student: Long, revision: Long) {
-        session.renewStudent(student) {
-            try { login() } catch (_: SessionExpired) {
-                session.renewIfUnchanged(revision)
-                login()
-            }
-        }
-    }
-
-    internal fun request(path: String, params: Map<String,String> = emptyMap(), body: RequestBody? = null, referer: String = PAGE, singleWrite: Boolean = false): String {
-        // 问卷写入不能经全局登录拦截器重放，超时后由页面查列表核对。
-        val transport = if (singleWrite) appHttpClientBuilder().cookieJar(session)
-            .followRedirects(false).retryOnConnectionFailure(false).build() else client
-        val url = (ROOT + "content/" + path).toHttpUrl().newBuilder().apply {
-            params.forEach { (k,v) -> addQueryParameter(k,v) }
-            addQueryParameter("_t_s_",System.currentTimeMillis().toString())
-        }.build()
-        val req = Request.Builder().url(url).header("Referer",referer).header("X-Requested-With","XMLHttpRequest")
-            .header("Accept","*/*").apply { if (body != null) post(body) }.build()
-        val student = session.studentRevision
-        val revision = session.revision
-        repeat(2) { attempt ->
-            transport.newCall(req).execute().use { response ->
-                val data = response.body?.string().orEmpty().trim()
-                // 网关超时也可能返回 HTML，保留 HTTP 状态供只读请求判断是否重试。
-                if (response.code == 408 || response.code >= 500) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
-                if (response.isRedirect || response.code in setOf(401,403) || data.contains("请重新登录") || data.contains("未登录") || data.startsWith("<") || data.startsWith("cas/login")) {
-                    if (attempt > 0 || body != null || singleWrite) throw SessionExpired()
-                } else {
-                    if (!response.isSuccessful) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
-                    return data
-                }
-            }
-            recover(student,revision)
-        }
-        throw SessionExpired()
-    }
+    private val studentClient = StudentClient(session, PAGE)
 
     fun download(row: LeaveRecord, save: (ResponseBody) -> Unit) {
         val url = requireNotNull(row.reportUrl)
@@ -180,7 +136,7 @@ internal class LeaveApi(private val session: CampusSession) {
         val student = session.studentRevision
         val revision = session.revision
         repeat(2) { attempt ->
-            client.newCall(request).execute().use { response ->
+            studentClient.client.newCall(request).execute().use { response ->
                 val head = response.peekBody(2048).string()
                 val loginPage = head.contains("cas/login", true) || head.contains("统一身份认证")
                 if (!response.isRedirect && response.code != 401 && !loginPage) {
@@ -190,12 +146,12 @@ internal class LeaveApi(private val session: CampusSession) {
                 }
                 if (attempt > 0) throw SessionExpired()
             }
-            recover(student,revision)
+            studentClient.recover(student,revision)
         }
     }
 
     fun list(): List<LeaveRecord> {
-        val data = JSONObject(request("tabledata/$APPLY",mapOf(
+        val data = JSONObject(studentClient.request("tabledata/$APPLY",mapOf(
             "bSortable_0" to "false","bSortable_1" to "false","iSortingCols" to "1",
             "iDisplayStart" to "0","iDisplayLength" to "50","iSortCol_0" to "3","sSortDir_0" to "desc"
         ))).getJSONArray("aaData")
@@ -205,7 +161,7 @@ internal class LeaveApi(private val session: CampusSession) {
 
     fun detail(row: LeaveRecord): LeaveRecord {
         require(row.id.isNotBlank() && row.id !in listOf(".",".."))
-        val data = JSONObject(request("$APPLY/${encode(row.id)}"))
+        val data = JSONObject(studentClient.request("$APPLY/${encode(row.id)}"))
         val fields = data.valuesMap().toMutableMap()
         for (key in listOf("shzt", "shjg")) {
             val node = data.optJSONObject(key) ?: continue
@@ -223,16 +179,16 @@ internal class LeaveApi(private val session: CampusSession) {
     }
 
     fun form(): Triple<List<Choice>,List<Choice>,FormSpec> {
-        val types = choices(JSONArray(request("json/selects",mapOf("name" to "MsDict","paramValue" to "DM_SF_QJLX"))))
-        val regions = choices(JSONArray(request("json/selects/wap/ssx",mapOf("xian_allow_empty" to "0"))))
+        val types = choices(JSONArray(studentClient.request("json/selects",mapOf("name" to "MsDict","paramValue" to "DM_SF_QJLX"))))
+        val regions = choices(JSONArray(studentClient.request("json/selects/wap/ssx",mapOf("xian_allow_empty" to "0"))))
         if (types.isEmpty()) throw CampusException("请假选项为空，请重试")
         val (url, html) = session.page(PAGE.toHttpUrl())
-        if (url.host != HOST) throw SessionExpired()
+        if (url.host != PAGE.toHttpUrl().host) throw SessionExpired()
         return Triple(types,regions,parseSpec(html))
     }
 
     fun calculate(start: String, end: String): Pair<Int,Int> {
-        val data = JSONObject(request("student/leave/calculate",mapOf("kssj" to start,"jssj" to end)))
+        val data = JSONObject(studentClient.request("student/leave/calculate",mapOf("kssj" to start,"jssj" to end)))
         val days = data.optInt("day",data.optInt("days",0))
         val hours = data.optInt("hour",data.optInt("hours",0))
         if (days < 0 || hours < 0 || days + hours == 0) throw CampusException("请假时长无效，请检查时间")
@@ -240,14 +196,14 @@ internal class LeaveApi(private val session: CampusSession) {
     }
 
     fun submit(fields: Map<String,String>, file: Pair<String,RequestBody>?) {
-        val result = JSONObject(request(APPLY,body = leaveBody(fields,file)))
+        val result = JSONObject(studentClient.request(APPLY,body = leaveBody(fields,file)))
         if (!result.getBoolean("result")) throw Rejected(result.optJSONArray("errorInfoList")?.optString(0)
             ?.takeIf { it.isNotBlank() } ?: result.optString("msg","提交失败，请检查申请信息"))
     }
 
     fun cancel(row: LeaveRecord) {
         require(row.canCancel)
-        val data = request("$APPLY/del",body = FormBody.Builder().add("dm", row.id).build())
+        val data = studentClient.request("$APPLY/del",body = FormBody.Builder().add("dm", row.id).build())
         if (data != "true") {
             val message = if (data.startsWith("{")) JSONObject(data).optString("msg") else ""
             throw Rejected(message.ifBlank { "删除失败，请刷新核对审核状态" })

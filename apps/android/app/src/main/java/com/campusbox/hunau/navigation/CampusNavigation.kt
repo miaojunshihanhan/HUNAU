@@ -21,21 +21,19 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.*
 import com.campusbox.hunau.feature.update.*
+import com.campusbox.hunau.feature.profile.Profile
 import com.campusbox.hunau.feature.score.*
 import com.campusbox.hunau.feature.repair.*
 import com.campusbox.hunau.feature.notice.*
 import com.campusbox.hunau.feature.homework.*
 import com.campusbox.hunau.feature.leave.*
+import com.campusbox.hunau.feature.survey.SurveyScreen
+import com.campusbox.hunau.feature.bus.BusScreen
 import com.campusbox.hunau.feature.payment.*
 import com.campusbox.hunau.feature.timetable.*
 import com.kyant.backdrop.backdrops.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-internal enum class Destination(val route: String) {
-    Notices("notices"), Homework("homework"),
-    Card("card"), Timetable("timetable"), Water("water"), Electricity("electricity"), Recharge("recharge"), Transactions("transactions"), Repair("repair"), Leave("leave"), Survey("survey"), Bus("bus"), Library("library"), Score("score"), Profile("profile")
-}
 
 private const val CampusGraph = "campus"
 
@@ -60,23 +58,8 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
     val backdrop = rememberLayerBackdrop()
     val context = LocalContext.current.applicationContext
     val feedback = LocalFeedback.current
-    var dockKeys by remember { mutableStateOf(session.local.setting("dock_order")?.split(',')?.filter { it.isNotBlank() }
-        ?.map { if (it == "考试安排" || it == "学习通通知") "学习通知" else it }?.distinct()?.take(3)
-        ?: listOf("门禁码", "课表")) }
-    val dockItems = remember(dockKeys) { dockKeys.mapNotNull { key ->
-        when (key) { "门禁码" -> DockItem(Destination.Card, key); "课表" -> DockItem(Destination.Timetable, key); "用水服务" -> DockItem(Destination.Water, key); "宿舍电费" -> DockItem(Destination.Electricity, key); "校园卡充值" -> DockItem(Destination.Recharge, key)
-            "消费记录" -> DockItem(Destination.Transactions, key)
-            "后勤报修" -> DockItem(Destination.Repair, key)
-            "假期去向问卷" -> DockItem(Destination.Survey, "问卷")
-            "图书馆" -> DockItem(Destination.Library, key)
-            "校园巴士" -> DockItem(Destination.Bus, key)
-            "请假申请" -> DockItem(Destination.Leave, key)
-            "成绩查询" -> DockItem(Destination.Score, key)
-            "课程作业" -> DockItem(Destination.Homework, key)
-            "学习通知" -> DockItem(Destination.Notices, key)
-            else -> null
-        }
-    } + fixedDockItem }
+    var shortcuts by remember { mutableStateOf(Destination.dock(session.local.setting("dock_order"))) }
+    val dockItems = remember(shortcuts) { shortcuts.map { DockItem(it, it.shortTitle) } + fixedDockItem }
     val route = entry?.destination?.route
     var child by remember { mutableStateOf(false) }
     LaunchedEffect(route) { if (route?.substringAfterLast("/") !in listOf("repair","leave","homework","library")) child = false }
@@ -155,19 +138,9 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                 if (!secondary) composable(Destination.Profile.route) {
                     Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
                         Profile(updates, bottomClearance, session.holder, onChangeLink,
-                            { openFromMore(Destination.Water) },
-                            { openFromMore(Destination.Timetable) },
-                            { openFromMore(Destination.Card) },
-                            { openFromMore(Destination.Electricity) },
-                            { openFromMore(Destination.Recharge) },
-                            { openFromMore(Destination.Transactions) },
-                            { openFromMore(Destination.Repair) },
-                            { openFromMore(Destination.Leave) },
-                            { openFromMore(Destination.Survey) }, { openFromMore(Destination.Bus) }, { openFromMore(Destination.Library) },
-                            { openFromMore(Destination.Score) },
-                            { openFromMore(Destination.Notices) }, { openFromMore(Destination.Homework) }, dockKeys) { selected ->
-                                dockKeys = selected
-                                session.local.setSetting("dock_order", selected.joinToString(","))
+                            ::openFromMore, shortcuts) { selected ->
+                                shortcuts = selected
+                                session.local.setSetting("dock_order", selected.joinToString(",") { it.route })
                             }
                     }
                 }

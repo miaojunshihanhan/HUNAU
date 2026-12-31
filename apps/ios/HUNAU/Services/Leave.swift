@@ -218,63 +218,31 @@ nonisolated struct LeaveDraft: Sendable {
 
 nonisolated struct LeaveAPI: Sendable {
     let client: ServiceClient
-    static let root = "https://xgxt.hunau.edu.cn/"
+    static let root = StudentClient.root
     private var page: String { Self.root + "wap/menu/student/leave/qjsq" }
     private let apply = "student/leave/apply_stu"
     private let host = "xgxt.hunau.edu.cn"
 
     init(client: ServiceClient) { self.client = client }
 
-    func read(_ url: URL, report: Bool = false, referer: String? = nil) async throws -> CampusPage {
-        try await client.read {
-            let revision = await client.session.studentRevision
-            for attempt in 0...1 {
-                do {
-                    var headers = ["Referer":referer ?? page]
-                    if !report { headers["X-Requested-With"] = "XMLHttpRequest"; headers["Accept"] = "*/*" }
-                    let data = try await client.request(url, hosts: [host], headers: headers)
-                    let head = String(decoding: data.data.prefix(2048), as: UTF8.self).serviceTrim
-                    if head.hasPrefix("<") || head.contains("cas/login") || head.contains("统一身份认证") || head.contains("请重新登录") || head.contains("未登录") {
-                        throw CampusError.sessionExpired
-                    }
-                    return data
-                } catch CampusError.sessionExpired {
-                    guard attempt == 0 else { throw CampusError.sessionExpired }
-                    try await client.session.recoverStudent(revision) {
-                        let cas = URL(string: "https://\(CampusEndpoint.ssoHost)/cas/login?service=\(Self.root.queryValue)")!
-                        let login = try await CampusPageLoader(session: client.session, transport: client.transport).page(start: cas)
-                        guard login.url.host == host else { throw CampusError.sessionExpired }
-                    }
-                }
-            }
-            throw CampusError.sessionExpired
-        }
-    }
-
-    func endpoint(_ path: String, _ query: String = "") throws -> URL {
-        let tail = query.isEmpty ? "" : query + "&"
-        guard let url = URL(string: Self.root + "content/" + path + "?" + tail + "_t_s_=\(SchoolDate.millis)") else {
-            throw CampusError.invalidURL
-        }
-        return url
-    }
+    private var student: StudentClient { StudentClient(client: client, page: page) }
 
     func list() async throws -> [LeaveRecord] {
         let query = "bSortable_0=false&bSortable_1=false&iSortingCols=1&iDisplayStart=0&iDisplayLength=50&iSortCol_0=3&sSortDir_0=desc"
-        let data = try await read(endpoint("tabledata/" + apply, query)).text().object()
+        let data = try await student.read(student.endpoint("tabledata/" + apply, query)).text().object()
         guard let rows = data["aaData"] as? [CampusJSON] else { throw CampusError.invalidResponse }
         return try rows.map { try LeaveRecord.parse($0) }.sorted { $0.start > $1.start }
     }
 
     func detail(_ record: LeaveRecord) async throws -> LeaveRecord {
         guard !["",".",".."].contains(record.id) else { throw CampusError.invalidResponse }
-        let data = try await read(endpoint(apply + "/" + record.id.queryValue)).text().object()
+        let data = try await student.read(student.endpoint(apply + "/" + record.id.queryValue)).text().object()
         return try LeaveRecord.parse(data, original: record)
     }
 
     func draft(_ row: LeaveRecord?) async throws -> LeaveDraft {
         func choices(_ path: String, _ query: String) async throws -> [LeaveChoice] {
-            let data = try await read(endpoint(path, query)).data
+            let data = try await student.read(student.endpoint(path, query)).data
             guard let rows = try JSONSerialization.jsonObject(with: data) as? [CampusJSON] else { throw CampusError.invalidResponse }
             return LeaveChoice.parse(rows)
         }
@@ -291,7 +259,7 @@ nonisolated struct LeaveAPI: Sendable {
 
     func calculate(_ start: String, _ end: String) async throws -> LeaveDuration {
         let query = "kssj=\(start.queryValue)&jssj=\(end.queryValue)"
-        let data = try await read(endpoint("student/leave/calculate", query)).text().object()
+        let data = try await student.read(student.endpoint("student/leave/calculate", query)).text().object()
         let days = Int(data.field("day","days")) ?? 0
         let hours = Int(data.field("hour","hours")) ?? 0
         guard days >= 0, hours >= 0, days > 0 || hours > 0 else { throw ServiceMessage("请假时长无效，请检查时间") }
@@ -303,7 +271,7 @@ nonisolated struct LeaveAPI: Sendable {
         if let draft { body = try draft.body() }
         else if let cancel, cancel.canCancel { body = .form(["dm":cancel.id]) }
         else { throw ServiceMessage("请刷新核对审核状态") }
-        let url = try endpoint(draft == nil ? apply + "/del" : apply)
+        let url = try student.endpoint(draft == nil ? apply + "/del" : apply)
         let raw = try await client.request(url, hosts: [host], headers: ["Referer":page,"X-Requested-With":"XMLHttpRequest","Accept":"*/*"], body: body).text().serviceTrim
         if draft == nil {
             if raw == "true" { return }
@@ -320,7 +288,7 @@ nonisolated struct LeaveAPI: Sendable {
 
     func report(_ row: LeaveRecord) async throws -> (Data, String) {
         guard let url = row.report else { throw CampusError.invalidURL }
-        let response = try await read(url, report: true)
+        let response = try await student.read(url, report: true)
         let data = response.data
         if data.starts(with: "%PDF-".utf8) { return (data, "pdf") }
         if data.starts(with: [137,80,78,71,13,10,26,10]) { return (data, "png") }

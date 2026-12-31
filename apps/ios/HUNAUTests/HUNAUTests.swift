@@ -68,6 +68,7 @@ struct HUNAUTests {
     @Test func dockSelectionAndLegacyTitles() {
         #expect(CampusDestination.dock(nil) == [.card, .timetable])
         #expect(CampusDestination.dock("").isEmpty)
+        #expect(CampusDestination.dock("unknown,card,门禁码,profile,score,survey,bus") == [.card, .score, .survey])
         #expect(CampusDestination.dock("考试安排,学习通通知,图书馆预约,课表,课程作业,门禁码") == [.notices, .timetable, .homework])
     }
 

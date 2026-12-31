@@ -1,4 +1,6 @@
-package com.campusbox.hunau.feature.leave
+package com.campusbox.hunau.feature.bus
+
+import com.campusbox.hunau.feature.survey.*
 
 import org.junit.Assert.*
 import org.junit.Test

@@ -1,4 +1,4 @@
-package com.campusbox.hunau.feature.leave
+package com.campusbox.hunau.feature.bus
 
 import android.Manifest.permission.*
 import android.annotation.SuppressLint
