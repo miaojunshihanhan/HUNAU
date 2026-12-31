@@ -10,6 +10,29 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RecoveryTest {
+    @Test fun concurrentReadsShareRenewalAndIsolateAccounts() = runTest {
+        val first = CampusSession("test-a")
+        val second = CampusSession("test-b")
+        val count = java.util.concurrent.atomic.AtomicInteger()
+        first.attachReauthentication {
+            count.incrementAndGet()
+            first.replaceFrom(CampusSession(first.account))
+        }
+        val before = first.revision
+        val student = first.studentRevision
+        val exchanges = java.util.concurrent.atomic.AtomicInteger()
+        List(8) {
+            async(Dispatchers.Default) {
+                first.renewIfUnchanged(before)
+                first.renewStudent(student) { exchanges.incrementAndGet() }
+            }
+        }.awaitAll()
+        assertEquals(1,count.get())
+        assertEquals(1,exchanges.get())
+        assertEquals(0L,second.revision)
+        assertEquals(0L,second.studentRevision)
+    }
+
     @Test fun resetChoosesLatestKnownTerm() {
         val all = Semester("", "全部学期", false)
         val unknown = Semester("学期未知", "学期未知", false)
@@ -38,6 +61,32 @@ class RecoveryTest {
             advanceUntilIdle()
             assertSame(detailed, model.transcript)
             assertEquals(2, attempts)
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun retryWhileVisibleAndOnline() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val calls = mutableListOf<Long>()
+            var online = true
+            val api = org.mockito.Mockito.mock(ScoreApi::class.java)
+            org.mockito.Mockito.doReturn(emptyList<Semester>()).`when`(api).semesters()
+            val model = ScoreModel(api, desktop = {
+                calls += currentTime
+                if (calls.size < 8) throw IOException()
+                Transcript(emptyList(), emptyMap())
+            }, io=dispatcher)
+            model.monitor { online }
+            runCurrent()
+            online = false
+            advanceTimeBy(3000)
+            assertEquals(1,calls.size)
+            online = true
+            advanceUntilIdle()
+            assertEquals(listOf(0L,3000L,5000L,10000L,20000L,40000L,70000L,100000L),calls)
+            assertNotNull(model.transcript)
+            assertFalse(model.waiting)
         } finally { Dispatchers.resetMain() }
     }
 

@@ -76,7 +76,7 @@ internal class SessionStore(val local: CampusLocalStore) {
     private val relogin = AtomicReference<FutureTask<CampusSession>?>(null)
 
     private fun attach(session: CampusSession) {
-        session.attachReauthentication { reauthenticate() }
+        session.attachReauthentication { reauthenticate(session) }
     }
     private fun persist(session: CampusSession) = local.updateSession {
         val cookies = JSONArray()
@@ -90,20 +90,22 @@ internal class SessionStore(val local: CampusLocalStore) {
             .put("openid", session.home?.queryParameter("openid")).toString()
         Base64.getEncoder().encodeToString(cipher.iv + cipher.doFinal(plain.toByteArray()))
     }
-    fun saveSession(session: CampusSession) {
+    @Synchronized fun saveSession(session: CampusSession) {
         if (current === session) persist(session)
     }
-    fun saveHolder(token: Long,value: CardHolder) {
+    @Synchronized fun saveHolder(token: Long,value: CardHolder) {
         if (generation != token) return
         current?.let(::persist)
         holder = value
     }
-    fun bind(value: CampusSession?, password: String? = null) {
+    @Synchronized fun bind(value: CampusSession?, password: String? = null) {
+        relogin.set(null)
         if (value == null) {
             credentials = null
             local.updateSession { null }
         } else {
             if (password != null) credentials = Credentials(value.account, password)
+            if (credentials?.username != value.account) credentials = null
             attach(value)
             persist(value)
         }
@@ -113,21 +115,25 @@ internal class SessionStore(val local: CampusLocalStore) {
     }
 
     /** Re-authenticates the global SSO session once and updates the existing session in place. */
-    fun reauthenticate(): CampusSession {
-        val active = current ?: throw SessionExpired()
-        val saved = credentials ?: throw SessionExpired()
-        val task = FutureTask<CampusSession> {
-            val attempt = CampusSession(saved.username)
-            attempt.login(saved.password)
-            if (current !== active) current ?: throw SessionExpired()
-            active.replaceFrom(attempt)
-            generation++
-            holder = CardHolder(null, null)
-            persist(active)
-            active
+    fun reauthenticate(active: CampusSession): CampusSession {
+        val running = synchronized(this) {
+            if (current !== active) throw SessionExpired()
+            val saved = credentials?.takeIf { it.username == active.account } ?: throw SessionExpired()
+            relogin.get() ?: FutureTask<CampusSession> {
+                val attempt = CampusSession(saved.username)
+                attempt.login(saved.password)
+                synchronized(this) {
+                    // 登录期间可能已切换账号，旧请求不能覆盖新会话。
+                    if (current !== active) throw SessionExpired()
+                    active.replaceFrom(attempt)
+                    generation++
+                    holder = CardHolder(null, null)
+                    persist(active)
+                    active
+                }
+            }.also { relogin.set(it) }
         }
-        val running = relogin.updateAndGet { it ?: task }!!
-        if (running === task) task.run()
+        running.run()
         return try {
             running.get()
         } catch (e: ExecutionException) {
@@ -138,7 +144,7 @@ internal class SessionStore(val local: CampusLocalStore) {
             Thread.currentThread().interrupt()
             throw CampusException("统一认证续登被中断，请重试", cause = e)
         } finally {
-            relogin.compareAndSet(running, null)
+            if (running.isDone) relogin.compareAndSet(running, null)
         }
     }
 }

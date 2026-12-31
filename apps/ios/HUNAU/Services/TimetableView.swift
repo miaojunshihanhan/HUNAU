@@ -10,11 +10,12 @@ struct TimetableView: View {
     @State private var filePicker = false
     @State private var progress: Int?
     @State private var error: String?
+    @State private var feedback: CampusFeedback?
     @State private var importing = false
     @State private var palette = [String: Int]()
 
     private enum Option: String, Identifiable {
-        case reminders, add, widget
+        case move, stop, history, reminders, add, widget
         var id: String { rawValue }
     }
 
@@ -24,7 +25,6 @@ struct TimetableView: View {
                 VStack(spacing: 8) {
                     header(context.date)
                     if let progress { ProgressView("正在导入  \(progress) / 20 周", value: Double(progress), total: 20).padding(.horizontal) }
-                    if let error { Text(error).font(.footnote).foregroundStyle(HUNAUColors.failure).padding(.horizontal) }
                     if let plan = study.plan {
                         TabView(selection: $week) {
                             ForEach(1...plan.weeks, id: \.self) { number in
@@ -66,12 +66,30 @@ struct TimetableView: View {
                 try save(CoursePlan.wakeUp(raw))
             } catch { self.error = "无法读取此文件，请选择 WakeUp 导出的 .wakeup_schedule 文件。" }
         }
-        .sheet(item: $detail) { row in CourseDetail(row: row) }
+        .overlay {
+            if let detail {
+                ZStack {
+                    Color.black.opacity(0.32).ignoresSafeArea().onTapGesture { self.detail = nil }
+                    CourseDetail(row: detail) { self.detail = nil }
+                }
+            }
+        }
+        .onChange(of: error) { message in
+            if let message { feedback = CampusFeedback(message,.failure); error = nil }
+        }
+        .campusFeedback($feedback)
         .sheet(item: $options) { option in
             switch option {
+            case .move, .stop, .history:
+                if let source = study.original {
+                    ChangeEditor(plan: source, week: week, stop: option == .stop, records: option == .history) { rules in
+                        study.adjust(rules, for: client.session)
+                        palette = study.plan?.palette() ?? [:]
+                    }
+                }
             case .reminders: ReminderSettings(course: true, draft: study.preferences)
             case .add:
-                CourseEditor(existing: study.plan, week: week) { plan in
+                CourseEditor(existing: study.original, week: week) { plan in
                     do { try save(plan, manual: true) } catch { self.error = error.localizedDescription }
                 }
             case .widget:
@@ -153,6 +171,13 @@ struct TimetableView: View {
             }
             .accessibilityLabel("导入课表")
             Menu {
+                Button { options = .move } label: { Label("调课", systemImage: "arrow.left.arrow.right") }
+                    .disabled(study.original == nil || importing)
+                Button { options = .stop } label: { Label("停课", systemImage: "pause.circle") }
+                    .disabled(study.original == nil || importing)
+                if !study.changes.isEmpty {
+                    Button { options = .history } label: { Label("调整记录", systemImage: "clock.arrow.circlepath") }
+                }
                 Button("课程通知") { options = .reminders }
                 Button("添加桌面卡片") { options = .widget }
                 Button("手动添加课程") { options = .add }.disabled(importing)
@@ -278,20 +303,25 @@ private struct WeekGrid: View {
 
 private struct CourseDetail: View {
     let row: CourseOccurrence
+    let close: () -> Void
     var body: some View {
         let lesson = row.lesson
-        CampusDetailSheet(title: "课程详情") {
-            List {
-                LabeledContent("课程名称", value: lesson.name)
-                LabeledContent("日期", value: CampusClock.format(row.date, "yyyy-MM-dd"))
-                if !lesson.room.isEmpty { LabeledContent("教室", value: lesson.room) }
-                if !lesson.teacher.isEmpty { LabeledContent("教师", value: lesson.teacher) }
-                LabeledContent("节次", value: "第 \(lesson.node)–\(lesson.endNode) 节")
-                if let start = row.start, let end = row.end {
-                    LabeledContent("时间", value: "\(CampusClock.format(start, "HH:mm"))–\(CampusClock.format(end, "HH:mm"))")
-                } else { Text("节次时间不完整，此课程不安排提醒。").font(.footnote) }
-                LabeledContent("周次", value: "第 \(lesson.first)–\(lesson.last) 周  " + ["每周","单周","双周"][lesson.type])
+        CampusDialogCard {
+            VStack(alignment: .leading, spacing: 14) {
+                ViewThatFits(in: .vertical) {
+                    info(lesson).fixedSize(horizontal: false, vertical: true)
+                    ScrollView { info(lesson) }
+                }
+                Button("关闭", action: close).frame(maxWidth: .infinity, alignment: .trailing)
             }
+        }
+    }
+    private func info(_ lesson: Lesson) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(lesson.name).font(.title2.bold())
+            Label("\(row.date.courseCaption)  第\(lesson.node)–\(lesson.endNode)节  \(lesson.slotTimes)", systemImage: "clock")
+            Label(lesson.room.isEmpty ? "地点待定" : lesson.room, systemImage: "mappin.and.ellipse")
+            Label(lesson.teacher.isEmpty ? "老师待定" : lesson.teacher, systemImage: "person")
         }
     }
 }

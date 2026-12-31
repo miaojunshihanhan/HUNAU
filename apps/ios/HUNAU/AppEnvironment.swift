@@ -57,11 +57,33 @@ final class HUNAUEnvironment: ObservableObject {
             session = try await sessionCoordinator.restore()
             study.activate(session.map { services($0) }, store: localStore)
             launchState = session == nil ? .signedOut : .signedIn
+            if let session {
+                Task { await Task.yield(); await probe(session) }
+            }
         } catch {
             session = nil
             launchState = .failed
             present(error)
         }
+    }
+
+    private func probe(_ restored: CampusSession) async {
+        let coordinator = sessionCoordinator
+        let version = await restored.generation
+        let loader = CampusPageLoader(session: restored, transport: transport, cachePolicy: .reloadIgnoringLocalCacheData) {
+            guard await coordinator.current === restored else { throw CampusError.sessionExpired }
+            if await restored.generation == version { try await coordinator.reauthenticate() }
+        }
+        let service = "https://\(CampusEndpoint.portalHost)/login"
+        guard let url = URL(string: "https://\(CampusEndpoint.ssoHost)/cas/login?service=\(service.queryValue)") else { return }
+        do { _ = try await loader.page(start: url) }
+        catch let error as CampusError {
+            guard session === restored else { return }
+            switch error {
+            case .sessionExpired, .loginProblem, .unsupportedAuthentication: present(error)
+            default: break // 网络暂不可用时保留会话及缓存。
+            }
+        } catch {}
     }
 
     func retryRestoreSession() async {

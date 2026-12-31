@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import Network
 
 @MainActor final class ScoreModel: ObservableObject {
     @Published var terms = [Semester]()
@@ -11,7 +12,27 @@ import Combine
     @Published var lastExam: Date?
     @Published var busy = false
     @Published var error: String?
-    @Published var warning = false
+    @Published var retry = 0
+    private var monitor: NWPathMonitor?
+    func watch(_ active: Bool) {
+        monitor?.cancel()
+        monitor = nil
+        if active {
+            let path = NWPathMonitor()
+            path.start(queue: DispatchQueue(label: "score.reachability"))
+            monitor = path
+        }
+    }
+    func retryDesktop(_ client: ServiceClient) async {
+        guard retry > 0 else { return }
+        do {
+            let delay = [1,2,5,10,20,30][min(retry-1,5)]
+            try await Task.sleep(for: .seconds(delay))
+            while busy || monitor?.currentPath.status != .satisfied { try await Task.sleep(for: .seconds(1)) }
+            try Task.checkCancellation()
+            await load(client, exam: false, force: true)
+        } catch {}
+    }
     private var cache = [String: [Grade]]()
 
     func load(_ client: ServiceClient, exam: Bool, force: Bool = false, term: String? = nil) async {
@@ -41,8 +62,16 @@ import Combine
                     apply(result)
                 } catch {
                     try Task.checkCancellation()
-                    warning = true
-                    if transcript != nil { throw error }
+                    if let cause = error as? CampusError {
+                        switch cause {
+                        case .loginProblem, .unsupportedAuthentication, .serviceHTTP(status: 403):
+                            retry = 0
+                            throw cause
+                        default: break
+                        }
+                    }
+                    retry += 1
+                    if transcript != nil || !grades.isEmpty { return }
                     let choices = try await mobile.semesters()
                     try Task.checkCancellation()
                     terms = choices
@@ -61,7 +90,12 @@ import Combine
             try? await client.coordinator.saveSession()
         } catch {
             guard !Task.isCancelled else { return }
-            if exam { warning = true }
+            if !exam, let cause = error as? CampusError {
+                switch cause {
+                case .sessionExpired, .loginProblem, .unsupportedAuthentication: retry = 0
+                default: break
+                }
+            }
             self.error = error.localizedDescription
         }
     }
@@ -79,6 +113,7 @@ import Combine
         grades = groups[selected] ?? []
         transcript = result
         lastDesktop = Date()
+        retry = 0
     }
 }
 
@@ -100,6 +135,7 @@ private struct CourseFilter: Equatable {
 struct ScoreView: View {
     let client: ServiceClient
     @ObservedObject var model: ScoreModel
+    @State private var feedback: CampusFeedback?
     @Environment(\.scenePhase) private var phase
     @State private var tab = 0
     @State private var sort = 0
@@ -175,7 +211,7 @@ struct ScoreView: View {
                         }.accessibilityLabel("刷新成绩")
                     }.disabled(model.busy)
                     if model.busy { ProgressView() }
-                    if let error = model.error { Text(error).foregroundStyle(HUNAUColors.failure) }
+
                     if tab == 0 { courseList } else { examList }
                 }.padding(.vertical, 12)
             }
@@ -184,14 +220,20 @@ struct ScoreView: View {
             .refreshable { await refresh() }
         }
         .padding(.horizontal, 16)
-        .task(id: tab) { await model.load(client, exam: tab == 1) }
-        .onChange(of: phase) { state in
-            if state == .active { Task { await model.load(client, exam: tab == 1) } }
+        .task(id: "\(phase)-\(tab)") {
+            guard phase == .active else { return }
+            model.watch(true)
+            if tab != 0 || model.retry == 0 { await model.load(client, exam: tab == 1) }
         }
+        .task(id: "\(phase)-\(tab)-\(model.retry)") {
+            if phase == .active && tab == 0 { await model.retryDesktop(client) }
+        }
+        .onDisappear { model.watch(false) }
+        .onChange(of: model.error) { message in
+            if let message { feedback = CampusFeedback(message,.failure) }
+        }
+        .campusFeedback($feedback)
         .sheet(item: $detail) { $0 }
-        .alert("电脑端教务暂不可用", isPresented: $model.warning) {
-            Button("知道了", role: .cancel) {}
-        } message: { Text("电脑端提供完整成绩和等级考试记录。课程成绩优先保留已有记录，首次查询会尝试移动端教务。") }
     }
 
     private func refresh() async { await model.load(client, exam: tab == 1, force: true) }

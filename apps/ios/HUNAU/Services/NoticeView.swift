@@ -17,6 +17,7 @@ struct NoticeView: View {
 
     private var visible: [Notice] { feed.rows.filter { tab == 0 || $0.read == (tab == 2) } }
 
+    @State private var listFeedback: CampusFeedback?
     var body: some View {
         VStack(spacing: 10) {
             ServiceTopBar(title: "学习通知") {
@@ -45,8 +46,7 @@ struct NoticeView: View {
                         }.buttonStyle(CampusPressStyle())
                     }
                     if busy { ProgressView() }
-                    else if let error {
-                        Text(error).foregroundStyle(HUNAUColors.failure)
+                    else if error != nil {
                         Button("重试") { Task { await load(more: retryMore) } }
                     } else {
                         if !visible.isEmpty && !feed.cursor.isEmpty {
@@ -57,6 +57,10 @@ struct NoticeView: View {
             }.recordEmpty(visible.isEmpty && !busy && error == nil, "bell", "暂无通知").id(tab).refreshable { await load() }
         }
         .padding(.horizontal, 16)
+        .onChange(of: error) { value in
+            if let value { listFeedback = CampusFeedback(value,.failure) }
+        }
+        .campusFeedback($listFeedback)
         .task(id: year) {
             feed = NoticeFeed()
             await load()

@@ -248,6 +248,7 @@ struct RepairView: View {
                 if model.more { Button("加载更多") { model.refresh(model.folder, append:true) } }
             }.padding(16).disabled(model.busy)
         }
+        .serviceFailure(child ? "" : model.errorText)
         .recordEmpty(model.loaded && model.orders.isEmpty && !model.busy && model.errorText.isEmpty,
                      "wrench.and.screwdriver", model.folder == .draft ? "暂无草稿" : "暂无工单")
         .safeAreaInset(edge: .top, spacing: 0) {
@@ -270,6 +271,7 @@ struct RepairView: View {
                     else if let detail = model.detail { RepairDetails(model:model, detail:detail) }
                 }
                 .buttonStyle(.borderless)
+                .serviceFailure(model.errorText)
                 .disabled(model.busy || model.uncertain)
                 .safeAreaInset(edge:.bottom) { feedback.padding(.horizontal).background(.thinMaterial) }
                 .confirmationDialog("保留未保存的修改？", isPresented:$leaving, titleVisibility:.visible) {
@@ -286,7 +288,7 @@ struct RepairView: View {
     private var feedback: some View {
         VStack {
             if model.busy { ProgressView() }
-            if !model.errorText.isEmpty { Text(model.errorText).foregroundStyle(.red) }
+
             if !model.notice.isEmpty { Text(model.notice).foregroundStyle(HUNAUColors.primary) }
         }
     }

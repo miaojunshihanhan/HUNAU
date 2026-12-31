@@ -81,8 +81,11 @@ internal fun RepairScreen(m: RepairModel, showBack: Boolean, clearance: Dp, back
             }
         }
         if (m.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (m.error.isNotEmpty()) Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(m.error,Modifier.weight(1f).padding(vertical = 8.dp),color = MaterialTheme.colorScheme.error)
+        val errors = com.campusbox.hunau.ui.LocalFeedback.current
+        LaunchedEffect(m.error) {
+            if (m.error.isNotBlank()) errors.show(m.error,com.campusbox.hunau.ui.FeedbackKind.Failure)
+        }
+        if (m.error.isNotBlank()) {
             if (m.child && m.retryable) CampusRefreshAction("刷新报修信息", m::retry, !m.busy)
         }
         when {

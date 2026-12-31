@@ -50,6 +50,7 @@ struct LeaveView: View {
                 }
             }.padding(16).disabled(action.busy)
         }
+        .serviceFailure(showing ? "" : action.failure)
         .recordEmpty(loaded && visible.isEmpty && !action.busy && action.failure.isEmpty, "doc.text", "暂无申请")
         .safeAreaInset(edge: .top, spacing: 0) {
             ServiceTopBar {
@@ -78,6 +79,7 @@ struct LeaveView: View {
                         ServiceFeedback(action: action)
                     }
                 }
+                .serviceFailure(action.failure)
                 .disabled(action.busy)
                 .alert(draft == nil ? "确认撤销请假申请？" : "确认提交请假申请？", isPresented: $confirming) {
                     Button("取消", role: .cancel) {}

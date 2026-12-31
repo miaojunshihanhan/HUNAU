@@ -76,11 +76,12 @@ internal class RepairApi(private val session: CampusSession, private val holder:
 
     @Synchronized private fun authenticate(force: Boolean) {
         if (!force && (uid.isNotEmpty() || runCatching { identify() }.getOrDefault(false))) return
+        val revision = session.revision
         if (exchangeRepairSession()) return
         // The subsystem ticket failed. Refresh the global SSO session, then
         // exchange a fresh ticket exactly once, matching chilleast_core's
         // RepairGateway reauthentication path.
-        session.reauthenticate()
+        session.renewIfUnchanged(revision)
         if (!exchangeRepairSession()) throw SessionExpired()
     }
 

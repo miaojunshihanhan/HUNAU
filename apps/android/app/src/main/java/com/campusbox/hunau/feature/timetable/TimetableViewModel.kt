@@ -24,6 +24,20 @@ internal class TimetableViewModel(private val repository: TimetableRepository, p
     var completed by mutableStateOf<Int?>(null)
         private set
 
+    fun adjust(snapshot: TimetableState, changes: List<Change>) {
+        viewModelScope.launch {
+            updates.withLock {
+                if (state !== snapshot) return@withLock
+                try {
+                    state = withContext(Dispatchers.IO) { repository.adjust(snapshot,changes) }
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { state = state.copy(message="调整保存失败，请重试") }
+            }
+        }
+    }
+
+    fun clearMessage() { state = state.copy(message="") }
+
     fun importAcademic() {
         if (completed != null) return
         completed = 0

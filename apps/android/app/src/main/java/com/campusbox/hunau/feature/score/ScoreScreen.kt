@@ -39,14 +39,17 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
     val owner = LocalLifecycleOwner.current
     val examTab by rememberUpdatedState(showExams)
     val feedback = LocalFeedback.current
-    if (model.desktopWarning) LaunchedEffect(model) {
-        feedback.show("电脑端教务暂不可用，如需查询详细信息，请稍后重新进入应用查询", FeedbackKind.Failure)
-        model.dismissWarning()
-    }
+    val connection = androidx.compose.ui.platform.LocalContext.current.applicationContext
+        .getSystemService(android.net.ConnectivityManager::class.java)
+    val problem = if (showExams) model.examError else model.error.takeUnless { model.waiting && grades != null }
+    LaunchedEffect(problem) { problem?.let { feedback.show(it,FeedbackKind.Failure) } }
     DisposableEffect(owner, model) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) model.resume(examTab)
-            if (event == Lifecycle.Event.ON_STOP) model.pause()
+            if (event == Lifecycle.Event.ON_RESUME) {
+                model.monitor { connection.activeNetwork != null }
+                model.resume(examTab)
+            }
+            if (event == Lifecycle.Event.ON_PAUSE) model.pause()
         }
         owner.lifecycle.addObserver(observer)
         onDispose { owner.lifecycle.removeObserver(observer); model.pause() }
@@ -83,9 +86,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                 }
             }
             if (model.examBusy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            model.examError?.let { message ->
-                if (records.isNullOrEmpty()) item { CampusStatusText(message, MaterialTheme.colorScheme.error) }
-            }
+
             if (records?.isEmpty() == true && model.examError == null && !model.examBusy) {
                 item { RecordEmpty(R.drawable.ic_service_medal, "暂无考试") }
             }
@@ -148,9 +149,7 @@ internal fun ScoreScreen(model: ScoreModel, showBack: Boolean, clearance: Dp, ba
                 }
             }
         }
-        model.error?.let { message ->
-            if (model.transcript == null) item { CampusStatusText(message, MaterialTheme.colorScheme.error) }
-        }
+
         if (!model.busy && model.error == null && grades.isNullOrEmpty()) {
             item { RecordEmpty(R.drawable.ic_service_book, "暂无成绩") }
         }

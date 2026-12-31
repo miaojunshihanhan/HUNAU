@@ -128,12 +128,21 @@ internal fun leaveBody(fields: Map<String,String>, file: Pair<String,RequestBody
     }.build()
 
 internal class LeaveApi(private val session: CampusSession) {
-    private val client = appHttpClientBuilder(session).cookieJar(session).followRedirects(false)
+    private val client = appHttpClientBuilder().cookieJar(session).followRedirects(false)
         .retryOnConnectionFailure(false).build()
 
     private fun login() {
         val (url, _) = session.page("https://$SSO/cas/login?service=${encode(ROOT)}".toHttpUrl())
         if (url.host != HOST) throw SessionExpired()
+    }
+
+    private fun recover(student: Long, revision: Long) {
+        session.renewStudent(student) {
+            try { login() } catch (_: SessionExpired) {
+                session.renewIfUnchanged(revision)
+                login()
+            }
+        }
     }
 
     internal fun request(path: String, params: Map<String,String> = emptyMap(), body: RequestBody? = null, referer: String = PAGE, singleWrite: Boolean = false): String {
@@ -146,19 +155,21 @@ internal class LeaveApi(private val session: CampusSession) {
         }.build()
         val req = Request.Builder().url(url).header("Referer",referer).header("X-Requested-With","XMLHttpRequest")
             .header("Accept","*/*").apply { if (body != null) post(body) }.build()
+        val student = session.studentRevision
+        val revision = session.revision
         repeat(2) { attempt ->
             transport.newCall(req).execute().use { response ->
                 val data = response.body?.string().orEmpty().trim()
                 // 网关超时也可能返回 HTML，保留 HTTP 状态供只读请求判断是否重试。
                 if (response.code == 408 || response.code >= 500) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
-                if (response.isRedirect || response.code == 401 || data.startsWith("<") || data.startsWith("cas/login")) {
-                    if (attempt > 0 || body != null) throw SessionExpired()
+                if (response.isRedirect || response.code in setOf(401,403) || data.contains("请重新登录") || data.contains("未登录") || data.startsWith("<") || data.startsWith("cas/login")) {
+                    if (attempt > 0 || body != null || singleWrite) throw SessionExpired()
                 } else {
                     if (!response.isSuccessful) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
                     return data
                 }
             }
-            login()
+            recover(student,revision)
         }
         throw SessionExpired()
     }
@@ -166,6 +177,8 @@ internal class LeaveApi(private val session: CampusSession) {
     fun download(row: LeaveRecord, save: (ResponseBody) -> Unit) {
         val url = requireNotNull(row.reportUrl)
         val request = Request.Builder().url(url).header("Referer", PAGE).build()
+        val student = session.studentRevision
+        val revision = session.revision
         repeat(2) { attempt ->
             client.newCall(request).execute().use { response ->
                 val head = response.peekBody(2048).string()
@@ -177,7 +190,7 @@ internal class LeaveApi(private val session: CampusSession) {
                 }
                 if (attempt > 0) throw SessionExpired()
             }
-            login()
+            recover(student,revision)
         }
     }
 

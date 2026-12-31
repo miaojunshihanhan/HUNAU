@@ -95,6 +95,7 @@ internal data class CourseFilter(val query: String = "", val nature: String = ""
 
 private fun Exception.reason() = when (this) {
     is SessionExpired -> "教务认证已失效，请重新登录"
+    is CampusException -> reason
     is ServiceHttpError -> "教务服务暂不可用（HTTP $status）"
     is IOException -> "无法连接教务系统，请检查网络后重试"
     else -> "暂时无法解析教务数据，请稍后重试"
@@ -120,9 +121,28 @@ internal class ScoreModel(
         private set
     var lastExam by mutableLongStateOf(0L)
         private set
-    var desktopWarning by mutableStateOf(false)
+    private var retryJob: Job? = null
+    private var failures = 0
+    private var online: (() -> Boolean)? = null
+    var waiting by mutableStateOf(false)
         private set
-    fun dismissWarning() { desktopWarning = false }
+
+    fun monitor(connection: () -> Boolean) {
+        online = connection
+        if (waiting) scheduleRetry()
+    }
+
+    private fun scheduleRetry() {
+        waiting = true
+        val connected = online ?: return
+        retryJob?.cancel()
+        retryJob = viewModelScope.launch {
+            delay(listOf(1L,2L,5L,10L,20L,30L)[failures.coerceAtMost(5)]*1000)
+            while (!connected() || busy) delay(1000)
+            failures++
+            refresh(true, automatic=true)
+        }
+    }
 
     fun source(exam: Boolean): String? {
         val time = if (exam) lastExam else lastDesktop
@@ -133,11 +153,14 @@ internal class ScoreModel(
 
     fun resume(exam: Boolean) {
         fun stale(time: Long) = time == 0L || now() - time !in 0L until 600_000L
-        if (!busy && (error != null || stale(if (desktop == null) lastCourse else lastDesktop))) refresh()
+        if ((!waiting || online == null) && !busy && (error != null || stale(if (desktop == null) lastCourse else lastDesktop))) refresh()
         if (exam && !examBusy && (examError != null || stale(lastExam))) refreshExams()
     }
 
     fun pause() {
+        online = null
+        retryJob?.cancel()
+        if (busy && transcript == null) waiting = false
         job?.cancel()
         examJob?.cancel()
         busy = false
@@ -156,7 +179,7 @@ internal class ScoreModel(
             } catch (e: Exception) {
                 ensureActive()
                 examError = e.reason()
-                desktopWarning = true
+
             } finally {
                 if (isActive) examBusy = false
             }
@@ -190,9 +213,15 @@ internal class ScoreModel(
         if (grades == null) refresh(false)
     }
 
-    fun refresh() = refresh(true)
+    fun refresh() {
+        if (busy) return
+        retryJob?.cancel()
+        failures = 0
+        waiting = false
+        refresh(true)
+    }
 
-    private fun refresh(tryDesktop: Boolean) {
+    private fun refresh(tryDesktop: Boolean, automatic: Boolean = false) {
         job?.cancel()
         busy = true
         error = null
@@ -203,11 +232,18 @@ internal class ScoreModel(
                         withContext(io) { desktop() }
                     } catch (e: Exception) {
                         ensureActive()
-                        desktopWarning = true
+                        if (e is LoginProblem || (e is ServiceHttpError && e.status in 401..403)) {
+                            waiting = false
+                            throw e
+                        }
+                        scheduleRetry()
+                        if (automatic && grades != null) return@launch
                         if (transcript != null) throw e
                         null
                     }
                     if (result != null) {
+                        waiting = false
+                        failures = 0
                         val previous = selected?.id
                         val groups = result.rows.groupBy { it.fields["开课学期"]?.takeIf(String::isNotBlank) ?: "学期未知" }
                         cache.clear()
@@ -238,6 +274,10 @@ internal class ScoreModel(
                 ensureActive()
                 // 保留最近一次电脑端成功结果，认证或网络短暂失败时仍展示历史成绩。
                 // 与 iOS 一致保留刷新失败状态，已有成绩时界面仅显示悬浮提示。
+                if (e is LoginProblem || e is SessionExpired && grades == null) {
+                    retryJob?.cancel()
+                    waiting = false
+                }
                 error = e.reason()
             } finally {
                 if (isActive) busy = false

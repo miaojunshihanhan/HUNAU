@@ -4,6 +4,24 @@ import Testing
 
 @MainActor
 struct HUNAUTests {
+    @Test func localAdjustmentsPreserveOriginalAndDetectConflicts() throws {
+        let start = try #require(CampusClock.date("2026-09-07"))
+        let lesson = Lesson(name: "示例课程", last: 2)
+        let plan = CoursePlan(name: "秋", start: start, weeks: 2, lessons: [lesson])
+        let rows = plan.instances(lesson)
+        let move = CourseChange(rows: [rows[0]], target: CampusClock.days(7, from: start), node: 1, room: "新教室")
+        let stop = CourseChange(rows: [rows[1]], target: nil, node: nil, room: "")
+        #expect(plan.adjusted([move]).conflicts.contains(move.id))
+        var holiday = stop
+        let date = CampusClock.days(7,from: start)
+        holiday.range = date...date
+        #expect(plan.adjusted([holiday,move]).plan.occurrences(2).isEmpty)
+        let result = plan.adjusted([stop,move])
+        #expect(result.plan.occurrences(1).isEmpty)
+        #expect(result.plan.occurrences(2).first?.lesson.room == "新教室")
+        #expect(plan.adjusted([]).plan.lessons == [lesson])
+    }
+
     @Test func doorCardRetriesStaleHomeAndDecodesUnpaddedPNG() async throws {
         let stale = try #require(URL(string: "https://fin-serv.hunau.edu.cn/home/openHomePage?openid=old"))
         let cookie = CampusCookie(name: "_uid", value: "123", domain: "chaoxing.com")

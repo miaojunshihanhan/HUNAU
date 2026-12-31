@@ -11,6 +11,7 @@ struct HomeworkView: View {
 
     private struct TaskSelection: Identifiable { let id: String }
 
+    @State private var listFeedback: CampusFeedback?
     var body: some View {
         VStack(spacing: 12) {
             ServiceTopBar(title: "课程作业") {
@@ -21,13 +22,16 @@ struct HomeworkView: View {
                 }
             }
             CampusRecordTabs(folders: tabs.map(\.rawValue), selected: $tab)
-            if let error = study.error { Text(error).foregroundStyle(HUNAUColors.failure).font(.footnote) }
             if study.busy { ProgressView() }
             TimelineView(.periodic(from: .now, by: study.preferences.live ? 15 : 60)) { context in
                 list(context.date)
             }
         }
         .padding(.horizontal, 16)
+        .onChange(of: study.error) { value in
+            if let value { listFeedback = CampusFeedback(value,.failure) }
+        }
+        .campusFeedback($listFeedback)
         .sheet(isPresented: $settings) { ReminderSettings(course: false, draft: study.preferences) }
         .sheet(item: $selected) { item in
             HomeworkDetail(id: item.id)

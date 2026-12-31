@@ -1,0 +1,94 @@
+package com.campusbox.hunau.feature.timetable
+
+import java.time.LocalDate
+import org.json.JSONArray
+import org.json.JSONObject
+
+// 每条规则保存原始课次快照。周次范围变化时，只要这一次仍然存在就可以继续匹配。
+internal data class Change(val rows: List<Lesson>, val target: LocalDate?, val node: Int?, val room: String,
+    val from: LocalDate? = null, val until: LocalDate? = null) {
+    fun encode() = JSONObject().put("target", target?.toString()).put("node", node).put("room", room)
+        .put("from",from?.toString()).put("until",until?.toString())
+        .put("rows", JSONArray(rows.map { JSONArray(listOf(it.name,it.room,it.teacher,it.day,it.node,it.length,it.first)) }))
+
+    companion object {
+        fun decode(raw: String): List<Change> {
+            val array = JSONArray(raw)
+            return List(array.length()) { i ->
+                val obj = array.getJSONObject(i)
+                val rows = obj.getJSONArray("rows")
+                Change(List(rows.length()) { j ->
+                    val a = rows.getJSONArray(j)
+                    val week = a.getInt(6)
+                    Lesson(a.getString(0),a.getString(1),a.getString(2),a.getInt(3),a.getInt(4),a.getInt(5),week,week,0)
+                }, obj.optString("target").takeIf { it.isNotBlank() }?.let(LocalDate::parse),
+                    obj.optInt("node").takeIf { it > 0 },obj.getString("room"),
+                    obj.optString("from").takeIf(String::isNotBlank)?.let(LocalDate::parse),
+                    obj.optString("until").takeIf(String::isNotBlank)?.let(LocalDate::parse))
+            }
+        }
+    }
+}
+
+internal fun Term.dateOf(row: Lesson) = start.plusWeeks(row.first-1L).plusDays(row.day-1L)
+internal fun Term.instances() = (1..weeks).flatMap { w -> weekLessons(w).map { it.copy(first=w,last=w,type=0) } }.distinct()
+
+internal fun Term.destination(row: Lesson, change: Change): Lesson {
+    val date = requireNotNull(change.target)
+    val w = week(date)
+    return row.copy(day=(date.toEpochDay()-start.toEpochDay()).toInt()%7+1,first=w,last=w,
+        node=change.node ?: row.node,room=change.room.ifBlank { row.room })
+}
+
+internal fun Lesson.overlaps(other: Lesson) = day == other.day && first == other.first &&
+    node < other.node + other.length && other.node < node + length
+
+internal data class Adjusted(val term: Term, val pending: Set<Change>, val conflicts: Set<Change>)
+
+internal fun Term.adjust(rules: List<Change>): Adjusted {
+    if (rules.isEmpty()) return Adjusted(this, emptySet(), emptySet())
+    val source = instances().toSet()
+    val pending = mutableSetOf<Change>()
+    val claimed = mutableSetOf<Lesson>()
+    val moved = mutableMapOf<Lesson, Pair<Lesson, Change>>()
+    // 日期范围按调课后的实际日期计算，避免调入假期的课程继续发出提醒。
+    for (rule in rules.sortedBy { it.target == null }) {
+        if (rule.from != null && rule.until != null) {
+            val range = rule.from..rule.until
+            val removed = (source - claimed).filter { dateOf(it) in range }
+            val incoming = moved.filterValues { dateOf(it.first) in range }.keys
+            if (removed.isEmpty() && incoming.isEmpty()) pending += rule
+            claimed += removed
+            moved.keys.removeAll(incoming)
+            continue
+        }
+        if (rule.rows.isEmpty() || rule.rows.any { it !in source || it in claimed } ||
+            (rule.target != null && week(rule.target) !in 1..weeks)) {
+            pending += rule
+            continue
+        }
+        claimed += rule.rows
+        if (rule.target != null) for (row in rule.rows) moved[row] = destination(row,rule) to rule
+    }
+    val retained = source - claimed
+    val conflicts = moved.mapNotNull { (from, pair) ->
+        val (to, rule) = pair
+        rule.takeIf { retained.any(to::overlaps) || moved.any { it.key != from && to.overlaps(it.value.first) } }
+    }.toSet()
+    // 未受影响的课程保留原始周次和单双周信息。
+    val result = lessons.flatMap { row ->
+        val singles = (maxOf(1,row.first)..minOf(weeks,row.last)).filter {
+            row.type == 0 || row.type == (if (it%2 == 1) 1 else 2)
+        }.map { row.copy(first=it,last=it,type=0) }
+        if (singles.none { it in claimed }) listOf(row) else singles.filterNot { it in claimed }
+    } + moved.values.map { it.first }
+    return Adjusted(copy(lessons=result.distinct()),pending,conflicts)
+}
+
+// 只允许选择原始课表中仍有效的课次，避免重复移动或改动已停课的课程。
+internal fun Term.adjustable(rules: List<Change>): List<Lesson> {
+    val current = adjust(rules)
+    val used = rules.filterNot { it in current.pending }.flatMap { it.rows }.toSet()
+    val active = current.term.instances().toSet()
+    return instances().filter { it in active && it !in used }
+}

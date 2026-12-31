@@ -439,6 +439,9 @@ private struct LibraryPageView:View {
             }
         }
         .overlay { modal }
+        .onChange(of: m.errorText) { text in
+            if !text.isEmpty && m.feedback?.message != text { m.feedback = CampusFeedback(text,.failure) }
+        }
         .campusFeedback($m.feedback,alignment:.top)
     }
     @ViewBuilder private var rooms:some View {
@@ -605,9 +608,7 @@ private struct LibraryPageView:View {
     }
     @ViewBuilder private var progress:some View {
         if m.busy { ProgressView() }
-        if !m.errorText.isEmpty {
-            HStack { Text(m.errorText).foregroundStyle(.red); Button("刷新",action:m.refresh) }
-        }
+
     }
     private func bookingDetails(_ info:BookingSummary) -> some View {
         let t = info.slot

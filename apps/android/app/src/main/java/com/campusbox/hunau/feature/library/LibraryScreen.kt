@@ -331,7 +331,9 @@ internal fun LibraryScreen(m:LibraryModel,secondary:Boolean,bottom:Dp,back:()->U
                 if(!full){
                     if(history==null && stage!=2)CampusRecordTabs(listOf("快速预约","座位预约","馆藏查询"),tab,!writing,::changeTab)
                     if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
-                    if(problem!="")Text(problem,color=MaterialTheme.colorScheme.error)
+                    LaunchedEffect(problem) {
+                        if (problem.isNotBlank()) feedback.show(problem,FeedbackKind.Failure)
+                    }
                     Box(Modifier.weight(1f).fillMaxWidth()){
                         val confirm=stage==2 && history==null
                         val match=stage==0 && tab==0 && history==null

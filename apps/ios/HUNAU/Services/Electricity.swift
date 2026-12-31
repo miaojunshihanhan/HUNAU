@@ -233,6 +233,7 @@ struct ElectricityView: View {
                 ServiceFeedback(action: action)
             }.padding(16).disabled(action.busy)
         }
+        .serviceFailure(action.failure)
         .navigationBarBackButtonHidden(paying)
         .onAppear {
             guard !restored else { return }

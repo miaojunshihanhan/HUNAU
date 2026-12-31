@@ -65,6 +65,21 @@ public actor CampusSession {
         generation &+= 1
     }
 
+    private var studentTask: Task<Void, Error>?
+    private var studentVersion: UInt64 = 0
+    var studentRevision: UInt64 { studentVersion }
+
+    func recoverStudent(_ expected: UInt64, login: @escaping @Sendable () async throws -> Void) async throws {
+        guard expected == studentVersion else { return }
+        if let studentTask { return try await studentTask.value }
+        cookies.removeAll { $0.domain == "xgxt.hunau.edu.cn" }
+        let task = Task { try await login() }
+        studentTask = task
+        defer { studentTask = nil }
+        try await task.value
+        studentVersion &+= 1
+    }
+
     public func clearRepairCookies() {
         cookies.removeAll { $0.domain == "bxpt.hunau.edu.cn" || $0.domain.hasSuffix(".bxpt.hunau.edu.cn") }
     }

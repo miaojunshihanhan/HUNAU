@@ -39,6 +39,8 @@ internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean,
             Text("学习通知", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
             CampusRefreshAction("刷新学习通知", { if (model.error != null) model.retry() else model.load() }, !model.busy)
         }
+        val feedback = LocalFeedback.current
+        LaunchedEffect(model.error) { model.error?.let { feedback.show(it,FeedbackKind.Failure) } }
         CampusRecordTabs(listOf("全部通知", "未读", "已读"), model.filter, true) {
             model.filter = it
             scope.launch { state.scrollToItem(0) }
@@ -52,7 +54,7 @@ internal fun NoticeScreen(model: NoticeModel, clearance: Dp, showBack: Boolean,
                         when {
                             model.busy -> if (!model.refreshing) LinearProgressIndicator(Modifier.fillMaxWidth())
                             model.error != null -> {
-                                Text(model.error.orEmpty(), color = MaterialTheme.colorScheme.error)
+                                TextButton(model::retry) { Text("重试") }
                             }
                             else -> {
                                 if (visible.isEmpty()) RecordEmpty(R.drawable.ic_service_bell, "暂无通知")

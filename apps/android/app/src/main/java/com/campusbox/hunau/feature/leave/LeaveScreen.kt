@@ -52,8 +52,11 @@ internal fun LeaveScreen(m: LeaveModel, showBack: Boolean, clearance: Dp, back: 
             }
         }
         if (m.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (m.error.isNotBlank()) Row(Modifier.heightIn(max = 112.dp),verticalAlignment = Alignment.CenterVertically) {
-            Text(m.error,Modifier.weight(1f).verticalScroll(rememberScrollState()),color = MaterialTheme.colorScheme.error)
+        val errors = com.campusbox.hunau.ui.LocalFeedback.current
+        LaunchedEffect(m.error) {
+            if (m.error.isNotBlank()) errors.show(m.error,com.campusbox.hunau.ui.FeedbackKind.Failure)
+        }
+        if (m.error.isNotBlank()) {
             if (m.child) m.retry?.let { CampusRefreshAction("刷新请假信息", it, !m.busy) }
         }
         if (!m.child) {

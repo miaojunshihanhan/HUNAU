@@ -1,6 +1,8 @@
 package com.campusbox.hunau.feature.timetable
 
 import com.campusbox.hunau.ui.*
+import com.campusbox.hunau.R
+import androidx.compose.ui.res.painterResource
 import com.campusbox.hunau.ui.campusGlass
 import com.campusbox.hunau.ui.CampusBackButton
 
@@ -47,6 +49,15 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
     val imported = state.imported
     val message = state.message
     var menu by rememberSaveable { mutableStateOf<TimetableMenu?>(null) }
+    val feedback = LocalFeedback.current
+    var adjusting by remember { mutableStateOf<Adjustment?>(null) }
+    LaunchedEffect(message) {
+        if (message.isNotBlank()) {
+            menu = null
+            feedback.show(message,FeedbackKind.Failure)
+            model.clearMessage()
+        }
+    }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) model.importSchedule(uri)
     }
@@ -65,6 +76,11 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
     val scope = rememberCoroutineScope()
     val shown = pager.currentPage + 1
     val inTerm = data != null && current != null && current in 1..data.weeks
+    adjusting?.let { mode ->
+        state.original?.let { term ->
+            ChangeEditor(term,state.changes,shown,mode,{ adjusting=null }) { model.adjust(state,it) }
+        }
+    }
     var reminder by rememberSaveable { mutableStateOf(false) }
     var widgets by rememberSaveable { mutableStateOf(false) }
     ReminderSettings(reminder) { reminder = false }
@@ -75,7 +91,7 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
             current?.let { scope.launch { pager.animateScrollToPage(it - 1) } }
         }) {
             Text("${today.year}/${today.monthValue}/${today.dayOfMonth}", style = MaterialTheme.typography.headlineSmall.copy(fontSize=22.sp), color = ink)
-            if (current != null && data != null) {
+            if (current != null) {
                 val context = when {
                     current < 1 -> "　学期未开始"
                     current > data.weeks -> "　学期已结束"
@@ -147,6 +163,16 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
                         ) {
                             if (menu == TimetableMenu.More) {
                                 Text("更多选项", style = MaterialTheme.typography.titleLarge, color = green)
+                                Adjustment.entries.forEach { mode ->
+                                    if (mode != Adjustment.History || state.changes.isNotEmpty()) {
+                                        DropdownMenuItem(text = { Text(mode.title) }, leadingIcon = {
+                                            Icon(painterResource(mode.icon),null,tint=green)
+                                        }, onClick = { afterClose = {
+                                            if (state.original == null) feedback.show("请先导入课表",FeedbackKind.Failure)
+                                            else adjusting = mode
+                                        }; closing = true })
+                                    }
+                                }
                                 DropdownMenuItem(text = { Text("课程通知") }, leadingIcon = {
                                     Icon(androidx.compose.ui.res.painterResource(com.campusbox.hunau.R.drawable.ic_course), null, tint = Color.Black)
                                 }, onClick = { afterClose = { reminder = true }; closing = true })
@@ -165,7 +191,6 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
                                 TextButton(onClick = model::importAcademic, enabled = model.completed == null, modifier = Modifier.fillMaxWidth()) {
                                     Text(model.completed?.let { "正在导入  $it / 20 周" } ?: "从教务导入", Modifier.fillMaxWidth())
                                 }
-                                if (message.isNotEmpty()) Text(message, color = MaterialTheme.colorScheme.error)
                                 HorizontalDivider()
                                 TextButton(onClick = {
                                     menu = null
@@ -180,7 +205,6 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
             }
         }
     }
-    if (menu != TimetableMenu.Import && message.isNotEmpty()) Text(message, Modifier.padding(horizontal = 16.dp))
     if (data == null || current == null) return
     val times = remember { periods(ctx) }
     fun time(node: Int, key: String) = times[node]?.let {
@@ -203,13 +227,180 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
         }
     }
     detail?.let { c ->
+        val date = data.start.plusWeeks(shown-1L).plusDays(c.day-1L)
+        val finish = c.node+c.length-1
+        val clock = if (c.node in times && finish in times) "  ${time(c.node,"startTime")}–${time(finish,"endTime")}" else ""
         CampusGlassAlertDialog(onDismissRequest = { detail = null }, title = { Text(c.name) },
-            text = { Text(listOf(c.room, c.teacher, "第 ${c.node}–${c.node+c.length-1} 节",
-                "${time(c.node, "startTime")}–${time(c.node+c.length-1, "endTime")}",
-                "第 ${c.first}–${c.last} 周" + when(c.type) {1 -> "（单周）"; 2 -> "（双周）"; else -> ""})
-                .filter { it.isNotBlank() }.joinToString("\n")) },
+            text = {
+                Column(verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                    listOf(
+                        Triple(R.drawable.ic_timer,"上课时间","${date.caption()}  第${c.node}–${finish}节$clock"),
+                        Triple(R.drawable.ic_course_location,"上课地点",c.room.ifBlank { "待定" }),
+                        Triple(R.drawable.ic_course_teacher,"上课老师",c.teacher.ifBlank { "待定" })
+                    ).forEach { (icon,label,value) ->
+                        Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                            Icon(painterResource(icon),label,Modifier.size(22.dp),tint=green)
+                            Text(value)
+                        }
+                    }
+                }
+            },
             confirmButton = { TextButton(onClick = { detail = null }) { Text("关闭") } })
     }
 }
 
 private enum class TimetableMenu { Import, More }
+
+private fun LocalDate.caption() = "${monthValue}月${dayOfMonth}日 周${"一二三四五六日"[dayOfWeek.value-1]}"
+
+private enum class Adjustment(val title: String, val icon: Int) {
+    Move("调课",R.drawable.ic_course_swap),
+    Stop("停课",R.drawable.ic_library_pause),
+    History("调整记录",R.drawable.ic_library_history)
+}
+
+@Composable
+private fun <T> ScheduleChoice(label: String, value: T, options: List<T>, format: (T)->String,
+                               modifier: Modifier = Modifier, select: (T)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box(modifier) {
+        OutlinedButton({ expanded=true },Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp),
+            contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(label,style=MaterialTheme.typography.labelMedium)
+                Text(format(value),style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurface)
+            }
+            Text("▾")
+        }
+        DropdownMenu(expanded,{ expanded=false },Modifier.heightIn(max=320.dp)) {
+            options.forEach { item ->
+                DropdownMenuItem({ Text(format(item)) },{ expanded=false; select(item) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChangeEditor(term: Term, rules: List<Change>, week: Int, mode: Adjustment, close: () -> Unit, save: (List<Change>) -> Unit) {
+    val ctx = LocalContext.current
+    val times = remember { periods(ctx) }
+    val applied = remember(term,rules) { term.adjust(rules) }
+    val available = remember(term,rules) { term.adjustable(rules) }
+    val stop = mode == Adjustment.Stop
+    val green = MaterialTheme.colorScheme.primary
+    var batch by remember { mutableIntStateOf(0) }
+    val single = batch == 0
+    val range = !single && stop
+    val allWeeks = (1..term.weeks).toList()
+    val days = (1..7).toList()
+    fun weekday(day: Int) = "周${"一二三四五六日"[day-1]}"
+    fun weekText(w: Int) = "第${w}周"
+    fun slot(n: Int,length: Int) = if (length==1) "第${n}节" else "第$n–${n+length-1}节"
+    fun at(w: Int,d: Int) = term.start.plusWeeks(w-1L).plusDays(d-1L)
+    fun summary(c: Lesson) = "${c.name} · 第${c.first}周 ${weekday(c.day)} ${slot(c.node,c.length)}"
+    val groups = remember(available) { available.groupBy { it.copy(first=1,last=1) } }
+    val courses = groups.keys.toList()
+    var selected by remember(groups) { mutableStateOf(courses.firstOrNull { groups[it]?.any { row -> row.first==week } == true } ?: courses.firstOrNull()) }
+    val course = selected
+    val original = if (single) groups[course].orEmpty() else available
+    val weeks = if (range) allWeeks else original.map { it.first }.distinct()
+    var fromWeek by remember(course,batch,weeks) { mutableIntStateOf(week.takeIf { it in weeks } ?: weeks.firstOrNull() ?: 1) }
+    val daysHere = if (range) days else original.filter { it.first==fromWeek }.map { it.day }.distinct()
+    var fromDay by remember(daysHere) { mutableIntStateOf(daysHere.firstOrNull() ?: 1) }
+    val date = at(fromWeek,fromDay)
+    var newWeek by remember(date,batch) { mutableIntStateOf(fromWeek) }
+    var newDay by remember(date,batch) { mutableIntStateOf(fromDay) }
+    val target = at(newWeek,newDay)
+    var node by remember(course,batch) { mutableStateOf<Int?>(null) }
+    val rows = if (range) applied.term.instances().filter { term.dateOf(it) in date..target }
+        else original.filter { it.first==fromWeek && it.day==fromDay }
+    val draft = Change(rows,target.takeUnless { stop },node,"",date.takeIf { range },target.takeIf { range })
+    val valid = rows.isNotEmpty() && (stop || date!=target || (single && node!=null && node!=course?.node))
+    var confirm by remember { mutableStateOf(false) }
+    fun commit() { save(rules+draft); close() }
+
+    CampusGlassDialog(close) {
+        Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                Icon(painterResource(mode.icon),null,tint=green)
+                Text(mode.title,style=MaterialTheme.typography.titleLarge)
+            }
+            Column(Modifier.weight(1f,false).verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+                if (mode == Adjustment.History) {
+                    if (rules.isEmpty()) Text("暂无调整")
+                    rules.asReversed().forEach { rule ->
+                        val status = when(rule) {
+                            in applied.pending -> "待处理"
+                            in applied.conflicts -> "时间冲突"
+                            else -> "已生效"
+                        }
+                        Text((if (rule.target==null) "停课" else "调课")+" · "+status,color=green)
+                        if (rule.from!=null) Text("${rule.from} 至 ${rule.until}")
+                        rule.rows.forEach {
+                            Text(summary(it))
+                            if (rule.target!=null) Text("→ "+summary(term.destination(it,rule)),color=green)
+                        }
+                        TextButton({ save(rules-rule) }) { Text("撤销调整") }
+                        HorizontalDivider()
+                    }
+                } else {
+                    CampusRecordTabs(if (stop) listOf("停一节课","日期范围") else listOf("调一节课","调一天课"),batch,true) { batch=it }
+                    if (weeks.isEmpty()) Text("暂无课程") else {
+                        if (single && course!=null) {
+                            ScheduleChoice("课程",course,courses,{ row ->
+                                if (courses.count { it.name==row.name }==1) row.name
+                                else "${row.name} · ${weekday(row.day)} ${slot(row.node,row.length)} ${row.teacher} ${row.room}"
+                            }) { selected=it }
+                        }
+                        Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
+                            ScheduleChoice(if(range) "开始周次" else "原周次",fromWeek,weeks,::weekText,Modifier.weight(1f)) { fromWeek=it }
+                            if (single && course!=null) Text("${weekday(course.day)}\n${slot(course.node,course.length)}",Modifier.weight(1f))
+                            else ScheduleChoice(if(range) "开始星期" else "原星期",fromDay,daysHere,::weekday,Modifier.weight(1f)) { fromDay=it }
+                        }
+                        if (!stop || range) {
+                            HorizontalDivider()
+                            Text(if(range) "截至" else "调到",style=MaterialTheme.typography.titleMedium)
+                            Row(horizontalArrangement=Arrangement.spacedBy(10.dp)) {
+                                ScheduleChoice(if(range) "结束周次" else "新周次",newWeek,allWeeks,::weekText,Modifier.weight(1f)) { newWeek=it }
+                                ScheduleChoice(if(range) "结束星期" else "新星期",newDay,days,::weekday,Modifier.weight(1f)) { newDay=it }
+                            }
+                        }
+                        if (!stop && single && course!=null) {
+                            val starts = times.keys.sorted().filter { start ->
+                                start!=course.node && (start until start+course.length).all { it in times }
+                            }
+                            ScheduleChoice("新节次",node ?: 0,listOf(0)+starts,{
+                                if(it==0) "保持原节次" else slot(it,course.length)
+                            }) { node=it.takeIf { it>0 } }
+                        }
+                        Column(Modifier.fillMaxWidth().background(green.copy(alpha=.07f),RoundedCornerShape(12.dp)).padding(12.dp),
+                            verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                            if (range && target < date) Text("结束时间早于开始时间")
+                            else if (rows.isEmpty()) Text("暂无课程")
+                            else {
+                                if (!stop) Text("${date.caption()} → ${target.caption()}",color=green)
+                                rows.forEach { row ->
+                                    Text(summary(row),style=MaterialTheme.typography.bodyMedium)
+                                    if (!stop && single) {
+                                        val to = term.destination(row,draft)
+                                        Text("→ 第${to.first}周 ${weekday(to.day)} ${slot(to.node,to.length)}",color=green)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                TextButton(close) { Text(if(mode==Adjustment.History) "完成" else "取消") }
+                if (mode!=Adjustment.History) Button({
+                    if (draft in term.adjust(rules+draft).conflicts) confirm=true else commit()
+                },enabled=valid) { Text("保存调整") }
+            }
+        }
+    }
+    if (confirm) CampusGlassAlertDialog({ confirm=false },{ Text("上课时间冲突") },
+        { TextButton(::commit) { Text("保存调整") } },
+        { TextButton({ confirm=false }) { Text("取消") } },
+        { Text("目标节次已有课程，保存后会同时保留。") })
+}

@@ -165,6 +165,8 @@ public actor CampusSessionCoordinator {
             credentials = nil
             try credentialsPersistence.remove()
         }
+        reauthenticationTask?.cancel()
+        reauthenticationTask = nil
         generation &+= 1
         current = session
         return session
@@ -186,6 +188,8 @@ public actor CampusSessionCoordinator {
             try persistence.remove()
             try credentialsPersistence.remove()
         }
+        reauthenticationTask?.cancel()
+        reauthenticationTask = nil
         generation &+= 1
         current = session
     }
@@ -210,18 +214,20 @@ public actor CampusSessionCoordinator {
             try await reauthenticationTask.value
             return
         }
-        guard let active = current, let credentials else { throw CampusError.sessionExpired }
+        guard let active = current, let credentials, credentials.username == active.account else { throw CampusError.sessionExpired }
         let task = Task { [authenticator] in
             let renewed = try await authenticator.login(account: credentials.username, password: credentials.password)
             try await self.completeReauthentication(active: active, renewed: renewed)
         }
         reauthenticationTask = task
-        defer { reauthenticationTask = nil }
+        let version = generation
+        defer { if version == generation { reauthenticationTask = nil } }
         try await task.value
     }
 
     private func completeReauthentication(active: CampusSession, renewed: CampusSession) async throws {
-        guard current === active else { throw CampusError.sessionExpired }
+        try Task.checkCancellation()
+        guard current === active, renewed.account == active.account else { throw CampusError.sessionExpired }
         await active.replaceAuthentication(from: renewed)
         try await saveSession()
     }

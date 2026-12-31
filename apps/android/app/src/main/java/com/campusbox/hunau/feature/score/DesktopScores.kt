@@ -18,7 +18,7 @@ private const val agent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit
 
 internal class DesktopScores(
     private val session: CampusSession,
-    builder: OkHttpClient.Builder = appHttpClientBuilder(session)
+    builder: OkHttpClient.Builder = appHttpClientBuilder()
 ) {
     private val client = builder.cookieJar(session).followRedirects(false)
         .callTimeout(30, TimeUnit.SECONDS).build()
@@ -63,6 +63,14 @@ internal class DesktopScores(
     }
 
     @Synchronized private fun <T> authorizedQuery(query: () -> T): T {
+        val expected = session.revision
+        return try { queryWithTicket(query) } catch (_: SessionExpired) {
+            session.renewIfUnchanged(expected)
+            queryWithTicket(query)
+        }
+    }
+
+    private fun <T> queryWithTicket(query: () -> T): T {
         if (session.loadForRequest(listUrl.toHttpUrl()).any { it.name == "wengine_vpn_ticketwebvpn_hunau_edu_cn" }) {
             try { return query() } catch (_: SessionExpired) { /* renew below */ }
         }

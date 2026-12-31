@@ -16,13 +16,14 @@ internal fun appHttpClientBuilder(session: CampusSession? = null) = OkHttpClient
     val request = chain.request().newBuilder()
         .header("User-Agent", GLOBAL_DEFAULT_USER_AGENT)
         .build()
+    val expected = session?.revision
     val response = chain.proceed(request)
-    if (session == null || request.header(REPLAYED_AUTH_REQUEST) != null || !looksLikeExpiredSso(response)) {
+    if (request.method != "GET" || session == null || request.header(REPLAYED_AUTH_REQUEST) != null || !looksLikeExpiredSso(response)) {
         return@addInterceptor response
     }
 
     response.close()
-    session.reauthenticate()
+    session.renewIfUnchanged(requireNotNull(expected))
     chain.proceed(request.newBuilder().header(REPLAYED_AUTH_REQUEST, "1").build())
 }
 

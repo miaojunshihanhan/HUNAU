@@ -26,10 +26,34 @@ internal class CampusSession(val account: String, initial: List<Cookie> = emptyL
     internal fun reauthenticate() {
         reauthenticateHandler?.invoke() ?: throw SessionExpired()
     }
+    @Volatile var revision = 0L
+        private set
+    private val renewalLock = Any()
+    fun renewIfUnchanged(expected: Long) = synchronized(renewalLock) {
+        if (revision == expected) reauthenticate()
+    }
+
+    fun checkRestoredSession() {
+        val service = encode("https://$PORTAL/login")
+        page("https://$SSO/cas/login?service=$service".toHttpUrl())
+    }
+
+    @Volatile var studentRevision = 0L
+        private set
+    private val studentLock = Any()
+    fun renewStudent(expected: Long, login: () -> Unit) = synchronized(studentLock) {
+        if (studentRevision == expected) {
+            synchronized(this) { jar.removeAll { it.domain == "xgxt.hunau.edu.cn" } }
+            login()
+            studentRevision++
+        }
+    }
+
     @Synchronized internal fun replaceFrom(other: CampusSession) {
         jar.clear()
         jar.addAll(other.snapshot())
         home = other.home
+        revision++
     }
     @Synchronized fun clearRepairCookies() { jar.removeAll { it.domain == "bxpt.hunau.edu.cn" } }
     @Synchronized fun clearDesktopCookies() {
@@ -55,20 +79,21 @@ internal class CampusSession(val account: String, initial: List<Cookie> = emptyL
     val cardEntry = java.util.concurrent.atomic.AtomicReference<java.util.concurrent.FutureTask<Pair<HttpUrl, String>>?>()
     @Volatile var home: HttpUrl? = null
     fun page(start: HttpUrl, fields: List<Pair<String,String>>? = null, referer: HttpUrl? = null, ajax: Boolean = false): Pair<HttpUrl,String> {
+        val expected = revision
         var renewed = false
         while (true) {
             try {
                 val result = pageOnce(start, fields, referer, ajax)
                 if (!renewed && reauthenticateHandler != null && fields == null && looksLikeSsoLoginPage(result)) {
                     renewed = true
-                    reauthenticate()
+                    renewIfUnchanged(expected)
                     continue
                 }
                 return result
             } catch (e: SessionExpired) {
                 if (renewed || reauthenticateHandler == null || fields != null) throw e
                 renewed = true
-                reauthenticate()
+                renewIfUnchanged(expected)
             }
         }
     }

@@ -22,6 +22,8 @@ private struct HomeworkCache: Codable {
 @MainActor final class StudyCenter: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
     static let refreshID = "com.campusbox.HUNAU.study"
     @Published var link: URL?
+    private(set) var original: CoursePlan?
+    @Published private(set) var changes = [CourseChange]()
     @Published private(set) var plan: CoursePlan?
     @Published private(set) var imported = ""
     @Published private(set) var preferences = StudyPreferences()
@@ -63,7 +65,7 @@ private struct HomeworkCache: Codable {
         client = next
         self.store = store
         let saved = next.flatMap { store.schedule(account: $0.session.account) }
-        plan = CoursePlan.cached(saved)
+        restorePlan(CoursePlan.cached(saved))
         imported = saved?.importedAt ?? ""
         preferences = value("preferences") ?? StudyPreferences()
         let cache: HomeworkCache = value("homework") ?? HomeworkCache()
@@ -100,7 +102,22 @@ private struct HomeworkCache: Codable {
         let raw = try JSONEncoder().encode(newPlan)
         if !manual { imported = CampusClock.format(Date()) }
         store.saveSchedule(account: session.account, value: String(decoding: raw, as: UTF8.self), importedAt: imported)
-        plan = newPlan
+        restorePlan(newPlan)
+        publishWidget()
+        Task { await reconcile() }
+    }
+
+    private func restorePlan(_ source: CoursePlan?) {
+        original = source
+        changes = source.flatMap { value($0.changeKey) as [CourseChange]? } ?? []
+        plan = source?.adjusted(changes).plan
+    }
+
+    func adjust(_ rules: [CourseChange], for session: CampusSession) {
+        guard let original, client?.session === session else { return }
+        save(original.changeKey, rules)
+        changes = rules
+        plan = original.adjusted(rules).plan
         publishWidget()
         Task { await reconcile() }
     }

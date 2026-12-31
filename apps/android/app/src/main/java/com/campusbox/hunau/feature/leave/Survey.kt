@@ -164,7 +164,9 @@ internal fun SurveyScreen(account:CampusSession,secondary:Boolean,bottom:Dp,noti
                     if(p==null) CampusRefreshAction("刷新假期去向问卷", { refresh() }, enabled = !busy)
                 }
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if(message.isNotBlank()) Text(message)
+                LaunchedEffect(message) {
+                    if (message.isNotBlank()) (if (p==null) listFeedback else detailFeedback).show(message,FeedbackKind.Failure)
+                }
                 if(p==null){
                     CampusHeader("假期去向问卷")
                     CampusRecordTabs(states.take(3),filter,!busy){filter=it}

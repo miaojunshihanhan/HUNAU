@@ -144,7 +144,10 @@ internal fun HomeworkScreen(account: CampusSession, lifecycle: Lifecycle, second
             CampusRefreshAction(if (detail == null) "刷新作业列表" else "刷新作业详情", ::refresh, !busy)
             if (detail == null) CampusGlassButton("提醒设置", { settings = true }, compact = true)
         }
-        if (message.isNotBlank()) Text(message,color = MaterialTheme.colorScheme.error)
+        val failures = com.campusbox.hunau.ui.LocalFeedback.current
+        LaunchedEffect(message) {
+            if (message.isNotBlank()) failures.show(message,com.campusbox.hunau.ui.FeedbackKind.Failure)
+        }
         if (detail != null) {
             val row = rows.find { it.id == detail }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())

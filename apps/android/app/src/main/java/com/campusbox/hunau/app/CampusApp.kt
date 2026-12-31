@@ -55,6 +55,16 @@ internal fun CampusApp() {
         )
     )
     val feedback = remember { FeedbackState() }
+    LaunchedEffect(session) {
+        val restored = session.current ?: return@LaunchedEffect
+        withFrameNanos { }
+        try {
+            withContext(Dispatchers.IO) { restored.checkRestoredSession() }
+        } catch (e: Exception) {
+            if (session.current === restored && (e is LoginProblem || e is SessionExpired))
+                feedback.show("请重新登录",FeedbackKind.Failure)
+        }
+    }
     CompositionLocalProvider(LocalFeedback provides feedback) {
     Box(Modifier.fillMaxSize().background(background)) {
         val writeFailed by session.local.writeFailure.collectAsState()

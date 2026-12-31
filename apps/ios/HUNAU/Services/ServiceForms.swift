@@ -126,8 +126,25 @@ struct ServiceFeedback: View {
         VStack(alignment: .leading, spacing: 6) {
             if action.busy { ProgressView().frame(maxWidth: .infinity) }
             if !action.message.isEmpty { Text(action.message).foregroundStyle(HUNAUColors.primary) }
-            if !action.failure.isEmpty { Text(action.failure).foregroundStyle(.red) }
+
         }
+    }
+}
+
+extension View {
+    // 在页面或弹窗根节点监听，列表项滚出屏幕后仍能收到错误提示。
+    func serviceFailure(_ failure: String) -> some View {
+        modifier(ServiceFailureBanner(failure: failure))
+    }
+}
+
+private struct ServiceFailureBanner: ViewModifier {
+    let failure: String
+    @State private var feedback: CampusFeedback?
+    func body(content: Content) -> some View {
+        content.onChange(of: failure) { value in
+            if !value.isEmpty { feedback = CampusFeedback(value,.failure) }
+        }.campusFeedback($feedback)
     }
 }
 

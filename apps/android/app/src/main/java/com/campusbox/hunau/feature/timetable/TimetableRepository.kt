@@ -9,7 +9,8 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal data class TimetableState(val term: Term? = null, val imported: String = "", val message: String = "")
+internal data class TimetableState(val term: Term? = null, val imported: String = "", val message: String = "",
+    val original: Term? = term, val changes: List<Change> = emptyList())
 
 internal class TimetableRepository(context: Context, account: String? = null) {
     private val app = context.applicationContext
@@ -17,10 +18,29 @@ internal class TimetableRepository(context: Context, account: String? = null) {
     private val owner = account.orEmpty()
     private val resolver = context.contentResolver
 
+    private fun key(term: Term) = "changes/${term.start}/${term.name}"
+
+    private fun snapshot(term: Term?, imported: String): TimetableState {
+        if (term == null) return TimetableState(imported=imported)
+        val raw = app.prefs(owner).getString(key(term), null)
+        val changes = try { raw?.let(Change::decode).orEmpty() } catch (_: Exception) {
+            return TimetableState(term, imported, "调整记录读取失败", original=null)
+        }
+        return TimetableState(term.adjust(changes).term, imported, original=term, changes=changes)
+    }
+
+    fun adjust(state: TimetableState, rules: List<Change>): TimetableState {
+        val original = requireNotNull(state.original)
+        val json = org.json.JSONArray(rules.map { it.encode() })
+        check(app.prefs(owner).edit().putString(key(original),json.toString()).commit())
+        CourseReminderScheduler.refresh(app)
+        return state.copy(term=original.adjust(rules).term, changes=rules, message="")
+    }
+
     suspend fun read() = withContext(Dispatchers.IO) {
         val stored = local.schedule(owner)
         val term = stored?.first?.let { runCatching { parseTerm(it) }.getOrNull() }
-        TimetableState(term, stored?.second.orEmpty())
+        snapshot(term, stored?.second.orEmpty())
     }
 
     suspend fun importSchedule(uri: Uri) = withContext(Dispatchers.IO) {
@@ -49,7 +69,7 @@ internal class TimetableRepository(context: Context, account: String? = null) {
         val imported = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
         local.saveSchedule(owner, raw, imported)
         CourseReminderScheduler.refresh(app)
-        return TimetableState(term, imported)
+        return snapshot(term, imported)
     }
 }
 

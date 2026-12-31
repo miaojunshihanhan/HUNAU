@@ -11,6 +11,35 @@ class CourseTest {
     private val times = mapOf(1 to Period(LocalTime.of(8,0),LocalTime.of(8,45)),
         2 to Period(LocalTime.of(8,55),LocalTime.of(9,40)))
 
+    @Test fun adjustmentConflictUndoAndReimport() {
+        val row = term.instances().first()
+        val change = Change(listOf(row),monday.plusWeeks(1),1,"新教室")
+        val adjusted = term.adjust(listOf(change))
+        assertTrue(change in adjusted.conflicts)
+        assertTrue(adjusted.term.weekLessons(1).isEmpty())
+        assertEquals(2,adjusted.term.occurrences(2,times).size)
+        assertTrue(change in term.copy(lessons=emptyList()).adjust(listOf(change)).pending)
+        assertEquals(term,term.adjust(emptyList()).term)
+        val stop = Change(listOf(row.copy(first=2,last=2)),null,null,"")
+        val holiday = stop.copy(from=monday.plusWeeks(1),until=monday.plusWeeks(1))
+        assertTrue(term.adjust(listOf(holiday,change)).term.weekLessons(2).isEmpty())
+        val result = term.adjust(listOf(stop,change))
+        assertTrue(result.conflicts.isEmpty())
+        assertEquals("新教室",result.term.weekLessons(2).single().room)
+    }
+
+    @Test fun onlyAvailableWeeksCanBeSelected() {
+        val odd = term.copy(weeks=6,lessons=listOf(lesson.copy(type=1)))
+        val rows = odd.adjustable(emptyList())
+        assertEquals(listOf(1,3,5),rows.map { it.first })
+        val move = Change(listOf(rows.first()),monday.plusDays(4),null,"")
+        val stop = Change(listOf(rows.last()),null,null,"")
+        assertEquals(listOf(3),odd.adjustable(listOf(move,stop)).map { it.first })
+        val moved = odd.destination(rows.first(),move)
+        assertEquals(lesson.room,moved.room)
+        assertEquals(lesson.node,moved.node)
+    }
+
     @Test fun consecutivePeriodsHaveOneReminderAndOneEnd() {
         val row = term.copy(lessons=listOf(lesson,lesson)).occurrences(1,times).single()
         assertEquals(Instant.parse("2026-09-06T23:40:00Z").toEpochMilli(),row.remind(20))

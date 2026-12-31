@@ -184,6 +184,11 @@ struct SurveyView: View {
             ServiceTopBar { CampusRefreshAction(label: "刷新假期去向问卷", enabled: !action.busy, action: refresh) }.padding(.horizontal,16)
         }
         .task { if rows == nil { refresh() } }
+        .onChange(of: action.failure) { reason in
+            guard !reason.isEmpty else { return }
+            if paper == nil { listFeedback = CampusFeedback(reason,.failure) }
+            else { detailFeedback = CampusFeedback(reason,.failure) }
+        }
         .campusFeedback($listFeedback)
         .sheet(isPresented: Binding(get: { paper != nil }, set: { if !$0 { paper = nil } }), onDismiss: {
             detailFeedback = nil

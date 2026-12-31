@@ -3,6 +3,7 @@ import SwiftUI
 struct AppRootView: View {
     @EnvironmentObject private var environment: HUNAUEnvironment
 
+    @State private var feedback: CampusFeedback?
     var body: some View {
         Group {
             switch environment.launchState {
@@ -26,15 +27,10 @@ struct AppRootView: View {
         .modifier(UpdatePresentation())
         .hunauBackground()
         .accessibilityIdentifier("app.root")
-        .alert(item: $environment.presentedError) { error in
-            Alert(
-                title: Text("HUNAU"),
-                message: Text(error.message),
-                dismissButton: .default(Text("确定")) {
-                    environment.dismissError()
-                }
-            )
+        .onReceive(environment.$presentedError) { error in
+            if let error { feedback = CampusFeedback(error.message,.failure) }
         }
+        .campusFeedback($feedback)
     }
 
     private func retry() {
