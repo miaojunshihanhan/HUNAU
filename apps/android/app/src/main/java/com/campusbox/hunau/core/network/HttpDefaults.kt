@@ -1,5 +1,6 @@
-package com.campusbox.hunau.app
+package com.campusbox.hunau.core.network
 
+import com.campusbox.hunau.core.session.*
 import okhttp3.OkHttpClient
 import okhttp3.Response
 

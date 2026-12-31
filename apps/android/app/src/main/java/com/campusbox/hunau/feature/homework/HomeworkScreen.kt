@@ -1,5 +1,6 @@
 package com.campusbox.hunau.feature.homework
 
+import com.campusbox.hunau.core.session.*
 import android.content.*
 import android.net.Uri
 import android.provider.Settings
@@ -19,7 +20,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.*
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.campusbox.hunau.app.*
 import com.campusbox.hunau.feature.timetable.prefs
 import com.campusbox.hunau.ui.*
 import kotlinx.coroutines.*

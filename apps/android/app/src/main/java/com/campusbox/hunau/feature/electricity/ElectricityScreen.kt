@@ -1,8 +1,8 @@
 package com.campusbox.hunau.feature.electricity
 
-import com.campusbox.hunau.app.readRequest
+import com.campusbox.hunau.core.network.readRequest
 
-import com.campusbox.hunau.app.CampusLocalStore
+import com.campusbox.hunau.core.storage.CampusLocalStore
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,7 +25,7 @@ import androidx.compose.ui.unit.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.campusbox.hunau.app.CampusSession
+import com.campusbox.hunau.core.session.CampusSession
 import com.campusbox.hunau.ui.*
 import kotlinx.coroutines.*
 import org.json.JSONArray

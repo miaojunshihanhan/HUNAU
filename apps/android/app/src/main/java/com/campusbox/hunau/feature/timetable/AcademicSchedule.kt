@@ -1,7 +1,7 @@
 package com.campusbox.hunau.feature.timetable
 
-import com.campusbox.hunau.app.CampusException
-import com.campusbox.hunau.app.SessionExpired
+import com.campusbox.hunau.core.session.CampusException
+import com.campusbox.hunau.core.session.SessionExpired
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit

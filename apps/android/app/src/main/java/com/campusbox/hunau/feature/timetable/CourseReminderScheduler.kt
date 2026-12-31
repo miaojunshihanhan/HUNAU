@@ -1,10 +1,10 @@
 package com.campusbox.hunau.feature.timetable
 
+import com.campusbox.hunau.core.session.*
 import android.app.*
 import android.content.*
 import androidx.compose.runtime.*
 import com.campusbox.hunau.MainActivity
-import com.campusbox.hunau.app.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

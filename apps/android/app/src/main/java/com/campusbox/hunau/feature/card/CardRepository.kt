@@ -1,8 +1,8 @@
 package com.campusbox.hunau.feature.card
 
+import com.campusbox.hunau.core.session.*
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import com.campusbox.hunau.app.*
 import org.jsoup.Jsoup
 import androidx.core.text.HtmlCompat
 import android.util.Base64

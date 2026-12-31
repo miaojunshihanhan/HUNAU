@@ -1,4 +1,6 @@
-package com.campusbox.hunau.app
+package com.campusbox.hunau.core.session
+
+import com.campusbox.hunau.core.network.*
 
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl

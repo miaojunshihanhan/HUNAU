@@ -1,6 +1,6 @@
 package com.campusbox.hunau.shared.campuscard
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
 internal fun loadCardHome(session: CampusSession): Pair<okhttp3.HttpUrl, String> {

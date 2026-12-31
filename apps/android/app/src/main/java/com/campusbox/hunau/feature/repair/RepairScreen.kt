@@ -336,8 +336,8 @@ private fun Choices(m: RepairModel,f: Field,close: () -> Unit) {
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             failure = when {
-                e is com.campusbox.hunau.app.SessionExpired -> "认证已过期，请重新登录"
-                e is com.campusbox.hunau.app.CampusException -> e.reason
+                e is com.campusbox.hunau.core.session.SessionExpired -> "认证已过期，请重新登录"
+                e is com.campusbox.hunau.core.session.CampusException -> e.reason
                 f.slot -> "预约时段查询失败"
                 else -> "选项加载失败"
             }

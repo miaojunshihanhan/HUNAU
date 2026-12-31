@@ -8,7 +8,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.sp
 import com.campusbox.hunau.R
-import com.campusbox.hunau.app.CardHolder
+import com.campusbox.hunau.core.session.CardHolder
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
@@ -47,7 +47,7 @@ import androidx.lifecycle.viewModelScope
 import com.campusbox.hunau.ui.*
 import kotlinx.coroutines.*
 internal class Updates(app: Application) : AndroidViewModel(app) {
-    private val local = com.campusbox.hunau.app.CampusLocalStore.get(app)
+    private val local = com.campusbox.hunau.core.storage.CampusLocalStore.get(app)
     val version = app.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
     var automatic by mutableStateOf(local.setting("automatic")?.toBoolean() ?: true)
         private set

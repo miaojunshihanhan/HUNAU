@@ -2,7 +2,7 @@ package com.campusbox.hunau.feature.homework
 
 import org.junit.Assert.*
 import org.junit.Test
-import com.campusbox.hunau.app.SessionExpired
+import com.campusbox.hunau.core.session.SessionExpired
 
 class HomeworkTest {
     private fun parse(status: String = "未提交", time: String = "剩余2天3小时5分钟", icon: String = "") =

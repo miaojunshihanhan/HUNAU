@@ -1,6 +1,7 @@
 package com.campusbox.hunau.feature.score
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.jsoup.Jsoup

@@ -1,6 +1,7 @@
 package com.campusbox.hunau.shared.academic
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -37,7 +38,7 @@ internal class AcademicGateway(private val session: CampusSession) {
                     previous = url
                     url = response.header("Location")?.let(url::resolve) ?: throw CampusException("教务授权跳转异常")
                 } else {
-                    if (response.code >= 500) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
+                    if (response.code >= 500) throw com.campusbox.hunau.core.network.ServiceHttpError(response.code)
                     if (response.isSuccessful && url.host == host) {
                         tokenPattern.find(response.body?.string().orEmpty())?.let { return it.groupValues[1] }
                     }
@@ -65,7 +66,7 @@ internal class AcademicGateway(private val session: CampusSession) {
             .header("Referer", "https://$host/hnnydx/").header("Accept", "application/json, text/plain, */*").build()
         client.newCall(request).execute().use { response ->
             if (response.code in listOf(401, 403) || response.isRedirect) throw SessionExpired()
-            if (!response.isSuccessful) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
+            if (!response.isSuccessful) throw com.campusbox.hunau.core.network.ServiceHttpError(response.code)
             val json = JSONObject(response.body!!.string())
             if (json.optString("code") in listOf("401", "403")) throw SessionExpired()
             return json

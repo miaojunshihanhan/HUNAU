@@ -1,6 +1,6 @@
 package com.campusbox.hunau.feature.library
 
-import com.campusbox.hunau.app.CampusSession
+import com.campusbox.hunau.core.session.CampusSession
 import org.json.JSONObject
 
 private fun JSONObject.room(id: String = s("id")) = LibraryRoom(

@@ -14,7 +14,7 @@ internal data class TimetableState(val term: Term? = null, val imported: String 
 
 internal class TimetableRepository(context: Context, account: String? = null) {
     private val app = context.applicationContext
-    private val local by lazy { com.campusbox.hunau.app.CampusLocalStore.get(context) }
+    private val local by lazy { com.campusbox.hunau.core.storage.CampusLocalStore.get(context) }
     private val owner = account.orEmpty()
     private val resolver = context.contentResolver
 
@@ -88,5 +88,3 @@ internal class TimetableRepository(context: Context, account: String? = null) {
         return snapshot(term, imported)
     }
 }
-
-

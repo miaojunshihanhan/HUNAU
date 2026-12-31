@@ -1,6 +1,7 @@
 package com.campusbox.hunau.shared.campuscard
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody

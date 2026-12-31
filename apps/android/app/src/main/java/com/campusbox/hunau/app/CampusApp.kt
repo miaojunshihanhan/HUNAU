@@ -1,5 +1,7 @@
 package com.campusbox.hunau.app
 
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.notification.*
 import androidx.compose.foundation.layout.*
 import com.campusbox.hunau.ui.*
 import com.campusbox.hunau.feature.timetable.*

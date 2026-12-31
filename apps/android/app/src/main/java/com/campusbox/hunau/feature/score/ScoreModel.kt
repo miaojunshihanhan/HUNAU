@@ -1,9 +1,10 @@
 package com.campusbox.hunau.feature.score
 
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.campusbox.hunau.app.*
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONException

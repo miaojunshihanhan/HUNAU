@@ -1,5 +1,7 @@
 package com.campusbox.hunau.app
 
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.notification.*
 import android.app.*
 import android.content.*
 import android.os.Build
@@ -14,21 +16,6 @@ internal const val BACKGROUND_REFRESH = "com.campusbox.hunau.BACKGROUND_REFRESH"
 private const val REQUEST = 9012
 private const val PERIOD = 12L * 60L * 60L * 1000L
 
-internal object CampusNotifications {
-    const val NEW_HOMEWORK = "new_homework"
-    const val NEW_NOTICE = "new_notice"
-    const val REPAIR_PROGRESS = "repair_progress"
-    fun ensure(context: Context) {
-        if (Build.VERSION.SDK_INT < 26) return
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannels(listOf(
-            NotificationChannel(NEW_HOMEWORK, "新增作业提醒", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(NEW_NOTICE, "学习通知提醒", NotificationManager.IMPORTANCE_DEFAULT),
-            NotificationChannel(REPAIR_PROGRESS, "工单进度提醒", NotificationManager.IMPORTANCE_DEFAULT)
-        ))
-    }
-}
-
 internal class BackgroundRefreshReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val result = goAsync()
@@ -41,7 +28,6 @@ private val backgroundScope = CoroutineScope(SupervisorJob() + Dispatchers.IO + 
 })
 private val refreshLock = Mutex()
 
-// 同步网络请求可能比广播期限更长。超时解除广播等待，取消后不再投递结果。
 internal fun runBackgroundRefresh(context: Context, done: () -> Unit = {}) {
     val ctx = context.applicationContext
     backgroundScope.launch {
@@ -49,9 +35,8 @@ internal fun runBackgroundRefresh(context: Context, done: () -> Unit = {}) {
             refreshLock.withLock { checkServices(ctx) }
         }
         try {
-            withTimeoutOrNull(8_000) { work.join() }
+            work.awaitBroadcastDeadline()
         } finally {
-            work.cancel()
             runCatching { scheduleBackgroundRefresh(ctx) }
             done()
         }
@@ -93,7 +78,7 @@ private suspend fun checkServices(ctx: Context) {
             sessions.ifCurrent(snapshot) {
                 val current = orders.associate { it.id to (it.status + "|" + it.raw.toString()) }
                 val old = prefs.getStringSet("repair_states", emptySet()).orEmpty().associate { it.substringBefore('|') to it.substringAfter('|') }
-                if (prefs.contains("repair_initialized")) current.filter { old[it.key] != it.value }.forEach { (id, state) ->
+                if (prefs.contains("repair_initialized")) current.filter { old[it.key] != it.value }.forEach { (id, _) ->
                     notify(ctx, CampusNotifications.REPAIR_PROGRESS, "工单进度提醒", "工单 ${id.take(12)} 有新的进度", id.hashCode())
                 }
                 prefs.edit().putStringSet("repair_states", current.map { "${it.key}|${it.value}" }.toSet()).putBoolean("repair_initialized", true).apply()

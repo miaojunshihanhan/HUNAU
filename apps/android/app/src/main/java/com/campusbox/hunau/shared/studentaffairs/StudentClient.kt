@@ -1,6 +1,7 @@
 package com.campusbox.hunau.shared.studentaffairs
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 
@@ -38,11 +39,11 @@ internal class StudentClient(private val session: CampusSession, private val pag
             client.newCall(req).execute().use { response ->
                 val data = response.body?.string().orEmpty().trim()
                 // 网关超时也可能返回 HTML，保留 HTTP 状态供只读请求判断是否重试。
-                if (response.code == 408 || response.code >= 500) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
+                if (response.code == 408 || response.code >= 500) throw com.campusbox.hunau.core.network.ServiceHttpError(response.code)
                 if (response.isRedirect || response.code in setOf(401,403) || data.contains("请重新登录") || data.contains("未登录") || data.startsWith("<") || data.startsWith("cas/login")) {
                     if (attempt > 0 || body != null) throw SessionExpired()
                 } else {
-                    if (!response.isSuccessful) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
+                    if (!response.isSuccessful) throw com.campusbox.hunau.core.network.ServiceHttpError(response.code)
                     return data
                 }
             }

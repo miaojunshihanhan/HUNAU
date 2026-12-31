@@ -10,7 +10,7 @@ import java.io.File
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.provider.MediaStore
-import com.campusbox.hunau.app.CampusException
+import com.campusbox.hunau.core.session.CampusException
 import okhttp3.ResponseBody
 import okio.ByteString.Companion.decodeHex
 import okio.ByteString.Companion.encodeUtf8

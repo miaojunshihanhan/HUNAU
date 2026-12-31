@@ -1,7 +1,7 @@
 package com.campusbox.hunau.feature.score
 
-import com.campusbox.hunau.app.CampusSession
-import com.campusbox.hunau.app.SessionExpired
+import com.campusbox.hunau.core.session.CampusSession
+import com.campusbox.hunau.core.session.SessionExpired
 import okhttp3.*
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.*

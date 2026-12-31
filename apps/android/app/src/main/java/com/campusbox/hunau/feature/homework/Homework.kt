@@ -1,6 +1,7 @@
 package com.campusbox.hunau.feature.homework
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import org.jsoup.Jsoup
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request

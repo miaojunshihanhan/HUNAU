@@ -1,6 +1,6 @@
 package com.campusbox.hunau.feature.electricity
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
 import com.campusbox.hunau.shared.campuscard.CardPayClient
 import okhttp3.*
 import okhttp3.MediaType.Companion.toMediaType

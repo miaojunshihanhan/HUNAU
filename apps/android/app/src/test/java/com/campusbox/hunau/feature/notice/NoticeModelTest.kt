@@ -1,6 +1,6 @@
 package com.campusbox.hunau.feature.notice
 
-import com.campusbox.hunau.app.SessionExpired
+import com.campusbox.hunau.core.session.SessionExpired
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import org.junit.*

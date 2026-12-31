@@ -42,14 +42,14 @@ internal class CardViewModel(
         cached = CardState()
         task = viewModelScope.launch {
             try {
-                val card = com.campusbox.hunau.app.readRequest { load() }
+                val card = com.campusbox.hunau.core.network.readRequest { load() }
                 ensureActive()
                 expiresAt = now() + 60_000L
                 cached = CardState(card)
                 scheduleExpiry()
             } catch (e: CancellationException) {
                 throw e
-            } catch (_: com.campusbox.hunau.app.SessionExpired) {
+            } catch (_: com.campusbox.hunau.core.session.SessionExpired) {
                 return@launch
             } catch (_: Exception) {
                 ensureActive()

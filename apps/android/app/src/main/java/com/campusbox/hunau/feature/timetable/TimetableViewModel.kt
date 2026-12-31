@@ -1,8 +1,8 @@
 package com.campusbox.hunau.feature.timetable
 
+import com.campusbox.hunau.core.session.*
 import com.campusbox.hunau.shared.academic.AcademicGateway
 
-import com.campusbox.hunau.app.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import android.net.Uri
@@ -81,4 +81,3 @@ internal class TimetableViewModel(private val repository: TimetableRepository, p
         }
     }
 }
-

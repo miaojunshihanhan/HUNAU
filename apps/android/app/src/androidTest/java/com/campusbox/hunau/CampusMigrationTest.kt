@@ -3,7 +3,7 @@ package com.campusbox.hunau
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.test.platform.app.InstrumentationRegistry
-import com.campusbox.hunau.app.CampusLocalStore
+import com.campusbox.hunau.core.storage.CampusLocalStore
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test

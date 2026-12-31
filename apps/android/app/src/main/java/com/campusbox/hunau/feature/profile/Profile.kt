@@ -10,7 +10,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.sp
 import com.campusbox.hunau.R
-import com.campusbox.hunau.app.CardHolder
+import com.campusbox.hunau.core.session.CardHolder
 import android.app.Application
 import android.content.Intent
 import android.net.Uri

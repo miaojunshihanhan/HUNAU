@@ -1,6 +1,6 @@
 package com.campusbox.hunau.feature.card
 
-import com.campusbox.hunau.app.CardHolder
+import com.campusbox.hunau.core.session.CardHolder
 
 import android.graphics.Bitmap
 import kotlinx.coroutines.*

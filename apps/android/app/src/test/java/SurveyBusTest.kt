@@ -11,7 +11,7 @@ class SurveyBusTest {
         var calls=0
         val result=readSurvey {
             when(++calls) {
-                1 -> throw com.campusbox.hunau.app.ServiceHttpError(503)
+                1 -> throw com.campusbox.hunau.core.network.ServiceHttpError(503)
                 2 -> throw org.json.JSONException("问卷题目不完整")
                 else -> "ok"
             }
@@ -19,8 +19,8 @@ class SurveyBusTest {
         assertEquals("ok",result)
         assertEquals(3,calls)
         calls=0
-        val failure=runCatching { readSurvey<Unit> { calls++;throw com.campusbox.hunau.app.SessionExpired() } }
-        assertTrue(failure.exceptionOrNull() is com.campusbox.hunau.app.SessionExpired)
+        val failure=runCatching { readSurvey<Unit> { calls++;throw com.campusbox.hunau.core.session.SessionExpired() } }
+        assertTrue(failure.exceptionOrNull() is com.campusbox.hunau.core.session.SessionExpired)
         assertEquals(1,calls)
     }
 

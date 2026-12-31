@@ -1,12 +1,13 @@
 package com.campusbox.hunau.feature.homework
 
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.notification.*
 import android.app.*
 import android.content.*
 import android.os.Build
 import androidx.compose.runtime.*
 import com.campusbox.hunau.MainActivity
 import com.campusbox.hunau.R
-import com.campusbox.hunau.app.*
 import com.campusbox.hunau.feature.timetable.prefs
 import com.campusbox.hunau.feature.timetable.MinuteReminder
 import kotlinx.coroutines.*
@@ -42,10 +43,13 @@ internal object HomeworkAlerts {
     private val mutex = Mutex()
     fun run(context: Context, sync: Boolean = false, done: () -> Unit = {}) {
         val ctx = context.applicationContext
-        scope.launch {
+        val work = scope.launch {
             try { refresh(ctx,null,sync) }
+            catch (cancelled: CancellationException) { throw cancelled }
             catch (_: Exception) { android.util.Log.w("Homework","后台作业同步失败") }
-            finally { done() }
+        }
+        scope.launch {
+            try { work.awaitBroadcastDeadline() } finally { done() }
         }
     }
 

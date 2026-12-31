@@ -1,6 +1,7 @@
 package com.campusbox.hunau.feature.recharge
 
-import com.campusbox.hunau.app.readRequest
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.readRequest
 
 import androidx.compose.ui.graphics.Color
 import android.content.Intent
@@ -28,7 +29,6 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.campusbox.hunau.R
-import com.campusbox.hunau.app.*
 import com.campusbox.hunau.ui.*
 import kotlinx.coroutines.*
 

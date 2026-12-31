@@ -56,7 +56,7 @@ internal fun NavController.selectTab(destination: Destination) {
 }
 
 @Composable
-internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, updates: Updates, session: com.campusbox.hunau.app.SessionStore, onChangeLink: () -> Unit) {
+internal fun CampusNavigation(account: com.campusbox.hunau.core.session.CampusSession, updates: Updates, session: com.campusbox.hunau.core.session.SessionStore, onChangeLink: () -> Unit) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val backdrop = rememberLayerBackdrop()
@@ -114,7 +114,7 @@ internal fun CampusNavigation(account: com.campusbox.hunau.app.CampusSession, up
                             val token = session.generation
                             try {
                                 withContext(Dispatchers.IO) { fetchCard(account) }.also { session.saveHolder(token, it.holder) }
-                            } catch (e: com.campusbox.hunau.app.SessionExpired) {
+                            } catch (e: com.campusbox.hunau.core.session.SessionExpired) {
                                 session.signOutIfCurrent(account)
                                 throw e
                             }

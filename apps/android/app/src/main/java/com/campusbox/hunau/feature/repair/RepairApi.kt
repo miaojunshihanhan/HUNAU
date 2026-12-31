@@ -1,6 +1,7 @@
 package com.campusbox.hunau.feature.repair
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -31,7 +32,7 @@ internal class RepairApi(private val session: CampusSession, private val holder:
     private fun send(req: Request): JSONObject = http.newCall(req).execute().use { response ->
         val raw = response.body!!.string().trim()
         if (response.code in setOf(401,403) || response.isRedirect || raw.startsWith("<")) throw SessionExpired()
-        if (!response.isSuccessful) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
+        if (!response.isSuccessful) throw com.campusbox.hunau.core.network.ServiceHttpError(response.code)
         val body = JSONObject(if (raw.startsWith("{")) raw else String(Base64.getDecoder().decode(raw),Charsets.UTF_8))
         if (!body.isNull("error")) {
             val err = body.optJSONObject("error")

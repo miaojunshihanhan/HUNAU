@@ -1,8 +1,8 @@
 package com.campusbox.hunau.feature.survey
 
+import com.campusbox.hunau.core.network.*
 import com.campusbox.hunau.shared.studentaffairs.StudentClient
 
-import com.campusbox.hunau.app.*
 import okhttp3.FormBody
 import org.json.*
 

@@ -1,4 +1,4 @@
-package com.campusbox.hunau.app
+package com.campusbox.hunau.core.storage
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -22,7 +22,6 @@ internal class CampusDatabase(context: Context, name: String) : SQLiteOpenHelper
 }
 
 internal class CampusLocalStore internal constructor(context: Context, name: String = "campus.db") {
-    val sessions by lazy { SessionStore.restoreFrom(this) }
     private val helper = CampusDatabase(context, name)
     private val db = helper.writableDatabase
     private val values = ConcurrentHashMap<Pair<String, String>, String>()

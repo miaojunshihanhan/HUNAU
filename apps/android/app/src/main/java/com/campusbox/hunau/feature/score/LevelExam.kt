@@ -1,6 +1,6 @@
 package com.campusbox.hunau.feature.score
 
-import com.campusbox.hunau.app.SessionExpired
+import com.campusbox.hunau.core.session.SessionExpired
 import org.jsoup.Jsoup
 
 private val cetName = Regex("""(?:英语[四六46]级|CET-?[46](?!\d))""", RegexOption.IGNORE_CASE)

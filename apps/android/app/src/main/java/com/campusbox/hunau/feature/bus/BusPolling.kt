@@ -3,7 +3,7 @@ package com.campusbox.hunau.feature.bus
 import kotlinx.coroutines.channels.Channel
 import androidx.compose.runtime.*
 import androidx.lifecycle.*
-import com.campusbox.hunau.app.appHttpClientBuilder
+import com.campusbox.hunau.core.network.appHttpClientBuilder
 import kotlinx.coroutines.*
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody

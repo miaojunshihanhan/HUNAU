@@ -4,7 +4,7 @@ import com.campusbox.hunau.shared.academic.AcademicGateway
 
 import androidx.test.platform.app.InstrumentationRegistry
 import com.campusbox.hunau.feature.timetable.*
-import com.campusbox.hunau.app.CampusSession
+import com.campusbox.hunau.core.session.CampusSession
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -91,6 +91,3 @@ class TimetableImportTest {
         }
     }
 }
-
-
-

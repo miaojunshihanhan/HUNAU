@@ -1,6 +1,7 @@
 package com.campusbox.hunau.feature.score
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

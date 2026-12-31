@@ -1,5 +1,6 @@
-package com.campusbox.hunau.app
+package com.campusbox.hunau.core.session
 
+import com.campusbox.hunau.core.storage.*
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import androidx.compose.runtime.*
@@ -20,8 +21,10 @@ internal data class CardHolder(val name: String?, val studentNumber: String?)
 internal class SessionStore private constructor(val local: CampusLocalStore) {
     companion object {
         // 前台和广播共享同一个续登任务，避免各自从磁盘恢复过期会话。
-        fun get(context: android.content.Context) = CampusLocalStore.get(context).sessions
-        internal fun restoreFrom(local: CampusLocalStore) = SessionStore(local)
+        @Volatile private var instance: SessionStore? = null
+        fun get(context: android.content.Context): SessionStore = instance ?: synchronized(this) {
+            instance ?: SessionStore(CampusLocalStore.get(context)).also { instance = it }
+        }
     }
 
     data class Snapshot(val session: CampusSession?, val generation: Long)

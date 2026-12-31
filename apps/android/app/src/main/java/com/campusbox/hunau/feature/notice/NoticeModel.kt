@@ -1,12 +1,12 @@
 package com.campusbox.hunau.feature.notice
 
-import com.campusbox.hunau.app.readRequest
+import com.campusbox.hunau.core.network.readRequest
 
 import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.campusbox.hunau.app.CampusException
-import com.campusbox.hunau.app.SessionExpired
+import com.campusbox.hunau.core.session.CampusException
+import com.campusbox.hunau.core.session.SessionExpired
 import kotlinx.coroutines.*
 import java.time.Year
 import java.time.ZoneId

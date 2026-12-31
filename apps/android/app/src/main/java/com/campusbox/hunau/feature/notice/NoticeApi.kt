@@ -1,6 +1,7 @@
 package com.campusbox.hunau.feature.notice
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
@@ -164,7 +165,7 @@ internal class NoticeApi(session: CampusSession) : Notices {
         client.newCall(builder.build()).execute().use { response ->
             val location = response.header("Location").orEmpty()
             if (response.code == 401 || location.contains("passport") || location.contains("/login")) throw SessionExpired()
-            if (!response.isSuccessful) throw com.campusbox.hunau.app.ServiceHttpError(response.code)
+            if (!response.isSuccessful) throw com.campusbox.hunau.core.network.ServiceHttpError(response.code)
             val text = response.body?.string().orEmpty().trim()
             if (text.startsWith("<") && (text.contains("passport2.chaoxing.com") ||
                     text.contains("/login") || text.contains("登录"))) throw SessionExpired()

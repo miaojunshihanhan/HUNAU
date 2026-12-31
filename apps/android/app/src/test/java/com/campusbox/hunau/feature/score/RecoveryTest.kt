@@ -1,6 +1,7 @@
 package com.campusbox.hunau.feature.score
 
-import com.campusbox.hunau.app.*
+import com.campusbox.hunau.core.session.*
+import com.campusbox.hunau.core.network.*
 import com.campusbox.hunau.feature.water.defaultDevice
 import java.io.IOException
 import kotlinx.coroutines.*
