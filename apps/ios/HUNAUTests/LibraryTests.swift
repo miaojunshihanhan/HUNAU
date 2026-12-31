@@ -3,6 +3,19 @@ import Testing
 @testable import HUNAU
 
 @MainActor struct LibraryTests {
+    @Test func validatesMatchAndMergesHistory() {
+        let seat = LibraryCell(x: 1, y: 1, number: "01", label: "")
+        func matches(_ cells: [LibraryCell]) -> Bool {
+            cells.availableMatch("01")
+        }
+        #expect(matches([seat]))
+        #expect(!matches([]))
+        #expect(!matches([seat, seat]))
+        #expect(!matches([LibraryCell(x: 1, y: 1, number: "01", label: "已占用")]))
+        let row = LibraryItem(["id": "a"])
+        #expect([row, row, LibraryItem(), LibraryItem()].uniqueBookings().count == 3)
+    }
+
     @Test func libraryInlineStepsAndScene() {
         let quick = LibraryPage(tab:.quick,stage:.result,history:false)
         #expect(quick == .match)

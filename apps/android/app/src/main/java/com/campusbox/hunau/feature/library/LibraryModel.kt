@@ -138,6 +138,17 @@ internal class LibraryModel(session:CampusSession):ViewModel() {
         if(history!=null){records();return}
         if(tab==LibraryTab.Catalog){if(keyword.isNotBlank())search();return}
         if(stage==LibraryStage.Result && tab==LibraryTab.Manual){enter();return}
+        if (stage == LibraryStage.Result && tab == LibraryTab.Quick) {
+            // 刷新只核验当前匹配。保留房间、实际时段和座位，只有“重新匹配”可以换座。
+            val id = room.id
+            val actual = slot
+            val number = selected
+            launch(load = { api.grid(id, actual.day, actual) }) { updated ->
+                grid = updated
+                if (!updated.availableMatch(number)) problem = "匹配座位已失效，请重新匹配"
+            }
+            return
+        }
         val quick=tab==LibraryTab.Quick
         if(quick)clearRoom()
         if(stage==LibraryStage.Home){rooms=emptyList();times=emptyList();starts=emptyList()}
@@ -172,7 +183,7 @@ internal class LibraryModel(session:CampusSession):ViewModel() {
         val from=if(more) cursor else "0"
         launch(load={api.history(from)}) { data ->
             val list=data.rows("reserveList").map { it.booking() }
-            history=((if(more) history.orEmpty() else emptyList())+list).distinctBy { it.id }
+            history=((if(more) history.orEmpty() else emptyList())+list).uniqueBookings()
             cursor=list.lastOrNull()?.id?.takeIf { it!=from && data.optBoolean("exitNextPage") }.orEmpty()
         }
     }
@@ -202,7 +213,7 @@ internal class LibraryModel(session:CampusSession):ViewModel() {
         if(!stillAvailable(t))return
         requested=t
         val scope=filter
-        clearRoom()
+        if (stage != LibraryStage.Result) clearRoom()
         val candidates = rooms
         launch(load = { repository.match(scope, t, candidates) }) { result ->
             room = result.room

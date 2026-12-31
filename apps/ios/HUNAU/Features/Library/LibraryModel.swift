@@ -117,7 +117,7 @@ import QuartzCore
                 let id = room["roomId"],t = slot
                 run({ try await $0.grid(id,t) }) { grid in
                     self.grid = grid
-                    if !grid.seats.contains(where:{ $0.number == self.selected && $0.available }) {
+                    if !grid.seats.availableMatch(self.selected) {
                         self.errorText = "匹配座位已失效，请重新匹配"
                     }
                 }
@@ -161,7 +161,7 @@ import QuartzCore
     func records(_ more:Bool = false) {
         let from = more ? cursor : "0"
         run({ try await $0.history(from) }) { value in
-            self.history = (more ? self.history ?? [] : []) + value.0
+            self.history = ((more ? self.history ?? [] : []) + value.0).uniqueBookings()
             self.cursor = value.1
         }
     }

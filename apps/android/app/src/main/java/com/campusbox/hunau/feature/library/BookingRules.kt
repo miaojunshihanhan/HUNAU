@@ -31,3 +31,13 @@ internal fun recordSlot(start:String,end:String):Slot {
     val day=start.toLongOrNull()?.takeIf { it>0 }?.let { Instant.ofEpochMilli(it).atZone(china).toLocalDate().toString() }
     return Slot(day.orEmpty(),clock(start),clock(end))
 }
+
+internal fun Layout.availableMatch(number: String): Boolean {
+    val seat = seats.singleOrNull { it.num == number } ?: return false
+    return !seat.disabled && seat.label.isEmpty()
+}
+
+internal fun List<BookingRecord>.uniqueBookings(): List<BookingRecord> {
+    val seen = mutableSetOf<String>()
+    return filter { it.id.isBlank() || seen.add(it.id) }
+}
