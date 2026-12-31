@@ -50,3 +50,19 @@ nonisolated public enum CampusError: Error, LocalizedError, Equatable, Sendable 
         }
     }
 }
+
+nonisolated enum RequestFailure {
+    case transient, authentication, rejected, invalidData, unconfirmed
+}
+
+nonisolated extension CampusError {
+    func requestFailure(write: Bool = false) -> RequestFailure {
+        switch self {
+        case .loginProblem, .sessionExpired, .unsupportedAuthentication: return .authentication
+        case .serviceHTTP(let status) where (400..<500).contains(status) && status != 408: return .rejected
+        default:
+            if write { return .unconfirmed }
+            return isTransientReadFailure ? .transient : .invalidData
+        }
+    }
+}

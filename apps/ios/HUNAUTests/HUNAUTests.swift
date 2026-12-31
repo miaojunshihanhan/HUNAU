@@ -65,6 +65,12 @@ struct HUNAUTests {
         #expect(requests.last?.value(forHTTPHeaderField: "Referer") == home?.absoluteString)
     }
 
+    @Test func writeTimeoutDoesNotQualifyForRetry() {
+        let timeout = CampusError.serviceHTTP(status: 504)
+        #expect(timeout.requestFailure() == .transient)
+        #expect(timeout.requestFailure(write: true) == .unconfirmed)
+    }
+
     @Test func dockSelectionAndLegacyTitles() {
         #expect(CampusDestination.dock(nil) == [.card, .timetable])
         #expect(CampusDestination.dock("").isEmpty)

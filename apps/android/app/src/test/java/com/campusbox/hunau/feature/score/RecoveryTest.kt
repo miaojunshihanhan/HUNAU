@@ -33,6 +33,12 @@ class RecoveryTest {
         assertEquals(0L,second.studentRevision)
     }
 
+    @Test fun writesAreNeverTransientReads() {
+        assertEquals(RequestFailure.Transient, IOException().requestFailure())
+        assertEquals(RequestFailure.Unconfirmed, IOException().requestFailure(write = true))
+        assertEquals(RequestFailure.Authentication, SessionExpired().requestFailure())
+    }
+
     @Test fun resetChoosesLatestKnownTerm() {
         val all = Semester("", "全部学期", false)
         val unknown = Semester("学期未知", "学期未知", false)
@@ -84,7 +90,7 @@ class RecoveryTest {
             assertEquals(1,calls.size)
             online = true
             advanceUntilIdle()
-            assertEquals(listOf(0L,3000L,4000L,5000L,6000L,7000L,8000L,9000L),calls)
+            assertEquals(listOf(0L,3000L,5000L,9000L,17000L,33000L,65000L,97000L),calls)
             assertNotNull(model.transcript)
             assertFalse(model.waiting)
         } finally { Dispatchers.resetMain() }

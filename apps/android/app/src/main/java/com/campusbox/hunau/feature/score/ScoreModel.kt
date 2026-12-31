@@ -4,34 +4,11 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.campusbox.hunau.app.*
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.*
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import java.io.IOException
-
-// 学期列表按降序排列，缺失学期的课程仍可通过全部学期查看。
-internal fun latestTerm(terms: List<Semester>) = terms.firstOrNull { it.id.isNotBlank() && it.id != "学期未知" }?.id.orEmpty()
-internal data class Semester(val id: String, val name: String, val current: Boolean)
-internal data class Grade(
-    val name: String, val score: String, val credit: String?, val code: String?,
-    val nature: String?, val attribute: String?, val exam: String?,
-    val fields: Map<String, String> = emptyMap(),
-    val usual: String? = fields["平时成绩"] ?: fields["平时分"] ?: fields["平时"],
-    val finalExam: String? = fields["期末成绩"] ?: fields["期末分"] ?: fields["期末"],
-    val points: String? = fields["绩点"] ?: fields["课程绩点"]
-) {
-    val failed = score in setOf("不及格", "不合格", "未通过") ||
-        (score.toDoubleOrNull()?.let { it < 60 } == true)
-}
-
-internal fun List<Grade>.totalCredits(): String {
-    val credits = map { it.credit?.toBigDecimalOrNull() ?: return "暂无" }
-    return credits.sumOf { it }.stripTrailingZeros().toPlainString()
-}
 
 private fun JSONObject.field(key: String) =
     if (isNull(key)) null else optString(key).trim().ifEmpty { null }
@@ -85,14 +62,6 @@ internal class ScoreApi(
     }
 }
 
-internal data class CourseFilter(val query: String = "", val nature: String = "", val exam: String = "") {
-    fun matches(grade: Grade): Boolean {
-        val key = query.trim()
-        return (grade.name.contains(key, true) || grade.code?.contains(key, true) == true) &&
-            (nature.isEmpty() || nature == grade.nature) && (exam.isEmpty() || exam == grade.exam)
-    }
-}
-
 private fun Exception.reason() = when (this) {
     is SessionExpired -> "教务认证已失效，请重新登录"
     is CampusException -> reason
@@ -102,8 +71,8 @@ private fun Exception.reason() = when (this) {
 }
 
 internal class ScoreModel(
-    private val api: ScoreApi,
-    private val desktop: (() -> Transcript)? = null,
+    api: ScoreApi,
+    desktop: (() -> Transcript)? = null,
     private val loadExams: (() -> List<LevelExam>)? = null,
     private val now: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
@@ -121,6 +90,7 @@ internal class ScoreModel(
         private set
     var lastExam by mutableLongStateOf(0L)
         private set
+    private var failures = 0
     private var retryJob: Job? = null
     private var online: (() -> Boolean)? = null
     var waiting by mutableStateOf(false)
@@ -136,22 +106,17 @@ internal class ScoreModel(
         val connected = online ?: return
         retryJob?.cancel()
         retryJob = viewModelScope.launch {
-            delay(1000)
+            delay(1000L shl failures.coerceAtMost(5))
             while (!connected() || busy) delay(1000)
             refresh(true, automatic=true)
         }
     }
 
-    fun source(exam: Boolean): String? {
-        val time = if (exam) lastExam else lastDesktop
-        if (time == 0L) return if (!exam && grades != null) "移动端教务" else null
-        val stamp = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
-        return "电脑端教务 · 更新于 " + stamp.format(DateTimeFormatter.ofPattern("MM-dd HH:mm"))
-    }
+    fun source(exam: Boolean) = repository.source(if (exam) lastExam else lastDesktop, !exam && grades != null)
 
     fun resume(exam: Boolean) {
         fun stale(time: Long) = time == 0L || now() - time !in 0L until 600_000L
-        if ((!waiting || online == null) && !busy && (error != null || stale(if (desktop == null) lastCourse else lastDesktop))) refresh()
+        if ((!waiting || online == null) && !busy && (error != null || stale(if (!repository.supportsDesktop) lastCourse else lastDesktop))) refresh()
         if (exam && !examBusy && (examError != null || stale(lastExam))) refreshExams()
     }
 
@@ -186,7 +151,7 @@ internal class ScoreModel(
 
     var transcript by mutableStateOf<Transcript?>(null)
         private set
-    private val cache = mutableMapOf<String, List<Grade>>()
+    private val repository = ScoreRepository(api, desktop)
     private var job: Job? = null
     private var lastCourse = 0L
     var terms by mutableStateOf(emptyList<Semester>())
@@ -206,7 +171,7 @@ internal class ScoreModel(
         job?.cancel()
         selected = term
         error = null
-        grades = cache[term.id]
+        grades = repository.cached(term.id)
         busy = false
         if (grades == null) refresh(false)
     }
@@ -215,6 +180,7 @@ internal class ScoreModel(
         if (busy) return
         retryJob?.cancel()
         waiting = false
+        failures = 0
         refresh(true)
     }
 
@@ -224,33 +190,32 @@ internal class ScoreModel(
         error = null
         job = viewModelScope.launch {
             try {
-                if (tryDesktop && desktop != null) {
+                if (tryDesktop && repository.supportsDesktop) {
                     val result = try {
-                        withContext(io) { desktop() }
+                        withContext(io) { repository.courses() }
                     } catch (e: Exception) {
                         ensureActive()
-                        if (e is LoginProblem || (e is ServiceHttpError && e.status in 401..403)) {
+                        if (!repository.allowsRecovery(e)) {
                             waiting = false
                             throw e
                         }
+                        if (automatic) failures++
                         scheduleRetry()
-                        if (automatic && grades != null) return@launch
-                        if (transcript != null) throw e
+                        if (!repository.allowFallback(transcript != null, automatic, grades != null)) {
+                            if (automatic && grades != null) return@launch
+                            throw e
+                        }
                         null
                     }
                     if (result != null) {
                         waiting = false
+                        failures = 0
                         val previous = selected?.id
-                        val groups = result.rows.groupBy { it.fields["开课学期"]?.takeIf(String::isNotBlank) ?: "学期未知" }
-                        cache.clear()
-                        cache[""] = result.rows
-                        cache.putAll(groups)
-                        terms = listOf(Semester("", "全部学期", false)) +
-                            groups.keys.sortedDescending().map { Semester(it, it, false) }
+                        terms = repository.accept(result)
                         // 电脑端成绩默认显示最新学期，用户已经选择过的学期保持不变。
                         selected = terms.firstOrNull { it.id == previous }
                             ?: terms.first { it.id == latestTerm(terms) }
-                        grades = cache[selected!!.id]
+                        grades = repository.cached(requireNotNull(selected).id)
                         lastDesktop = now()
                         transcript = result
                         onAuthorized()
@@ -258,12 +223,12 @@ internal class ScoreModel(
                     }
                 }
                 if (selected == null) {
-                    terms = withContext(io) { api.semesters() }
+                    terms = withContext(io) { repository.semesters() }
                     selected = terms.firstOrNull { it.current } ?: terms.firstOrNull()
                 }
                 val term = selected ?: return@launch
-                val result = withContext(io) { api.grades(term.id) }
-                cache[term.id] = result
+                val result = withContext(io) { repository.grades(term.id) }
+                repository.save(term.id, result)
                 grades = result
                 lastCourse = now()
             } catch (e: Exception) {

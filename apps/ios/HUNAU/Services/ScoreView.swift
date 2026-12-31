@@ -2,121 +2,8 @@ import SwiftUI
 import Combine
 import Network
 
-@MainActor final class ScoreModel: ObservableObject {
-    @Published var terms = [Semester]()
-    @Published var selected = ""
-    @Published var grades = [Grade]()
-    @Published var exams = [LevelExam]()
-    @Published var transcript: Transcript?
-    @Published var lastDesktop: Date?
-    @Published var lastExam: Date?
-    @Published var busy = false
-    @Published var error: String?
-    @Published var retry = 0
-    private var monitor: NWPathMonitor?
-    func watch(_ active: Bool) {
-        monitor?.cancel()
-        monitor = nil
-        if active {
-            let path = NWPathMonitor()
-            path.start(queue: DispatchQueue(label: "score.reachability"))
-            monitor = path
-        }
-    }
-    func retryDesktop(_ client: ServiceClient) async {
-        guard retry > 0 else { return }
-        do {
-            try await Task.sleep(for: .seconds(1))
-            while busy || monitor?.currentPath.status != .satisfied { try await Task.sleep(for: .seconds(1)) }
-            try Task.checkCancellation()
-            await load(client, exam: false, force: true)
-        } catch {}
-    }
-    private var cache = [String: [Grade]]()
 
-    func load(_ client: ServiceClient, exam: Bool, force: Bool = false, term: String? = nil) async {
-        guard !busy else { return }
-        if let term {
-            selected = term
-            grades = cache[term] ?? []
-            error = nil
-            if cache[term] != nil { return }
-        } else if !force, error == nil, let stamp = exam ? lastExam : lastDesktop,
-                  (0..<600).contains(Date().timeIntervalSince(stamp)) { return }
-        busy = true
-        defer { busy = false }
-        error = nil
-        let desktop = DesktopScores(client: client)
-        let mobile = AcademicGateway(client: client)
-        do {
-            if exam {
-                let rows = try await desktop.exams()
-                try Task.checkCancellation()
-                exams = rows
-                lastExam = Date()
-            } else if term == nil {
-                do {
-                    let result = try await desktop.courses()
-                    try Task.checkCancellation()
-                    apply(result)
-                } catch {
-                    try Task.checkCancellation()
-                    if let cause = error as? CampusError {
-                        switch cause {
-                        case .loginProblem, .unsupportedAuthentication, .serviceHTTP(status: 403):
-                            retry = 0
-                            throw cause
-                        default: break
-                        }
-                    }
-                    retry += 1
-                    if transcript != nil || !grades.isEmpty { return }
-                    let choices = try await mobile.semesters()
-                    try Task.checkCancellation()
-                    terms = choices
-                    if !terms.contains(where: { $0.id == selected }) {
-                        selected = terms.first(where: \.current)?.id ?? terms.first?.id ?? ""
-                    }
-                    grades = cache[selected] ?? []
-                }
-            }
-            if !exam && transcript == nil && !selected.isEmpty {
-                let rows = try await mobile.grades(selected)
-                try Task.checkCancellation()
-                cache[selected] = rows
-                grades = rows
-            }
-            try? await client.coordinator.saveSession()
-        } catch {
-            guard !Task.isCancelled else { return }
-            if !exam, let cause = error as? CampusError {
-                switch cause {
-                case .sessionExpired, .loginProblem, .unsupportedAuthentication: retry = 0
-                default: break
-                }
-            }
-            self.error = error.localizedDescription
-        }
-    }
-
-    var latestTerm: String { terms.first { !$0.id.isEmpty && $0.id != "学期未知" }?.id ?? "" }
-
-    func apply(_ result: Transcript) {
-        var groups = Dictionary(grouping: result.grades, by: { $0.term.isEmpty ? "学期未知" : $0.term })
-        terms = [Semester(id: "", name: "全部学期")] + groups.keys.sorted(by: >).map { Semester(id: $0, name: $0) }
-        if (transcript == nil && selected.isEmpty) || !terms.contains(where: { $0.id == selected }) {
-            selected = latestTerm
-        }
-        groups[""] = result.grades
-        cache = groups
-        grades = groups[selected] ?? []
-        transcript = result
-        lastDesktop = Date()
-        retry = 0
-    }
-}
-
-private struct CourseFilter: Equatable {
+struct CourseFilter: Equatable {
     var term = ""
     var query = ""
     var nature = ""
@@ -166,9 +53,10 @@ struct ScoreView: View {
             CampusRecordTabs(folders: ["课程成绩", "等级考试成绩"], selected: $tab, enabled: !model.busy)
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 16) {
-                    if let date = tab == 0 ? model.lastDesktop : model.lastExam {
-                        Text("电脑端教务 · 更新于 \(CampusClock.format(date, "MM-dd HH:mm"))").font(.caption)
-                    } else if tab == 0 && !model.terms.isEmpty { Text("移动端教务").font(.caption) }
+                    if let source = ScoreRepository.source(stamp: tab == 0 ? model.lastDesktop : model.lastExam,
+                                                           mobileAvailable: tab == 0 && !model.terms.isEmpty) {
+                        Text(source).font(.caption)
+                    }
                     HStack {
                         if tab == 0 {
                             Menu(model.terms.first { $0.id == model.selected }?.name ?? "学期") {

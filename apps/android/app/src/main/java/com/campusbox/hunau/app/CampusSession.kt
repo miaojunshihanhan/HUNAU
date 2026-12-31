@@ -131,9 +131,7 @@ internal class CampusSession(val account: String, initial: List<Cookie> = emptyL
     private fun looksLikeSsoLoginPage(page: Pair<HttpUrl, String>): Boolean {
         if (page.first.host != SSO) return false
         val body = page.second
-        return body.contains("CIMS.init", ignoreCase = true) ||
-            body.contains("id=\"casLoginForm\"", ignoreCase = true) ||
-            body.contains("name=\"execution\"", ignoreCase = true)
+        return isLoginForm(page.first.host, body)
     }
     fun login(password: String) {
         val service = "https://$PORTAL/login"

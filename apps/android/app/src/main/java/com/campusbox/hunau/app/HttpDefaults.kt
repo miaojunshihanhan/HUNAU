@@ -39,9 +39,11 @@ private fun looksLikeExpiredSso(response: Response): Boolean {
     }
     if (response.code !in 200..299) return false
     val body = response.peekBody(128 * 1024L).string()
-    return url.host == SSO && (
+    return isLoginForm(url.host, body)
+}
+
+internal fun isLoginForm(host: String, body: String) = host == SSO && (
         body.contains("CIMS.init", ignoreCase = true) ||
             body.contains("id=\"casLoginForm\"", ignoreCase = true) ||
             body.contains("name=\"execution\"", ignoreCase = true)
-        )
-}
+)

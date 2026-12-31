@@ -196,11 +196,13 @@ public actor CampusPageLoader {
 
 nonisolated public func campusRead<T>(_ operation: @escaping () async throws -> T) async throws -> T {
     for delay in [UInt64(400_000_000), UInt64(1_200_000_000)] {
+        try Task.checkCancellation()
         do { return try await operation() }
-        catch let error as CampusError where error.isTransientReadFailure {
+        catch let error as CampusError where error.requestFailure() == .transient {
             try await Task.sleep(nanoseconds: delay)
         }
         catch { throw error }
     }
+    try Task.checkCancellation()
     return try await operation()
 }
