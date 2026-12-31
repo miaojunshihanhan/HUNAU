@@ -84,7 +84,7 @@ class RecoveryTest {
             assertEquals(1,calls.size)
             online = true
             advanceUntilIdle()
-            assertEquals(listOf(0L,3000L,5000L,10000L,20000L,40000L,70000L,100000L),calls)
+            assertEquals(listOf(0L,3000L,4000L,5000L,6000L,7000L,8000L,9000L),calls)
             assertNotNull(model.transcript)
             assertFalse(model.waiting)
         } finally { Dispatchers.resetMain() }

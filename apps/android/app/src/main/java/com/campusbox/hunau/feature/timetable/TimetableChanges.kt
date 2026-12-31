@@ -4,7 +4,7 @@ import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
 
-// 每条规则保存原始课次快照。周次范围变化时，只要这一次仍然存在就可以继续匹配。
+// 每条规则保存操作当时的课次快照，按顺序重放后可逐步撤销。
 internal data class Change(val rows: List<Lesson>, val target: LocalDate?, val node: Int?, val room: String,
     val from: LocalDate? = null, val until: LocalDate? = null) {
     fun encode() = JSONObject().put("target", target?.toString()).put("node", node).put("room", room)
@@ -62,13 +62,22 @@ internal fun Term.adjust(rules: List<Change>): Adjusted {
             moved.keys.removeAll(incoming)
             continue
         }
-        if (rule.rows.isEmpty() || rule.rows.any { it !in source || it in claimed } ||
+        // 先匹配全部当前课次，再统一替换，避免整天调课只生效一部分。
+        val origins = rule.rows.mapNotNull { row ->
+            if (row in source && row !in claimed) row
+            else moved.entries.firstOrNull { it.value.first == row }?.key
+        }
+        if (rule.rows.isEmpty() || origins.distinct().size != rule.rows.size ||
             (rule.target != null && week(rule.target) !in 1..weeks)) {
             pending += rule
             continue
         }
-        claimed += rule.rows
-        if (rule.target != null) for (row in rule.rows) moved[row] = destination(row,rule) to rule
+        claimed += origins
+        rule.rows.forEachIndexed { index, row ->
+            val origin = origins[index]
+            if (rule.target == null) moved.remove(origin)
+            else moved[origin] = destination(row,rule) to rule
+        }
     }
     val retained = source - claimed
     val conflicts = moved.mapNotNull { (from, pair) ->
@@ -85,10 +94,7 @@ internal fun Term.adjust(rules: List<Change>): Adjusted {
     return Adjusted(copy(lessons=result.distinct()),pending,conflicts)
 }
 
-// 只允许选择原始课表中仍有效的课次，避免重复移动或改动已停课的课程。
-internal fun Term.adjustable(rules: List<Change>): List<Lesson> {
-    val current = adjust(rules)
-    val used = rules.filterNot { it in current.pending }.flatMap { it.rows }.toSet()
-    val active = current.term.instances().toSet()
-    return instances().filter { it in active && it !in used }
-}
+internal fun Term.adjustable(rules: List<Change>): List<Lesson> = adjust(rules).term.instances()
+
+// 名称只用于第一层选择，保留每个实际课次供周次和时段联动。
+internal fun List<Lesson>.byCourseName() = groupBy { it.name.trim() }

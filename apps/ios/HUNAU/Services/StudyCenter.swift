@@ -100,7 +100,15 @@ private struct HomeworkCache: Codable {
     func savePlan(_ newPlan: CoursePlan, for session: CampusSession, manual: Bool) throws {
         guard client?.session === session, let store else { throw CampusError.sessionExpired }
         let raw = try JSONEncoder().encode(newPlan)
-        if !manual { imported = CampusClock.format(Date()) }
+        if !manual {
+            // 导入整表时清空原有调整，手动新增一门课程时保留。
+            if let original { save(original.changeKey, [CourseChange]()) }
+            save(newPlan.changeKey, [CourseChange]())
+            original = nil
+            changes = []
+            plan = nil
+            imported = CampusClock.format(Date())
+        }
         store.saveSchedule(account: session.account, value: String(decoding: raw, as: UTF8.self), importedAt: imported)
         restorePlan(newPlan)
         publishWidget()

@@ -26,8 +26,7 @@ import Network
     func retryDesktop(_ client: ServiceClient) async {
         guard retry > 0 else { return }
         do {
-            let delay = [1,2,5,10,20,30][min(retry-1,5)]
-            try await Task.sleep(for: .seconds(delay))
+            try await Task.sleep(for: .seconds(1))
             while busy || monitor?.currentPath.status != .satisfied { try await Task.sleep(for: .seconds(1)) }
             try Task.checkCancellation()
             await load(client, exam: false, force: true)

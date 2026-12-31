@@ -265,16 +265,22 @@ private fun <T> ScheduleChoice(label: String, value: T, options: List<T>, format
     var expanded by remember { mutableStateOf(false) }
     Box(modifier) {
         OutlinedButton({ expanded=true },Modifier.fillMaxWidth(),shape=RoundedCornerShape(12.dp),
+            border=BorderStroke(1.dp,CampusActionGreen.copy(alpha=.55f)),
+            colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.primary),
             contentPadding=PaddingValues(horizontal=12.dp,vertical=8.dp)) {
             Column(Modifier.weight(1f)) {
                 Text(label,style=MaterialTheme.typography.labelMedium)
-                Text(format(value),style=MaterialTheme.typography.bodyLarge,color=MaterialTheme.colorScheme.onSurface)
+                Text(format(value),style=MaterialTheme.typography.bodyLarge)
             }
             Text("▾")
         }
-        DropdownMenu(expanded,{ expanded=false },Modifier.heightIn(max=320.dp)) {
+        DropdownMenu(expanded,{ expanded=false },Modifier.heightIn(max=320.dp),
+            containerColor=MaterialTheme.colorScheme.surface) {
             options.forEach { item ->
-                DropdownMenuItem({ Text(format(item)) },{ expanded=false; select(item) })
+                val active = item == value
+                DropdownMenuItem({ Text(format(item),color=if(active) Color.White else MaterialTheme.colorScheme.primary) },
+                    { expanded=false; select(item) },
+                    modifier=Modifier.background(if(active) CampusActionGreen else Color.Transparent))
             }
         }
     }
@@ -298,22 +304,30 @@ private fun ChangeEditor(term: Term, rules: List<Change>, week: Int, mode: Adjus
     fun slot(n: Int,length: Int) = if (length==1) "第${n}节" else "第$n–${n+length-1}节"
     fun at(w: Int,d: Int) = term.start.plusWeeks(w-1L).plusDays(d-1L)
     fun summary(c: Lesson) = "${c.name} · 第${c.first}周 ${weekday(c.day)} ${slot(c.node,c.length)}"
-    val groups = remember(available) { available.groupBy { it.copy(first=1,last=1) } }
+    val groups = remember(available) { available.byCourseName() }
     val courses = groups.keys.toList()
     var selected by remember(groups) { mutableStateOf(courses.firstOrNull { groups[it]?.any { row -> row.first==week } == true } ?: courses.firstOrNull()) }
-    val course = selected
-    val original = if (single) groups[course].orEmpty() else available
+    val original = if (single) groups[selected].orEmpty() else available
     val weeks = if (range) allWeeks else original.map { it.first }.distinct()
-    var fromWeek by remember(course,batch,weeks) { mutableIntStateOf(week.takeIf { it in weeks } ?: weeks.firstOrNull() ?: 1) }
+    var fromWeek by remember(selected,batch,weeks) { mutableIntStateOf(week.takeIf { it in weeks } ?: weeks.firstOrNull() ?: 1) }
     val daysHere = if (range) days else original.filter { it.first==fromWeek }.map { it.day }.distinct()
-    var fromDay by remember(daysHere) { mutableIntStateOf(daysHere.firstOrNull() ?: 1) }
+    val sessions = original.filter { it.first==fromWeek }
+    var chosen by remember(selected,batch,sessions) { mutableStateOf(sessions.firstOrNull()) }
+    val course = chosen
+    var dayChoice by remember(batch,fromWeek,daysHere) { mutableIntStateOf(daysHere.firstOrNull() ?: 1) }
+    val fromDay = if (single) course?.day ?: 1 else dayChoice
+    fun sessionText(row: Lesson): String {
+        val label = "${weekday(row.day)} ${slot(row.node,row.length)}"
+        return if (sessions.count { it.day==row.day && it.node==row.node && it.length==row.length }>1)
+            "$label · ${row.teacher} ${row.room}" else label
+    }
     val date = at(fromWeek,fromDay)
-    var newWeek by remember(date,batch) { mutableIntStateOf(fromWeek) }
-    var newDay by remember(date,batch) { mutableIntStateOf(fromDay) }
+    var newWeek by remember(date,batch,course) { mutableIntStateOf(fromWeek) }
+    var newDay by remember(date,batch,course) { mutableIntStateOf(fromDay) }
     val target = at(newWeek,newDay)
     var node by remember(course,batch) { mutableStateOf<Int?>(null) }
     val rows = if (range) applied.term.instances().filter { term.dateOf(it) in date..target }
-        else original.filter { it.first==fromWeek && it.day==fromDay }
+        else if (single) listOfNotNull(course) else sessions.filter { it.day==fromDay }
     val draft = Change(rows,target.takeUnless { stop },node,"",date.takeIf { range },target.takeIf { range })
     val valid = rows.isNotEmpty() && (stop || date!=target || (single && node!=null && node!=course?.node))
     var confirm by remember { mutableStateOf(false) }
@@ -344,18 +358,18 @@ private fun ChangeEditor(term: Term, rules: List<Change>, week: Int, mode: Adjus
                         HorizontalDivider()
                     }
                 } else {
-                    CampusRecordTabs(if (stop) listOf("停一节课","日期范围") else listOf("调一节课","调一天课"),batch,true) { batch=it }
+                    CampusRecordTabs(if (stop) listOf("停一节课","停几天课") else listOf("调一节课","调一天课"),batch,true) { batch=it }
                     if (weeks.isEmpty()) Text("暂无课程") else {
-                        if (single && course!=null) {
-                            ScheduleChoice("课程",course,courses,{ row ->
-                                if (courses.count { it.name==row.name }==1) row.name
-                                else "${row.name} · ${weekday(row.day)} ${slot(row.node,row.length)} ${row.teacher} ${row.room}"
-                            }) { selected=it }
+                        if (single && selected != null) {
+                            ScheduleChoice("课程",selected.orEmpty(),courses,{ it }) { selected=it }
                         }
                         Row(horizontalArrangement=Arrangement.spacedBy(10.dp),verticalAlignment=Alignment.CenterVertically) {
                             ScheduleChoice(if(range) "开始周次" else "原周次",fromWeek,weeks,::weekText,Modifier.weight(1f)) { fromWeek=it }
-                            if (single && course!=null) Text("${weekday(course.day)}\n${slot(course.node,course.length)}",Modifier.weight(1f))
-                            else ScheduleChoice(if(range) "开始星期" else "原星期",fromDay,daysHere,::weekday,Modifier.weight(1f)) { fromDay=it }
+                            if (single && course!=null) {
+                                if (sessions.size>1) ScheduleChoice("原课次",course,sessions,::sessionText,Modifier.weight(1f)) { chosen=it }
+                                else Text(sessionText(course),Modifier.weight(1f))
+                            }
+                            else ScheduleChoice(if(range) "开始星期" else "原星期",fromDay,daysHere,::weekday,Modifier.weight(1f)) { dayChoice=it }
                         }
                         if (!stop || range) {
                             HorizontalDivider()
@@ -378,12 +392,26 @@ private fun ChangeEditor(term: Term, rules: List<Change>, week: Int, mode: Adjus
                             if (range && target < date) Text("结束时间早于开始时间")
                             else if (rows.isEmpty()) Text("暂无课程")
                             else {
-                                if (!stop) Text("${date.caption()} → ${target.caption()}",color=green)
-                                rows.forEach { row ->
-                                    Text(summary(row),style=MaterialTheme.typography.bodyMedium)
-                                    if (!stop && single) {
-                                        val to = term.destination(row,draft)
-                                        Text("→ 第${to.first}周 ${weekday(to.day)} ${slot(to.node,to.length)}",color=green)
+                                if (!stop) {
+                                    if (single) Text(rows.first().name,style=MaterialTheme.typography.titleMedium)
+                                    val before = if (single) slot(rows.first().node,rows.first().length) else ""
+                                    val after = if (single) slot(node ?: rows.first().node,rows.first().length) else ""
+                                    Text("原时间   第${fromWeek}周  ${date.caption()}  $before",
+                                        style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text("新时间   第${newWeek}周  ${target.caption()}  $after",
+                                        style=MaterialTheme.typography.titleSmall,color=green)
+                                }
+                                if (stop || !single) {
+                                    Text("共 ${rows.size} 次课",style=MaterialTheme.typography.labelLarge,color=green)
+                                    rows.groupBy { term.dateOf(it) }.toSortedMap().forEach { (day,lessons) ->
+                                        HorizontalDivider()
+                                        if (stop) Text("第${term.week(day)}周  ${day.caption()}",style=MaterialTheme.typography.titleSmall,color=green)
+                                        lessons.sortedBy { it.node }.forEach { row ->
+                                            Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
+                                                Text(slot(row.node,row.length),style=MaterialTheme.typography.bodyMedium)
+                                                Text(row.name,Modifier.weight(1f),style=MaterialTheme.typography.titleSmall)
+                                            }
+                                        }
                                     }
                                 }
                             }

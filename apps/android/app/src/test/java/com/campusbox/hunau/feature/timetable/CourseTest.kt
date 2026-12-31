@@ -28,16 +28,37 @@ class CourseTest {
         assertEquals("新教室",result.term.weekLessons(2).single().room)
     }
 
+    @Test fun namesAreUniqueButSessionsRemainSelectable() {
+        val late = lesson.copy(name=" "+lesson.name, node=5,room="B")
+        val grouped = term.copy(weeks=2,lessons=listOf(lesson,late)).instances().byCourseName()
+        assertEquals(listOf(lesson.name),grouped.keys.toList())
+        assertEquals(listOf(1,5),grouped.getValue(lesson.name).filter { it.first==2 }.map { it.node })
+    }
+
     @Test fun onlyAvailableWeeksCanBeSelected() {
         val odd = term.copy(weeks=6,lessons=listOf(lesson.copy(type=1)))
         val rows = odd.adjustable(emptyList())
         assertEquals(listOf(1,3,5),rows.map { it.first })
         val move = Change(listOf(rows.first()),monday.plusDays(4),null,"")
         val stop = Change(listOf(rows.last()),null,null,"")
-        assertEquals(listOf(3),odd.adjustable(listOf(move,stop)).map { it.first })
+        assertEquals(listOf(1,3),odd.adjustable(listOf(move,stop)).map { it.first })
         val moved = odd.destination(rows.first(),move)
         assertEquals(lesson.room,moved.room)
         assertEquals(lesson.node,moved.node)
+    }
+
+    @Test fun rescheduleThenMoveDayStopAndUndo() {
+        val single = term.copy(lessons=listOf(lesson.copy(last=1)))
+        val first = Change(single.instances(),monday.plusDays(8),5,"B")
+        val current = single.adjustable(listOf(first)).single()
+        assertEquals(single.destination(single.instances().single(),first),current)
+        val day = Change(listOf(current),monday.plusDays(16),null,"")
+        val next = single.adjustable(listOf(first,day)).single()
+        assertEquals(current.copy(first=3,last=3,day=3),next)
+        val stop = Change(listOf(next),null,null,"")
+        assertTrue(single.adjustable(listOf(first,day,stop)).isEmpty())
+        assertEquals(listOf(next),single.adjustable(listOf(first,day)))
+        assertTrue(day in single.adjust(listOf(day)).pending)
     }
 
     @Test fun consecutivePeriodsHaveOneReminderAndOneEnd() {

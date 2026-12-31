@@ -4,6 +4,32 @@ import Testing
 
 @MainActor
 struct HUNAUTests {
+    @Test func moveAgainThenStopAndUndo() throws {
+        let start = try #require(CampusClock.date("2026-09-07"))
+        let plan = CoursePlan(name: "秋", start: start, weeks: 3, lessons: [Lesson(name: "数学", last: 1)])
+        let first = CourseChange(rows: plan.adjustable([]), target: CampusClock.days(8, from: start), node: 5, room: "B")
+        let current = try #require(plan.adjustable([first]).first)
+        #expect(current.first == 2 && current.day == 2 && current.node == 5)
+        let day = CourseChange(rows: [current], target: CampusClock.days(16, from: start), node: nil, room: "")
+        let next = try #require(plan.adjustable([first,day]).first)
+        #expect(next.first == 3 && next.day == 3 && next.room == "B")
+        let stop = CourseChange(rows: [next], target: nil, node: nil, room: "")
+        #expect(plan.adjustable([first,day,stop]).isEmpty)
+        #expect(plan.adjustable([first,day]) == [next])
+        #expect(plan.adjusted([day]).pending.contains(day.id))
+    }
+
+    @Test func uniqueCourseNamesKeepSeparateSessions() throws {
+        let start = try #require(CampusClock.date("2026-09-07"))
+        let plan = CoursePlan(name: "秋", start: start, weeks: 1,
+                              lessons: [Lesson(name: "数学"), Lesson(name: " 数学 ", node: 4)])
+        let rows = plan.adjustable([])
+        #expect(rows.courseNames == ["数学"])
+        let second = try #require(rows.last)
+        let stop = CourseChange(rows: [second], target: nil, node: nil, room: "")
+        #expect(plan.adjustable([stop]).map(\.node) == [1])
+    }
+
     @Test func localAdjustmentsPreserveOriginalAndDetectConflicts() throws {
         let start = try #require(CampusClock.date("2026-09-07"))
         let lesson = Lesson(name: "示例课程", last: 2)

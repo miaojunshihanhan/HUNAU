@@ -43,7 +43,7 @@ extension CoursePlan {
         let source = Set(lessons.flatMap(instances))
         var claimed = Set<Lesson>(), pending = Set<UUID>(), conflicts = Set<UUID>()
         var moved = [(Lesson, UUID)]()
-        // 先调课后停课，原始课次缺失时整条规则待处理，保留撤销入口。
+        // 先调课后停课，每条记录匹配上一次调整后的实际课次。
         for rule in changes.filter({ $0.target != nil }) + changes.filter({ $0.target == nil }) {
             if let range = rule.range {
                 let removed = source.subtracting(claimed).filter { range.contains(dateOf($0)) }
@@ -53,12 +53,18 @@ extension CoursePlan {
                 claimed.formUnion(removed)
                 continue
             }
-            guard !rule.rows.isEmpty, rule.rows.allSatisfy({ source.contains($0) && !claimed.contains($0) }),
+            let original = Set(rule.rows).intersection(source).subtracting(claimed)
+            let incoming = Set(rule.rows).subtracting(original)
+            let indices = Set(moved.indices.filter { incoming.contains(moved[$0].0) })
+            // 整天调课必须全部匹配，缺失前置调整时保留为待处理。
+            guard !rule.rows.isEmpty, original.count + indices.count == rule.rows.count,
+                  Set(indices.map { moved[$0].0 }) == incoming,
                   rule.target.map({ (1...weeks).contains(week($0)) }) ?? true else {
                 pending.insert(rule.id)
                 continue
             }
-            claimed.formUnion(rule.rows)
+            claimed.formUnion(original)
+            for i in indices.sorted(by: >) { moved.remove(at: i) }
             if rule.target != nil { moved += rule.rows.map { (destination($0,rule),rule.id) } }
         }
         let remaining = source.subtracting(claimed)
@@ -88,7 +94,17 @@ extension Date {
     }
 }
 
+extension Array where Element == Lesson {
+    // 只合并选择器中的名称，原始课次仍用于单次调停课。
+    var courseNames: [String] {
+        var seen = Set<String>()
+        return map(\.choiceName).filter { seen.insert($0).inserted }
+    }
+}
+
 extension Lesson {
+    var choiceName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
+
     var slotTimes: String {
         guard let start = SchoolPeriod.school[node], let end = SchoolPeriod.school[endNode] else { return "" }
         return "\(start.startTime)–\(end.endTime)"
@@ -98,11 +114,9 @@ extension Lesson {
 extension CoursePlan {
     func adjustable(_ rules: [CourseChange]) -> [Lesson] {
         let current = adjusted(rules)
-        let used = Set(rules.filter { !current.pending.contains($0.id) }.flatMap(\.rows))
-        let active = Set(current.plan.lessons.flatMap(instances))
         var seen = Set<Lesson>()
-        return lessons.flatMap(instances).filter {
-            active.contains($0) && !used.contains($0) && seen.insert($0).inserted
+        return current.plan.lessons.flatMap(instances).filter {
+            seen.insert($0).inserted
         }.sorted { ($0.first,$0.day,$0.node) < ($1.first,$1.day,$1.node) }
     }
 }
@@ -116,7 +130,9 @@ struct ChangeEditor: View {
     @EnvironmentObject private var study: StudyCenter
     @Environment(\.dismiss) private var dismiss
     @State private var batch = 0
-    @State private var selected: Lesson?
+    @State private var selected = ""
+    @State private var session: Lesson?
+    @State private var expanded: String?
     @State private var originalWeek = 1
     @State private var originalDay = 1
     @State private var targetWeek = 1
@@ -136,19 +152,10 @@ struct ChangeEditor: View {
     private func date(_ w: Int, _ d: Int) -> Date {
         CampusClock.days((w-1)*7+d-1, from: plan.start)
     }
-    private func group(_ row: Lesson) -> Lesson {
-        var course = row
-        course.first = 1
-        course.last = 1
-        return course
-    }
-    private var courses: [Lesson] {
-        var seen = Set<Lesson>()
-        return available.map(group).filter { seen.insert($0).inserted }
-    }
     private var originals: [Lesson] {
-        batch == 1 ? available : available.filter { group($0) == selected }
+        batch == 1 ? available : available.filter { $0.choiceName == selected }
     }
+    private var sessions: [Lesson] { originals.filter { $0.first == originalWeek } }
     private var weeks: [Int] { range ? allWeeks : Set(originals.map(\.first)).sorted() }
     private var weekdays: [Int] {
         range ? days : Set(originals.filter { $0.first == originalWeek }.map(\.day)).sorted()
@@ -156,7 +163,7 @@ struct ChangeEditor: View {
     private var start: Date { date(originalWeek,originalDay) }
     private var target: Date { date(targetWeek,targetDay) }
     private var draft: CourseChange {
-        var rows = originals.filter { $0.first == originalWeek && $0.day == originalDay }
+        var rows = sessions.filter { batch == 0 ? $0 == session : $0.day == originalDay }
         if range, let current = study.plan {
             rows = current.lessons.flatMap(current.instances).filter { plan.dateOf($0) >= start && plan.dateOf($0) <= target }
         }
@@ -169,55 +176,87 @@ struct ChangeEditor: View {
         targetDay = originalDay
         node = 0
     }
-    private func resetSource() {
-        originalWeek = weeks.contains(week) ? week : weeks.first ?? 1
-        originalDay = weekdays.first ?? 1
+    private func resetSession() {
+        session = batch == 0 ? sessions.first : nil
+        originalDay = session?.day ?? weekdays.first ?? 1
         resetTarget()
+    }
+    private func resetSource() {
+        expanded = nil
+        originalWeek = weeks.contains(week) ? week : weeks.first ?? 1
+        resetSession()
     }
     private func prepare() {
         guard !records else { return }
         available = plan.adjustable(study.changes)
-        selected = (available.first { $0.first == week } ?? available.first).map(group)
+        selected = (available.first { $0.first == week } ?? available.first)?.choiceName ?? ""
         resetSource()
     }
     private func choice<T: Hashable>(_ title: String, _ value: T, _ list: [T],
                                      _ format: (T) -> String, _ pick: @escaping (T) -> Void) -> some View {
         let labels = list.map(format)
-        return Menu {
-            ForEach(list.indices, id: \.self) { i in
-                Button(labels[i]) { pick(list[i]) }
+        let open = expanded == title
+        let accent = HUNAUColors.action
+        let current = format(value)
+        return VStack(spacing: 0) {
+            Button {
+                expanded = open ? nil : title
+            } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(title).font(.caption).foregroundStyle(accent)
+                        Text(current).foregroundStyle(.primary)
+                    }
+                    Spacer(minLength: 4)
+                    Image(systemName: open ? "chevron.up" : "chevron.down").font(.caption).foregroundStyle(accent)
+                }.padding(12).contentShape(Rectangle())
             }
-        } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(title).font(.caption).foregroundStyle(.secondary)
-                    Text(format(value)).foregroundStyle(.primary).multilineTextAlignment(.leading)
+            if open {
+                ForEach(list.indices, id: \.self) { i in
+                    let active = list[i] == value
+                    Button {
+                        expanded = nil
+                        pick(list[i])
+                    } label: {
+                        Text(labels[i]).frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(12).foregroundStyle(active ? Color.white : accent)
+                            .background(active ? accent : accent.opacity(0.06))
+                    }
                 }
-                Spacer(minLength: 4)
-                Image(systemName: "chevron.down").font(.caption)
-            }.padding(12).overlay(RoundedRectangle(cornerRadius: 12).stroke(.secondary.opacity(0.4)))
+            }
         }
+        .buttonStyle(.plain).multilineTextAlignment(.leading)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(RoundedRectangle(cornerRadius: 12).stroke(accent.opacity(0.5)).allowsHitTesting(false))
     }
-    private func courseName(_ row: Lesson) -> String {
-        guard courses.filter({ $0.name == row.name }).count > 1 else { return row.name }
-        return "\(row.name) · \(dayName(row.day)) \(slot(row.node,row.length)) \(row.teacher) \(row.room)"
+    private func sessionName(_ row: Lesson) -> String {
+        let time = "\(dayName(row.day)) \(slot(row.node,row.length))"
+        guard sessions.contains(where: { $0 != row && $0.day == row.day && $0.node == row.node }) else { return time }
+        return [time,row.teacher,row.room].filter { !$0.isEmpty }.joined(separator: " · ")
     }
     @ViewBuilder private var form: some View {
-        CampusRecordTabs(folders: stop ? ["停一节课","日期范围"] : ["调一节课","调一天课"], selected: $batch)
+        CampusRecordTabs(folders: stop ? ["停一节课","停几天课"] : ["调一节课","调一天课"], selected: $batch)
             .onChange(of: batch) { _ in resetSource() }
         if weeks.isEmpty { Text("暂无课程") }
         else {
-            if batch == 0, let course = selected {
-                choice("课程",course,courses,courseName) { selected = $0; resetSource() }
+            if batch == 0 {
+                choice("课程",selected,available.courseNames,{ $0 }) { selected = $0; resetSource() }
             }
-            HStack {
+            HStack(alignment: .top) {
                 choice(range ? "开始周次" : "原周次",originalWeek,weeks,weekName) {
                     originalWeek = $0
-                    originalDay = weekdays.first ?? 1
-                    resetTarget()
+                    resetSession()
                 }
-                if batch == 0, let course = selected {
-                    Text("\(dayName(course.day))  \(slot(course.node,course.length))").frame(maxWidth: .infinity)
+                if batch == 0, let course = session {
+                    if sessions.count > 1 {
+                        choice("原课次",course,sessions,sessionName) {
+                            session = $0
+                            originalDay = $0.day
+                            resetTarget()
+                        }
+                    } else {
+                        Text(sessionName(course)).frame(maxWidth: .infinity)
+                    }
                 } else {
                     choice(range ? "开始星期" : "原星期",originalDay,weekdays,dayName) {
                         originalDay = $0
@@ -228,12 +267,12 @@ struct ChangeEditor: View {
             if !stop || range {
                 Divider()
                 Text(range ? "截至" : "调到").font(.headline)
-                HStack {
+                HStack(alignment: .top) {
                     choice(range ? "结束周次" : "新周次",targetWeek,allWeeks,weekName) { targetWeek = $0 }
                     choice(range ? "结束星期" : "新星期",targetDay,days,dayName) { targetDay = $0 }
                 }
             }
-            if !stop && batch == 0, let course = selected {
+            if !stop && batch == 0, let course = session {
                 let starts = SchoolPeriod.school.keys.sorted().filter { n in
                     n != course.node && (n..<(n+course.length)).allSatisfy { SchoolPeriod.school[$0] != nil }
                 }
@@ -247,20 +286,44 @@ struct ChangeEditor: View {
         Text("\(row.name) · 第\(row.first)周 \(dayName(row.day)) \(slot(row.node,row.length))").font(.subheadline)
     }
 
+    private func timing(_ label: String, _ date: Date, _ row: Lesson? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text("\(weekName(plan.week(date))) · \(date.courseCaption)").font(.subheadline.bold())
+            if let row { Text("\(slot(row.node,row.length))  \(row.slotTimes)").font(.subheadline) }
+        }
+    }
+
     private func preview(_ change: CourseChange) -> some View {
-        VStack(alignment: .leading,spacing: 6) {
+        let groups = Dictionary(grouping: change.rows, by: plan.dateOf)
+        return VStack(alignment: .leading,spacing: 10) {
             if range && target < start { Text("结束时间早于开始时间") }
-            else if change.rows.isEmpty { Text("暂无课程") }
-            else {
-                if !stop { Text("\(start.courseCaption) → \(target.courseCaption)").foregroundStyle(HUNAUColors.action) }
-                ForEach(change.rows,id: \.self) { row in
-                    summary(row)
-                    if !stop && batch == 0 {
-                        let to = plan.destination(row,change)
-                        Text("→ 第\(to.first)周 \(dayName(to.day)) \(slot(to.node,to.length))").foregroundStyle(HUNAUColors.action)
+            else if let first = change.rows.first {
+                if !stop {
+                    timing("原时间",start,batch == 0 ? first : nil)
+                    Divider()
+                    timing("新时间",target,batch == 0 ? plan.destination(first,change) : nil)
+                        .foregroundStyle(HUNAUColors.action)
+                }
+                if stop || batch == 1 {
+                    Text((stop ? "停课" : "调课") + " · 共\(change.rows.count)次").font(.headline)
+                    ForEach(groups.keys.sorted(),id: \.self) { day in
+                        let rows = (groups[day] ?? []).sorted { $0.node < $1.node }
+
+                        if stop {
+                            Text("\(weekName(plan.week(day))) · \(day.courseCaption)")
+                                .font(.subheadline.bold()).foregroundStyle(HUNAUColors.action)
+                        }
+                        ForEach(rows.indices,id: \.self) { i in
+                            let row = rows[i]
+                            VStack(alignment: .leading,spacing: 3) {
+                                Text(row.choiceName).font(.body.weight(.medium))
+                                Text("\(slot(row.node,row.length))  \(row.slotTimes)").font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        }
                     }
                 }
-            }
+            } else { Text("暂无课程") }
         }.frame(maxWidth: .infinity, alignment: .leading).padding(12)
             .background(HUNAUColors.action.opacity(0.07),in: RoundedRectangle(cornerRadius: 12))
     }

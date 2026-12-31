@@ -67,7 +67,23 @@ internal class TimetableRepository(context: Context, account: String? = null) {
 
     private fun save(raw: String, term: Term): TimetableState {
         val imported = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm"))
-        local.saveSchedule(owner, raw, imported)
+        // 解析成功后才清除旧调整，取消选择或导入失败时仍可使用原课表。
+        val previous = local.schedule(owner)?.first?.let { runCatching { parseTerm(it) }.getOrNull() }
+        val prefs = app.prefs(owner)
+        val keys = setOfNotNull(previous?.let(::key),key(term))
+        val backup = keys.associateWith { prefs.getString(it,null) }
+        try {
+            val clear = prefs.edit()
+            keys.forEach { clear.remove(it) }
+            check(clear.commit())
+            // SQLite INSERT OR REPLACE 在一次写入中替换本账号的全部课程。
+            local.saveSchedule(owner, raw, imported)
+        } catch (e: Exception) {
+            val restore = prefs.edit()
+            backup.forEach { (id,value) -> restore.putString(id,value) }
+            restore.commit()
+            throw e
+        }
         CourseReminderScheduler.refresh(app)
         return snapshot(term, imported)
     }

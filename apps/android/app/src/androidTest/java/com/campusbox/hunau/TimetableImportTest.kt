@@ -77,9 +77,15 @@ class TimetableImportTest {
         val saved = repository.importStream(source.byteInputStream())
         assertEquals("数学", saved.term!!.lessons.single().name)
         assertEquals(saved, repository.read())
+        val stop = Change(listOf(saved.term!!.instances().first()),null,null,"")
+        repository.adjust(saved,listOf(stop))
+        assertTrue(repository.read().term!!.weekLessons(1).isEmpty())
+        val replaced = repository.importStream(source.byteInputStream())
+        assertTrue(replaced.changes.isEmpty())
+        assertEquals(saved.term,repository.read().term)
         for (invalid in listOf("invalid".toByteArray(), ByteArray(2_000_001))) {
             assertTrue(runCatching { repository.importStream(invalid.inputStream()) }.isFailure)
-            assertEquals(saved, repository.read())
+            assertEquals(replaced, repository.read())
         }
     }
 }

@@ -122,7 +122,6 @@ internal class ScoreModel(
     var lastExam by mutableLongStateOf(0L)
         private set
     private var retryJob: Job? = null
-    private var failures = 0
     private var online: (() -> Boolean)? = null
     var waiting by mutableStateOf(false)
         private set
@@ -137,9 +136,8 @@ internal class ScoreModel(
         val connected = online ?: return
         retryJob?.cancel()
         retryJob = viewModelScope.launch {
-            delay(listOf(1L,2L,5L,10L,20L,30L)[failures.coerceAtMost(5)]*1000)
+            delay(1000)
             while (!connected() || busy) delay(1000)
-            failures++
             refresh(true, automatic=true)
         }
     }
@@ -216,7 +214,6 @@ internal class ScoreModel(
     fun refresh() {
         if (busy) return
         retryJob?.cancel()
-        failures = 0
         waiting = false
         refresh(true)
     }
@@ -243,7 +240,6 @@ internal class ScoreModel(
                     }
                     if (result != null) {
                         waiting = false
-                        failures = 0
                         val previous = selected?.id
                         val groups = result.rows.groupBy { it.fields["开课学期"]?.takeIf(String::isNotBlank) ?: "学期未知" }
                         cache.clear()
