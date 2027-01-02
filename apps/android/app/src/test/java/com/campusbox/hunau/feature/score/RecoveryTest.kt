@@ -55,6 +55,52 @@ class RecoveryTest {
         assertEquals("80", rows.courseMetrics("", CourseFilter(), totals).toMap()["平均成绩"])
     }
 
+    @Test fun skipsFutureAndEmptyTermsAndRestoresDesktop() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val api = org.mockito.Mockito.mock(ScoreApi::class.java)
+            val terms = (3 downTo 1).map { Semester("$it", "$it", it == 2) }
+            org.mockito.Mockito.doReturn(terms).`when`(api).semesters()
+            val grade = desktopGrade(mapOf("课程名称" to "示例", "开课学期" to "2"))
+            org.mockito.Mockito.doReturn(listOf(grade)).`when`(api).grades("1")
+            val desktop = Transcript(listOf(grade), emptyMap())
+            var saved: SavedScores? = null
+            val first = ScoreModel(api, { delay(1200); desktop }, io = dispatcher, persist = { saved = it })
+            advanceTimeBy(900)
+            assertEquals("1", first.selected?.id)
+            org.mockito.Mockito.verify(api, org.mockito.Mockito.never()).grades("3")
+            advanceUntilIdle()
+            assertEquals("2", first.selected?.id)
+            val cached = requireNotNull(saved)
+            val restored = ScoreModel(api, { throw IOException() }, io = dispatcher,
+                now = { cached.stamp + 600001 }, saved = cached)
+            assertEquals(cached.stamp, restored.lastDesktop)
+            advanceUntilIdle()
+            assertSame(desktop, restored.transcript)
+            org.mockito.Mockito.verify(api).semesters()
+        } finally { Dispatchers.resetMain() }
+    }
+
+    @Test fun mobileSessionErrorDoesNotStopDesktopRetries() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        try {
+            val api = org.mockito.Mockito.mock(ScoreApi::class.java)
+            org.mockito.Mockito.doAnswer { throw SessionExpired() }.`when`(api).semesters()
+            var calls = 0
+            val model = ScoreModel(api, {
+                if (++calls < 3) throw IOException()
+                Transcript(emptyList(), emptyMap())
+            }, io = dispatcher)
+            model.monitor { true }
+            advanceUntilIdle()
+            assertNotNull(model.transcript)
+            assertEquals(3, calls)
+            org.mockito.Mockito.verify(api).semesters()
+        } finally { Dispatchers.resetMain() }
+    }
+
     @Test fun retriesDesktopAfterMobileFallbackOnReentry() = runTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         Dispatchers.setMain(dispatcher)
@@ -63,14 +109,14 @@ class RecoveryTest {
             val api = org.mockito.Mockito.mock(ScoreApi::class.java)
             org.mockito.Mockito.doReturn(listOf(Semester("2", "第二学期", false), Semester("1", "第一学期", true))).`when`(api).semesters()
             val grade = Grade("数学", "90", null, null, null, null, null)
-            org.mockito.Mockito.doReturn(listOf(grade)).`when`(api).grades("2")
+            org.mockito.Mockito.doReturn(listOf(grade)).`when`(api).grades("1")
             val detailed = Transcript(emptyList(), mapOf("所修门数" to "0"))
             val model = ScoreModel(api, desktop = {
                 if (++attempts == 1) throw SessionExpired()
                 detailed
             }, io = dispatcher)
             advanceUntilIdle()
-            assertEquals("2", model.selected?.id)
+            assertEquals("1", model.selected?.id)
             assertEquals("90", model.grades?.single()?.score)
             assertNull(model.transcript)
             model.pause()

@@ -72,7 +72,7 @@ import Combine
         clearRoom(); history = nil; tab = next; date = Date(); refresh()
     }
     private func run<T:Sendable>(_ load:@escaping @Sendable (LibraryAPI) async throws -> T,
-                                 write:Bool = false, done:@escaping (T) -> Void) {
+                                 write:Bool = false, verifySign:Bool = false, done:@escaping (T) -> Void) {
         guard !writing else { return }
         task?.cancel()
         busy = true
@@ -100,7 +100,14 @@ import Combine
                 }
                 if write {
                     clearRoom()
-                    feedback = CampusFeedback(errorText,.failure)
+                    // 签到超时后只查询状态，避免重复写入。
+                    if verifySign && !(error is LibraryFailure) {
+                        feedback = CampusFeedback(errorText,.pending)
+                        refresh()
+                    } else {
+                        feedback = CampusFeedback(errorText,.failure)
+                        if verifySign { errorText = "" }
+                    }
                 }
             }
         }
@@ -209,14 +216,20 @@ import Combine
             self?.submit("预约") { try await $0.reserve(id,number,t,quick) }
         }
     }
-    private func submit(_ title:String,_ perform:@escaping @Sendable (LibraryAPI) async throws -> Void) {
-        run(perform,write:true) { _ in
+    private func submit(_ title:String,verifySign:Bool = false,_ perform:@escaping @Sendable (LibraryAPI) async throws -> Void) {
+        run(perform,write:true,verifySign:verifySign) { _ in
             self.clearRoom()
             self.feedback = CampusFeedback(title+"成功")
             self.refresh()
         }
     }
     func action(_ row:LibraryItem,_ key:String,_ title:String) {
+        if key == "sign" {
+            guard ready, history == nil, row["status"] == "0",
+                  current.contains(where: { $0["id"] == row["id"] && $0["status"] == "0" }) else { return }
+            submit(title,verifySign:true) { try await $0.action(key,row) }
+            return
+        }
         if key == "cancel" {
             let day = Int64(row["startTime"]).flatMap { ms -> String? in
                 guard ms > 0 else { return nil }

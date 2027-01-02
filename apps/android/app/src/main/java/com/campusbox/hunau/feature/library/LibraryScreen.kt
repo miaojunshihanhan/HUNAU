@@ -30,7 +30,11 @@ internal fun LibraryScreen(m:LibraryModel,secondary:Boolean,bottom:Dp,back:()->U
     val feedback=LocalFeedback.current
     LaunchedEffect(notice) {
         if(notice.isNotBlank()) {
-            feedback.show(notice,if(notice.endsWith("成功")) FeedbackKind.Success else FeedbackKind.Failure)
+            feedback.show(notice,when {
+                notice.endsWith("成功") -> FeedbackKind.Success
+                notice.startsWith("结果待确认") -> FeedbackKind.Pending
+                else -> FeedbackKind.Failure
+            })
             notice=""
         }
     }

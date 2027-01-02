@@ -3,6 +3,23 @@ package com.campusbox.hunau.feature.score
 // 学期列表按降序排列，缺失学期的课程仍可通过全部学期查看。
 internal fun latestTerm(terms: List<Semester>) = terms.firstOrNull { it.id.isNotBlank() && it.id != "学期未知" }?.id.orEmpty()
 internal data class Semester(val id: String, val name: String, val current: Boolean)
+// 教务学期列表已按时间倒序，当前学期之前的条目是尚未开始的学期。
+internal fun mobileTerms(choices: List<Semester>, now: Long): List<Semester> {
+    val current = choices.indexOfFirst { it.current }
+    if (current >= 0) return choices.drop(current)
+    val today = java.time.Instant.ofEpochMilli(now).atZone(java.time.ZoneId.of("Asia/Shanghai"))
+    val cutoff = when (today.monthValue) {
+        1 -> (today.year - 1) * 10 + 1
+        in 2..8 -> (today.year - 1) * 10 + 2
+        else -> today.year * 10 + 1
+    }
+    val format = Regex("""^(\d{4})(?:-\d{4})?-?([12])$""")
+    return choices.filter { term ->
+        val parts = format.matchEntire(term.id)?.groupValues
+        parts == null || parts[1].toInt() * 10 + parts[2].toInt() <= cutoff
+    }
+}
+
 internal data class Grade(
     val name: String, val score: String, val credit: String?, val code: String?,
     val nature: String?, val attribute: String?, val exam: String?,

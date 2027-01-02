@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ScoreView: View {
+    @EnvironmentObject private var environment: HUNAUEnvironment
     let client: ServiceClient
     @ObservedObject var model: ScoreModel
     @State private var feedback: CampusFeedback?
@@ -81,7 +82,11 @@ struct ScoreView: View {
         .padding(.horizontal, 16)
         .task(id: "\(phase)-\(tab)") {
             guard phase == .active else { return }
-            model.watch(true)
+            model.restore(environment.localStore, account: client.session.account)
+            model.watch(tab == 0)
+            while model.busy {
+                do { try await Task.sleep(for: .milliseconds(50)) } catch { return }
+            }
             if tab != 0 || !model.waiting { await model.load(client, exam: tab == 1) }
         }
         .task(id: "\(phase)-\(tab)-\(model.waiting)") {

@@ -184,7 +184,15 @@ internal fun CampusNavigation(account: com.campusbox.hunau.core.session.CampusSe
                     val graph = remember(page) { nav.getBackStackEntry(CampusGraph) }
                     val model = viewModel<ScoreModel>(graph, key = "score-" + account.account + "-" + session.generation) {
                         val gateway = AcademicGateway(account)
-                        ScoreModel(ScoreApi(gateway::token, gateway::grades), { desktop.load() }, desktop::loadExams) {
+                        val snapshot = session.snapshot()
+                        val storage = com.campusbox.hunau.core.storage.CampusLocalStore.get(context)
+                        val key = "scores.v1." + account.account
+                        ScoreModel(ScoreApi(gateway::token, gateway::grades), { desktop.load() }, desktop::loadExams,
+                            saved = SavedScores.decode(storage.setting(key)),
+                            persist = { saved ->
+                                val raw = saved.encode()
+                                session.ifCurrent(snapshot) { storage.setSetting(key, raw) }
+                            }) {
                             session.saveSession(account)
                         }
                     }

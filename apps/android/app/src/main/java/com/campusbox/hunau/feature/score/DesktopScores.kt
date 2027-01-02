@@ -131,8 +131,7 @@ internal fun parseTranscript(html: String): Transcript {
         val fields = headers.zip(cells.map { it.text().trim() }).filter { (k, v) ->
             k.isNotBlank() && k != "序号" && v.isNotBlank()
         }.toMap()
-        Grade(fields.getValue("课程名称"), fields["成绩"] ?: "暂无", fields["学分"], fields["课程编号"],
-            fields["课程性质"], fields["课程属性"], fields["考试性质"], fields)
+        desktopGrade(fields)
     }
     val text = doc.text()
     val summary = listOf("所修门数", "所修总学分", "平均学分绩点", "平均成绩").mapNotNull { label ->

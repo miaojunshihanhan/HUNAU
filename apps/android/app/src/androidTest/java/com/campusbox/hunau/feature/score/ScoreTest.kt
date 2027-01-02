@@ -20,6 +20,20 @@ class ScoreTest {
         {"courseName":"高等数学","credit":2.5,"fraction":59,"usualScore":85,"finalScore":48,"gradePoint":0,"examinationNature":"补考","kcbh":"A1"},
         {"courseName":"体育","credit":"1","fraction":"优秀"}]}]}"""
 
+    @Test fun restoresOnlySavedAccount() = kotlinx.coroutines.runBlocking {
+        val context = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().targetContext
+        val db = java.util.UUID.randomUUID().toString()
+        val store = com.campusbox.hunau.core.storage.CampusLocalStore(context, db)
+        val fields = mapOf("课程名称" to "示例", "开课学期" to "1", "成绩" to "92", "平时成绩" to "90")
+        val saved = SavedScores(Transcript(listOf(desktopGrade(fields)), mapOf("平均成绩" to "92")), 1234)
+        store.setSetting("scores.v1.A", saved.encode())
+        store.flush()
+        val restored = com.campusbox.hunau.core.storage.CampusLocalStore(context, db)
+        assertEquals(saved, SavedScores.decode(restored.setting("scores.v1.A")))
+        assertNull(SavedScores.decode(restored.setting("scores.v1.B")))
+        assertNull(SavedScores.decode("{"))
+    }
+
     @Test fun renewOnceAndParse() {
         var count = 0
         val api = ScoreApi({ (++count).toString() }) { token, _ ->
@@ -149,7 +163,7 @@ class ScoreTest {
         var calls = 0
         val api = ScoreApi({ "test" }) { _, id ->
             when (id) {
-                null -> JSONObject(terms)
+                null -> JSONObject(terms.replace("\"isdqxq\":1", "\"isdqxq\":0"))
                 "2" -> JSONObject(scores)
                 else -> if (++calls == 1) throw IOException() else JSONObject("""{"code":1,"data":[]}""")
             }
@@ -169,7 +183,7 @@ class ScoreTest {
         compose.onNodeWithText("高等数学").performScrollTo().performClick()
         compose.onNodeWithText("A1").assertExists()
         compose.onNodeWithText("关闭").performClick()
-        // 即使服务端仍标记第一学期为当前学期，首次进入也应展示最新学期。
+        // 缺少当前标记且学期 ID 不含日期时，保留服务端学期顺序。
         assertEquals("2", model.selected?.id)
         compose.onNodeWithText("第二学期").performClick()
         compose.onNodeWithText("第一学期").performClick()

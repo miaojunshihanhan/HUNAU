@@ -77,6 +77,8 @@ internal class ScoreModel(
     private val loadExams: (() -> List<LevelExam>)? = null,
     private val now: () -> Long = System::currentTimeMillis,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    saved: SavedScores? = null,
+    private val persist: (SavedScores) -> Unit = {},
     private val onAuthorized: () -> Unit = {}
 ) : ViewModel() {
     var exams by mutableStateOf<List<LevelExam>?>(null)
@@ -166,12 +168,31 @@ internal class ScoreModel(
     var error by mutableStateOf<String?>(null)
         private set
 
-    init { refresh() }
+    private var manualTerm = false
+
+    init {
+        if (saved != null) applyDesktop(saved)
+        resume(false)
+    }
+
+    private fun applyDesktop(saved: SavedScores) {
+        val previous = selected?.id
+        terms = repository.accept(saved.result)
+        // 自动预览的学期不能锁定随后返回的全量成绩。
+        val kept = terms.firstOrNull { manualTerm && it.id == previous }
+        manualTerm = kept != null
+        selected = kept ?: terms.first { it.id == latestTerm(terms) }
+        grades = repository.cached(requireNotNull(selected).id)
+        lastDesktop = saved.stamp
+        transcript = saved.result
+        waiting = false
+    }
 
     fun select(term: Semester) {
         // 移动端先返回时切换学期，切换完成后仍需继续补查电脑端。
         if (busy && repository.supportsDesktop && transcript == null && grades != null) waiting = true
         job?.cancel()
+        manualTerm = true
         selected = term
         error = null
         grades = repository.cached(term.id)
@@ -187,14 +208,23 @@ internal class ScoreModel(
     }
 
     private suspend fun loadMobile() {
-        if (selected == null) {
-            terms = withContext(io) { repository.semesters() }
-            selected = terms.firstOrNull { it.id == latestTerm(terms) } ?: terms.firstOrNull()
+        if (!manualTerm) {
+            val choices = withContext(io) { repository.semesters() }
+            terms = mobileTerms(choices, now())
         }
-        val term = selected ?: return
-        val result = withContext(io) { repository.grades(term.id) }
-        repository.save(term.id, result)
-        grades = result
+        val candidates = if (manualTerm) listOfNotNull(selected) else terms
+        for (term in candidates) {
+            val rows = withContext(io) { repository.grades(term.id) }
+            repository.save(term.id, rows)
+            if (rows.isNotEmpty()) {
+                selected = term
+                grades = rows
+                lastCourse = now()
+                return
+            }
+        }
+        selected = candidates.firstOrNull()
+        grades = emptyList()
         lastCourse = now()
     }
 
@@ -205,7 +235,7 @@ internal class ScoreModel(
         job = viewModelScope.launch {
             // 只有首屏无数据时才错峰查询。电脑端提前失败则立即放行同一个移动端任务。
             val startMobile = CompletableDeferred<Unit>()
-            val preview = if (tryDesktop && repository.supportsDesktop && transcript == null && grades == null) {
+            val preview = if (tryDesktop && !automatic && repository.supportsDesktop && transcript == null && grades == null) {
                 async {
                     withTimeoutOrNull(800) { startMobile.await() }
                     runCatching { loadMobile() }
@@ -221,26 +251,21 @@ internal class ScoreModel(
                         if (e is LoginProblem) throw e
                         if (preview != null) {
                             startMobile.complete(Unit)
+                            // 移动端失败不改变电脑端对可恢复错误的判断。
                             preview.await().getOrThrow()
                             return@launch
                         }
-                        if (!repository.allowFallback(transcript != null, automatic, grades != null)) {
+                        if (automatic || !repository.allowFallback(transcript != null, automatic, grades != null)) {
                             if (automatic && grades != null) return@launch
                             throw e
                         }
                         null
                     }
                     if (result != null) {
-                        waiting = false
                         preview?.cancel()
-                        val previous = selected?.id
-                        terms = repository.accept(result)
-                        // 电脑端成绩默认显示最新学期，用户已经选择过的学期保持不变。
-                        selected = terms.firstOrNull { it.id == previous }
-                            ?: terms.first { it.id == latestTerm(terms) }
-                        grades = repository.cached(requireNotNull(selected).id)
-                        lastDesktop = now()
-                        transcript = result
+                        val saved = SavedScores(result, now())
+                        applyDesktop(saved)
+                        persist(saved)
                         onAuthorized()
                         return@launch
                     }
@@ -250,7 +275,7 @@ internal class ScoreModel(
                 ensureActive()
                 // 保留最近一次电脑端成功结果，认证或网络短暂失败时仍展示历史成绩。
                 // 与 iOS 一致保留刷新失败状态，已有成绩时界面仅显示悬浮提示。
-                if (e is LoginProblem || e is SessionExpired && grades == null) {
+                if (e is LoginProblem && !waiting) {
                     retryJob?.cancel()
                     waiting = false
                 }

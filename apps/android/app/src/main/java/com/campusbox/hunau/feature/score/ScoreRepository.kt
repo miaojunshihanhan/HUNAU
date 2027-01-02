@@ -2,6 +2,8 @@ package com.campusbox.hunau.feature.score
 
 import com.campusbox.hunau.core.session.*
 import com.campusbox.hunau.core.network.*
+import org.json.JSONArray
+import org.json.JSONObject
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -15,7 +17,36 @@ internal fun Transcript.indexByTerm(): CourseIndex {
     return CourseIndex(terms, groups + ("" to rows))
 }
 
-// 与成绩 Model 同寿命，仅保存本次登录的数据。电脑端成功后替换所有移动端缓存。
+// 仅持久化电脑端原始字段，按学期的索引在恢复时重建。
+internal data class SavedScores(val result: Transcript, val stamp: Long) {
+    fun encode(): String = JSONObject()
+        .put("stamp", stamp)
+        .put("summary", JSONObject(result.summary))
+        .put("rows", JSONArray().apply { result.rows.forEach { put(JSONObject(it.fields)) } })
+        .toString()
+
+    companion object {
+        fun decode(raw: String?): SavedScores? = raw?.let {
+            runCatching {
+                fun JSONObject.strings() = keys().asSequence().associateWith { getString(it) }
+                val root = JSONObject(it)
+                val data = root.getJSONArray("rows")
+                val rows = List(data.length()) { index ->
+                    desktopGrade(data.getJSONObject(index).strings())
+                }
+                val stamp = root.getLong("stamp")
+                require(stamp > 0)
+                SavedScores(Transcript(rows, root.getJSONObject("summary").strings()), stamp)
+            }.getOrNull()
+        }
+    }
+}
+
+internal fun desktopGrade(fields: Map<String, String>) =
+    Grade(fields.getValue("课程名称"), fields["成绩"] ?: "暂无", fields["学分"], fields["课程编号"],
+        fields["课程性质"], fields["课程属性"], fields["考试性质"], fields)
+
+
 internal class ScoreRepository(
     private val mobile: ScoreApi,
     private val desktop: (suspend () -> Transcript)?

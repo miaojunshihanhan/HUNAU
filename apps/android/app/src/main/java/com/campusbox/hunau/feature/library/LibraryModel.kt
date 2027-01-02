@@ -9,8 +9,8 @@ import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.time.*
 
-internal class LibraryModel(session:CampusSession):ViewModel() {
-    private val repository = LibraryRepository(session)
+internal class LibraryModel(private val repository: LibraryRepository, private val io: CoroutineDispatcher = Dispatchers.IO):ViewModel() {
+    constructor(session: CampusSession) : this(LibraryRepository(session))
     private val api = repository.api
     var tab by mutableStateOf(LibraryTab.Quick)
     var busy by mutableStateOf(false)
@@ -100,7 +100,7 @@ internal class LibraryModel(session:CampusSession):ViewModel() {
         if(slot.day!=date.toString() || slot.start !in times || slot.end !in ends(slot.start))
             slot=Slot(date.toString(),first,last)
     }
-    private fun <T> launch(write:Boolean=false,load:()->T,done:(T)->Unit) {
+    private fun <T> launch(write:Boolean=false,verifySign:Boolean=false,load:()->T,done:(T)->Unit) {
         if(writing) return
         job?.cancel()
         busy=true
@@ -108,7 +108,7 @@ internal class LibraryModel(session:CampusSession):ViewModel() {
         problem=""
         job=viewModelScope.launch {
             try {
-                val value=withContext(Dispatchers.IO) { if(write) load() else readRequest { load() } }
+                val value=withContext(io) { if(write) load() else readRequest { load() } }
                 writing=false
                 busy=false
                 done(value)
@@ -128,6 +128,9 @@ internal class LibraryModel(session:CampusSession):ViewModel() {
                 if(write) {
                     clearRoom()
                     notice=problem
+                    // 签到写入结果不明时只回读预约，不重发签到。
+                    if(verifySign && e !is IllegalStateException && e !is SessionExpired) refresh()
+                    else if(verifySign) problem=""
                 }
             }
         }
@@ -230,10 +233,14 @@ internal class LibraryModel(session:CampusSession):ViewModel() {
         if(id.isBlank() || num.isBlank()) { problem="座位信息不完整"; return }
         prompt=Prompt("确认预约","",BookingSummary(num,r.place,t)) { submit("预约") { api.reserve(id,num,t,quick) } }
     }
-    private fun submit(action:String,run:()->Unit) {
-        launch(true,run) { clearRoom(); notice=action+"成功";refresh() }
+    private fun submit(action:String,verifySign:Boolean=false,run:()->Unit) {
+        launch(true,verifySign=verifySign,load=run) { clearRoom(); notice=action+"成功";refresh() }
     }
     fun action(r:BookingRecord,key:String,title:String) {
+        if(key=="sign"){
+            if(!busy && history==null && r.status==0 && r in current) submit(title,verifySign=true){api.action(key,r)}
+            return
+        }
         if(key=="cancel"){
             val slot=recordSlot(r.startTime,r.endTime)
             prompt=Prompt("取消预约","",BookingSummary(r.number,r.place,slot,true)){

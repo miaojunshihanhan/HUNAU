@@ -40,14 +40,25 @@ import Network
 
     private let repository = ScoreRepository()
     private var previewStarted = false
+    private var restored = false
+    private var manualTerm = false
+
+    func restore(_ store: CampusLocalStoreProtocol, account: String) {
+        // 导航按会话创建模型，每次只恢复一次，避免覆盖本轮刷新和用户选择。
+        guard !restored else { return }
+        restored = true
+        if let saved = repository.bind(store, account: account), transcript == nil {
+            apply(saved.result, stamp: saved.stamp)
+        }
+    }
 
     func prepare(_ client: ServiceClient) async {
         guard !busy, transcript == nil else { return }
         await repository.prepare(client)
     }
 
-    private func previewIfSlow(_ client: ServiceClient) async throws {
-        guard transcript == nil, !mobileReady else { return }
+    private func previewIfSlow(_ client: ServiceClient, automatic: Bool) async throws {
+        guard !automatic, transcript == nil, !mobileReady else { return }
         try await Task.sleep(for: .milliseconds(800))
         try Task.checkCancellation()
         previewStarted = true
@@ -58,10 +69,23 @@ import Network
         guard let choices = try await repository.fallback(client, hasDesktop: transcript != nil, hasRows: mobileReady) else { return }
         try Task.checkCancellation()
         guard transcript == nil else { return }
-        terms = choices
-        if !terms.contains(where: { $0.id == selected }) { selected = latestTerm }
-        guard !selected.isEmpty else { return }
-        try await loadTerm(client)
+        let candidates = ScoreRepository.mobileTerms(choices)
+        let gateway = AcademicGateway(client: client)
+        for term in candidates {
+            let rows = try await gateway.grades(term.id)
+            try Task.checkCancellation()
+            guard transcript == nil else { return }
+            repository.save(rows, term: term.id)
+            if !rows.isEmpty {
+                terms = candidates
+                selected = term.id
+                grades = rows
+                return
+            }
+        }
+        terms = candidates
+        selected = candidates.first?.id ?? ""
+        grades = []
     }
 
     private func loadTerm(_ client: ServiceClient) async throws {
@@ -78,6 +102,7 @@ import Network
         guard !busy, !Task.isCancelled else { return }
         if force && !exam && !automatic { waiting = false }
         if let term {
+            manualTerm = true
             selected = term
             grades = repository.cached(term) ?? []
             error = nil
@@ -101,11 +126,25 @@ import Network
             } else if term == nil {
                 previewStarted = false
                 // 等待预认证也计入 800 毫秒。离开此分支时自动取消尚未结束的移动端任务。
-                async let preview: Void = self.previewIfSlow(client)
+                async let preview: Void = self.previewIfSlow(client, automatic: automatic)
                 do {
+                    let generation = await client.session.generation
                     let result = try await repository.desktop(client)
                     try Task.checkCancellation()
-                    apply(result)
+                    let active = await client.coordinator.current
+                    try Task.checkCancellation()
+                    guard !restored || active === client.session else { return }
+                    if await client.session.generation != generation {
+                        // 续登期间返回的旧请求不写入缓存，交给新一轮读取。
+                        nextRetry = true
+                        return
+                    }
+                    try Task.checkCancellation()
+                    let stamp = Date()
+                    apply(result, stamp: stamp)
+                    if active === client.session {
+                        repository.persist(result, stamp: stamp)
+                    }
                 } catch {
                     try Task.checkCancellation()
                     nextRetry = true
@@ -127,12 +166,12 @@ import Network
             }
             if !exam && transcript == nil {
                 if term != nil { try await loadTerm(client) }
-                else if !previewStarted { try await loadMobile(client) }
+                else if !automatic && !previewStarted { try await loadMobile(client) }
             }
             try? await client.coordinator.saveSession()
         } catch {
             guard !Task.isCancelled else { return }
-            if !exam, let cause = error as? CampusError {
+            if !exam, nextRetry == nil, let cause = error as? CampusError {
                 switch cause {
                 case .sessionExpired, .loginProblem, .unsupportedAuthentication: nextRetry = false
                 default: break
@@ -144,14 +183,15 @@ import Network
 
     var latestTerm: String { terms.first { !$0.id.isEmpty && $0.id != "学期未知" }?.id ?? "" }
 
-    func apply(_ result: Transcript) {
+    func apply(_ result: Transcript, stamp: Date = Date()) {
         terms = repository.accept(result)
-        if (transcript == nil && selected.isEmpty) || !terms.contains(where: { $0.id == selected }) {
+        if (!manualTerm && (transcript == nil || !selected.isEmpty)) || !terms.contains(where: { $0.id == selected }) {
+            manualTerm = false
             selected = latestTerm
         }
         grades = repository.cached(selected) ?? []
         transcript = result
-        lastDesktop = Date()
+        lastDesktop = stamp
         waiting = false
     }
 }

@@ -1,6 +1,48 @@
 import Foundation
 
+nonisolated struct SavedScores: Codable {
+    let stamp: Date
+    let rows: [[String: String]]
+    let summary: [String: String]
+
+    var result: Transcript { Transcript(grades: rows.map { Grade(fields: $0) }, summary: summary) }
+}
+
 @MainActor final class ScoreRepository {
+    private var store: CampusLocalStoreProtocol?
+    private var cacheKey: String?
+
+    func bind(_ storage: CampusLocalStoreProtocol, account: String) -> SavedScores? {
+        let key = "scores.v1." + account
+        store = storage
+        cacheKey = key
+        guard let raw = storage.setting(key),
+              let saved = try? JSONDecoder().decode(SavedScores.self, from: Data(raw.utf8)),
+              saved.rows.allSatisfy({ $0["课程名称"] != nil }) else { return nil }
+        return saved
+    }
+
+    func persist(_ result: Transcript, stamp: Date) {
+        let saved = SavedScores(stamp: stamp, rows: result.grades.map(\.fields), summary: result.summary)
+        guard let cacheKey, let data = try? JSONEncoder().encode(saved) else { return }
+        store?.setSetting(cacheKey, value: String(decoding: data, as: UTF8.self))
+    }
+
+    static func mobileTerms(_ choices: [Semester], now: Date = Date()) -> [Semester] {
+        // 学期已降序排列，当前学期前的条目尚未开始。
+        if let index = choices.firstIndex(where: { $0.current }) { return Array(choices[index...]) }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let year = calendar.component(.year, from: now)
+        let month = calendar.component(.month, from: now)
+        let cutoff = month >= 9 ? year * 10 + 1 : (year - 1) * 10 + (month == 1 ? 1 : 2)
+        return choices.filter { term in
+            guard let match = term.id.captures(#"^(\d{4})(?:-\d{4})?-?([12])$"#).first,
+                  let start = Int(match[1]), let half = Int(match[2]) else { return true }
+            return start * 10 + half <= cutoff
+        }
+    }
+
     private var cache = [String: [Grade]]()
     func cached(_ term: String) -> [Grade]? { cache[term] }
     func save(_ rows: [Grade], term: String) { cache[term] = rows }

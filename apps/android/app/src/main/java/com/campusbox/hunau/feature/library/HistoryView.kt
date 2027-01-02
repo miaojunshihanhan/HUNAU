@@ -34,7 +34,10 @@ internal fun LazyListScope.bookings(m: LibraryModel, ready: Boolean) = with(m) {
             start.toLocalDate().toString()+"  "+clock(r.startTime)+"–"+clock(r.endTime)) {
             if(history==null) {
                 when(status) {
-                    0 -> CampusActionButton("取消预约",{action(r,"cancel","取消预约")},enabled=ready,destructive=true)
+                    0 -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CampusActionButton("取消预约",{action(r,"cancel","取消预约")},enabled=ready,destructive=true)
+                        CampusActionButton("签到",{action(r,"sign","签到")},enabled=ready)
+                    }
                     1,3,5 -> CampusGlassButton("退座",{action(r,"signback","退座")},enabled=ready,compact=true)
                 }
             }

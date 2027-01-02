@@ -94,6 +94,69 @@ struct HUNAUTests {
         #expect(reads == 1)
     }
 
+    @Test func scoreCacheIsAccountScopedAndKeepsOriginalTime() throws {
+        let suite = UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = UserDefaultsCampusLocalStore(defaults: defaults)
+        let repository = ScoreRepository()
+        #expect(repository.bind(store, account: "A") == nil)
+        let stamp = Date(timeIntervalSince1970: 1234)
+        let grade = Grade(fields: ["课程名称":"示例", "开课学期":"1", "平时成绩":"90"])
+        repository.persist(Transcript(grades: [grade], summary: ["平均成绩":"92"]), stamp: stamp)
+        let model = ScoreModel()
+        model.restore(store, account: "A")
+        #expect(model.lastDesktop == stamp)
+        #expect(model.grades.first?.usual == "90")
+        #expect(model.transcript?.summary["平均成绩"] == "92")
+        let other = ScoreModel()
+        other.restore(store, account: "B")
+        #expect(other.transcript == nil)
+    }
+
+    @Test func previewExcludesFutureTerms() {
+        let choices = ["3","2","1"].map { Semester(id: $0, name: $0, current: $0 == "2") }
+        #expect(ScoreRepository.mobileTerms(choices).map(\.id) == ["2","1"])
+        let model = ScoreModel()
+        model.selected = "1"
+        model.apply(Transcript(grades: choices.map {
+            Grade(fields: ["开课学期":$0.id])
+        }, summary: [:]))
+        #expect(model.selected == "3")
+    }
+
+    @Test func signOnceAndReadBackOnTimeout() async throws {
+        for outcome in ["success", "rejected", "timeout"] {
+            let fixture = SeatSignTransport(outcome)
+            let session = CampusSession(account: "test", snapshot: CampusSessionSnapshot(account: "test", cookies: []))
+            let client = ServiceClient(session: session, coordinator: CampusSessionCoordinator(), transport: fixture)
+            let model = LibraryModel(client)
+            let row = LibraryItem(["id":"1", "roomId":"1", "seatNum":"01", "status":"0"])
+            model.current = [row]
+            model.history = [row]
+            model.action(row, "sign", "签到")
+            #expect(!model.writing)
+            model.history = nil
+            model.action(row, "sign", "签到")
+            model.action(row, "sign", "签到")
+            #expect(model.writing && model.prompt == nil)
+            for _ in 0..<100 {
+                if !model.busy { break }
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let writes = await fixture.writes
+            let reads = await fixture.indexReads
+            #expect(writes == 1)
+            #expect(reads == (outcome == "rejected" ? 0 : 1))
+            #expect(!model.busy)
+            switch outcome {
+            case "success": #expect(model.feedback?.message == "签到成功")
+            case "rejected": #expect(model.feedback?.message == "未到签到时间")
+            default: #expect(model.feedback?.kind == .pending)
+            }
+        }
+    }
+
     @Test func fastDesktopSkipsMobile() async {
         let cookie = CampusCookie(name: "wengine_vpn_ticketwebvpn_hunau_edu_cn", value: "test", domain: "webvpn.hunau.edu.cn")
         let session = CampusSession(account: "test", snapshot: CampusSessionSnapshot(account: "test", cookies: [cookie]))
@@ -330,6 +393,29 @@ private actor CardTransport: CampusHTTPTransport {
         guard let response = HTTPURLResponse(url: url, statusCode: headers.isEmpty ? 200 : 302,
                                              httpVersion: nil, headerFields: headers) else { throw CampusError.invalidResponse }
         return (Data(html.utf8), response)
+    }
+}
+
+private actor SeatSignTransport: CampusHTTPTransport {
+    private let outcome: String
+    private(set) var writes = 0
+    private(set) var indexReads = 0
+    init(_ outcome: String) { self.outcome = outcome }
+
+    func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+        guard let url = request.url,
+              let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil)
+        else { throw CampusError.invalidURL }
+        var body = #"{"success":true,"data":{}}"#
+        if url.lastPathComponent == "sign" {
+            writes += 1
+            if outcome == "timeout" { throw URLError(.timedOut) }
+            if outcome == "rejected" { body = #"{"success":false,"msg":"未到签到时间"}"# }
+        } else if url.path == "/data/apps/seat/index" {
+            indexReads += 1
+            body = #"{"success":true,"data":{"curReserves":[{"id":"1","status":"1"}]}}"#
+        }
+        return (Data(body.utf8), response)
     }
 }
 
