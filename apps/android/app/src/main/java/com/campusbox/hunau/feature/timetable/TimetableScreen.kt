@@ -70,7 +70,9 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
     }
     val data = state.term
     val current = data?.week(today)
-    val pager = key(data) {
+    // 调停课和撤销只更新课次，保留正在浏览的周次。重新导入课表时再初始化。
+    val pagerKey = state.original ?: data
+    val pager = key(pagerKey) {
         rememberPagerState(initialPage = if (data != null && current != null && current in 1..data.weeks) current - 1 else 0) { data?.weeks ?: 1 }
     }
     val scope = rememberCoroutineScope()
@@ -217,17 +219,17 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
         if (link != null) {
             val week = link.first.takeIf { it in 1..data.weeks } ?: current.coerceIn(1,data.weeks)
             pager.scrollToPage(week-1)
-            detail = data.occurrences(week,times).find { it.key == link.second }?.lesson
+            detail = data.occurrences(week,times).find { it.key == link.second }?.lesson?.inWeek(week)
             request.value = null
         }
     }
-    key(data) {
+    key(pagerKey) {
         HorizontalPager(state=pager, modifier=Modifier.fillMaxSize(), verticalAlignment=Alignment.Top) { page ->
-            TimetableLayout(data, page+1, today, times, bottomClearance) { detail = it }
+            TimetableLayout(data, page+1, today, times, bottomClearance) { detail = it.inWeek(page+1) }
         }
     }
     detail?.let { c ->
-        val date = data.start.plusWeeks(shown-1L).plusDays(c.day-1L)
+        val date = data.dateOf(c)
         val finish = c.node+c.length-1
         val clock = if (c.node in times && finish in times) "  ${time(c.node,"startTime")}–${time(finish,"endTime")}" else ""
         CampusGlassAlertDialog(onDismissRequest = { detail = null }, title = { Text(c.name) },
@@ -244,6 +246,12 @@ internal fun TimetableScreen(model: TimetableViewModel, bottomClearance: Dp, sho
                         }
                     }
                 }
+            },
+            dismissButton = {
+                if (state.original != null) TextButton(onClick = {
+                    model.adjust(state, state.changes + c.stopChange())
+                    detail = null
+                }) { Text("停课", color = MaterialTheme.colorScheme.error) }
             },
             confirmButton = { TextButton(onClick = { detail = null }) { Text("关闭") } })
     }

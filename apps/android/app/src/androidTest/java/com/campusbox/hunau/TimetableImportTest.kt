@@ -10,12 +10,42 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.test.core.app.ActivityScenario
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import org.junit.Rule
 import org.json.*
 import java.time.LocalDate
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
+
+class TimetableStopTest {
+    @get:Rule val compose = createComposeRule()
+
+    @Test fun stoppingFromDetailKeepsViewedWeek() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        check(context.packageName.endsWith(".uitest"))
+        val repository = TimetableRepository(context, "stop-week-test")
+        val lesson = Lesson("数学","","",1,1,2,1,3,0)
+        val term = Term("测试",LocalDate.now(campusZone).with(java.time.DayOfWeek.MONDAY),3,listOf(lesson))
+        repository.saveAcademic(term)
+        val link = mutableStateOf<Pair<Int,String>?>(2 to term.occurrences(2,emptyMap()).single().key)
+        val model = compose.runOnIdle { TimetableViewModel(repository, AcademicGateway(CampusSession("test"))) {} }
+        compose.setContent {
+            CompositionLocalProvider(LocalCourseLink provides link) { TimetableScreen(model, 0.dp) }
+        }
+        compose.waitUntil(5000) { compose.onAllNodesWithText("停课").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("停课").performClick()
+        compose.waitUntil(5000) { model.state.changes.size == 1 }
+        compose.onNodeWithText("第2周", substring = true).assertIsDisplayed()
+        val saved = runBlocking { repository.read() }
+        assertTrue(saved.term!!.weekLessons(2).isEmpty())
+        assertEquals(1, saved.term!!.weekLessons(1).size)
+    }
+}
 
 class TimetableImportTest {
     @Test fun importIconOpensBothSources() {

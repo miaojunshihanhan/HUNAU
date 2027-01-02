@@ -11,6 +11,18 @@ class CourseTest {
     private val times = mapOf(1 to Period(LocalTime.of(8,0),LocalTime.of(8,45)),
         2 to Period(LocalTime.of(8,55),LocalTime.of(9,40)))
 
+    @Test fun detailStopMatchesSingleSelectionAndPreservesOtherSessions() {
+        for ((type, week) in listOf(0 to 3, 1 to 3, 2 to 4)) {
+            val plan = term.copy(lessons=listOf(lesson.copy(type=type), lesson.copy(node=5)))
+            val before = plan.adjustable(emptyList())
+            val selected = before.single { it.first == week && it.node == 1 }
+            val detail = plan.occurrences(week,times).single { it.lesson.node == 1 }
+            val stop = detail.lesson.inWeek(detail.week).stopChange()
+            assertEquals(Change(listOf(selected),null,null,""), stop)
+            assertEquals(before - selected, plan.adjustable(listOf(stop)))
+        }
+    }
+
     @Test fun adjustmentConflictUndoAndReimport() {
         val row = term.instances().first()
         val change = Change(listOf(row),monday.plusWeeks(1),1,"新教室")
@@ -55,7 +67,9 @@ class CourseTest {
         val day = Change(listOf(current),monday.plusDays(16),null,"")
         val next = single.adjustable(listOf(first,day)).single()
         assertEquals(current.copy(first=3,last=3,day=3),next)
-        val stop = Change(listOf(next),null,null,"")
+        val detail = single.adjust(listOf(first,day)).term.occurrences(3,times).single()
+        val stop = detail.lesson.inWeek(detail.week).stopChange()
+        assertEquals(Change(listOf(next),null,null,""), stop)
         assertTrue(single.adjustable(listOf(first,day,stop)).isEmpty())
         assertEquals(listOf(next),single.adjustable(listOf(first,day)))
         assertTrue(day in single.adjust(listOf(day)).pending)

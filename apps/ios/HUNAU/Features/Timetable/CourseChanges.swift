@@ -9,6 +9,23 @@ struct CourseChange: Codable, Identifiable {
     var range: ClosedRange<Date>? = nil
 }
 
+extension CourseOccurrence {
+    func stopChange() -> CourseChange {
+        CourseChange(rows: [lesson.inWeek(week)], target: nil, node: nil, room: "")
+    }
+}
+
+extension Lesson {
+    // 单次调整按实际周次匹配，不能保留原课程的周次范围或单双周限制。
+    func inWeek(_ week: Int) -> Lesson {
+        var single = self
+        single.first = week
+        single.last = week
+        single.type = 0
+        return single
+    }
+}
+
 extension CoursePlan {
     var changeKey: String { "changes.\(CampusClock.format(start,"yyyy-MM-dd")).\(name)" }
 
@@ -18,11 +35,7 @@ extension CoursePlan {
         (1...weeks).compactMap { w in
             guard (row.first...row.last).contains(w),
                   row.type == 0 || row.type == (w.isMultiple(of: 2) ? 2 : 1) else { return nil }
-            var single = row
-            single.first = w
-            single.last = w
-            single.type = 0
-            return single
+            return row.inWeek(w)
         }
     }
 

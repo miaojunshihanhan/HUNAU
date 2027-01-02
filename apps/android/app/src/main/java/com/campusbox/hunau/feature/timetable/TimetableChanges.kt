@@ -31,7 +31,10 @@ internal data class Change(val rows: List<Lesson>, val target: LocalDate?, val n
 }
 
 internal fun Term.dateOf(row: Lesson) = start.plusWeeks(row.first-1L).plusDays(row.day-1L)
-internal fun Term.instances() = (1..weeks).flatMap { w -> weekLessons(w).map { it.copy(first=w,last=w,type=0) } }.distinct()
+// 单次调整按实际周次匹配，不能保留原课程的周次范围或单双周限制。
+internal fun Lesson.inWeek(week: Int) = copy(first=week, last=week, type=0)
+internal fun Term.instances() = (1..weeks).flatMap { w -> weekLessons(w).map { it.inWeek(w) } }.distinct()
+internal fun Lesson.stopChange() = Change(listOf(this), null, null, "")
 
 internal fun Term.destination(row: Lesson, change: Change): Lesson {
     val date = requireNotNull(change.target)

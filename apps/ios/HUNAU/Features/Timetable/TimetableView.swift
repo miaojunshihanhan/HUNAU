@@ -70,7 +70,10 @@ struct TimetableView: View {
             if let detail {
                 ZStack {
                     Color.black.opacity(0.32).ignoresSafeArea().onTapGesture { self.detail = nil }
-                    CourseDetail(row: detail) { self.detail = nil }
+                    CourseDetail(row: detail, stop: {
+                        applyChanges(study.changes + [detail.stopChange()])
+                        self.detail = nil
+                    }, close: { self.detail = nil })
                 }
             }
         }
@@ -82,10 +85,7 @@ struct TimetableView: View {
             switch option {
             case .move, .stop, .history:
                 if let source = study.original {
-                    ChangeEditor(plan: source, week: week, stop: option == .stop, records: option == .history) { rules in
-                        study.adjust(rules, for: client.session)
-                        palette = study.plan?.palette() ?? [:]
-                    }
+                    ChangeEditor(plan: source, week: week, stop: option == .stop, records: option == .history, save: applyChanges)
                 }
             case .reminders: ReminderSettings(course: true, draft: study.preferences)
             case .add:
@@ -101,6 +101,11 @@ struct TimetableView: View {
                 }
             }
         }
+    }
+
+    private func applyChanges(_ rules: [CourseChange]) {
+        study.adjust(rules, for: client.session)
+        palette = study.plan?.palette() ?? [:]
     }
 
     private func resetWeek() {
@@ -303,6 +308,7 @@ private struct WeekGrid: View {
 
 private struct CourseDetail: View {
     let row: CourseOccurrence
+    let stop: () -> Void
     let close: () -> Void
     var body: some View {
         let lesson = row.lesson
@@ -312,7 +318,11 @@ private struct CourseDetail: View {
                     info(lesson).fixedSize(horizontal: false, vertical: true)
                     ScrollView { info(lesson) }
                 }
-                Button("关闭", action: close).frame(maxWidth: .infinity, alignment: .trailing)
+                HStack(spacing: 24) {
+                    Spacer()
+                    Button("停课", role: .destructive, action: stop).tint(.red)
+                    Button("关闭", action: close)
+                }
             }
         }
     }
